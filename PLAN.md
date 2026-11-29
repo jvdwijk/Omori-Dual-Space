@@ -9,14 +9,28 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
 
 ## Pick up here next session (player feedback 2026-11-29, end of day)
 
-1. **Bug: new side quest missing from QUESTS.** Just received the flower-puzzle side quest;
-   it didn't appear. Check first: is it in `$gameParty._questList`? Does its `world` match
-   `SceneManager.currentWorldIndex()` (our filter)? Is `$dataQuests.quests[id]` present?
-   (Language file `sidequest_dreamworld_flowerpuzzle` exists.)
-2. **Show the main objective** ("go to BASIL's house"), not just side quests — "what am I
-   supposed to do now". OMORI's quest list seems to hold side quests only; look at the
-   `XX_QUEST_TRACKER` language file and any progress variable (var 4 "Progress Variable")
-   for a source. Spoiler-safe: only the current step, never later ones.
+1. **"Missing" flower quest — investigated 2026-11-29: not our bug, decision needed.**
+   - Quest `FlowerPuzzle` ("DAISY'S DILEMMA", world 1) is **not in `$gameParty._questList`**,
+     so the game's own quest menu doesn't show it either. Its start switch 190
+     "Q- Flower Puzzle (Start)" is already ON.
+   - OMORI fills the quest list only in **common event 63 "★★ MARI QUEST TRACKER"**
+     (36 `addQuest`/`setQuestMessageIndex`/`setQuestCompleteState` blocks, each gated by
+     switches; autorun while switch 714 "Mari quest tracker" is ON, switches 714 off at the
+     end). **Switch 714 is turned on only by MARI events** — 24 of them, one per picnic spot
+     (FOREST PLAYGROUND, PATH TO BASIL, ORANGE OASIS, …; found by scanning all decrypted maps).
+     → **Quests get logged when you talk to MARI.** Our tab mirrors that exactly.
+   - Option: show "pending" quests (start switch ON, not logged yet) as e.g.
+     "DAISY'S DILEMMA — new, tell MARI". The quest → start-switch map can be read from CE 63
+     at runtime (`addQuest('X')` + nearest enclosing `111 [0, switch, 0]`): e.g.
+     FlowerPuzzle ← 190, BasilHouse ← 1559, Missing ← 981, Mixtape/FrontRow ← 1202,
+     Aubergine ← none. The step text for a pending quest would need the nested switch logic
+     (or just show the name). **Ask the player** whether this goes against the game's
+     "MARI logs your quests" design.
+2. **Show the main objective** ("go to BASIL's house"). The main story **is** in the quest
+   data: `BasilHouse` ("BASIL", 4 steps) and `Missing` ("BASIL", 18 steps), world 1, both via
+   the same MARI tracker. So this largely merges with item 1: logged after talking to MARI,
+   or shown as pending. Consider pinning the main quest at the top of QUESTS (or on MAP).
+   Spoiler-safe: only the current step, never later ones.
 3. **Map looks boring.** Works, but should look more like the game / an actual map later
    (look & feel pass).
 4. **PARTY tab doesn't fit OMORI's vibe.** Idea: show the same stats/visuals as the game's
