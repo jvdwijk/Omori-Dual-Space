@@ -31,6 +31,8 @@ data class GameState(
     val gold: Int = 0,
     /** The game would show its clam counter now, and the CLAMS option moved it here. */
     val clamsUp: Boolean = false,
+    /** Last dialogue lines, oldest first (backlog on Select). */
+    val backlog: List<BacklogLine> = emptyList(),
     val updates: Long = 0,
 )
 
@@ -45,6 +47,12 @@ data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val 
  * pending: started (start switch ON) but not logged by MARI yet; shown only when the
  * "UNLOGGED QUESTS" option is SHOW. Pending quests have no text.
  */
+/** A message face: img/faces/<sheet>, 106 px cells, 4 per row, cell [index] (Window_Base.drawFace). */
+data class MessageFace(val sheet: String, val index: Int)
+
+/** One dialogue line as the game showed it; [id] grows by one per line. */
+data class BacklogLine(val id: Int, val speaker: String, val text: String, val face: MessageFace?)
+
 data class QuestMenuText(val header: String, val open: String, val done: String)
 
 /** An item icon cell: system sheet cut into cols × rows, cell [index] (Window_Base.drawItemIcon). */
@@ -190,6 +198,14 @@ class OmoriDsBridge(
             questLog = o.optBoolean("questLog"),
             questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },
             canTalk = o.optBoolean("canTalk"),
+            backlog = o.optJSONArray("backlog").objects().map { l ->
+                BacklogLine(
+                    id = l.optInt("id"),
+                    speaker = l.optString("speaker"),
+                    text = l.optString("text"),
+                    face = l.optJSONObject("face")?.let { MessageFace(it.optString("sheet"), it.optInt("index")) },
+                )
+            },
             gold = o.optInt("gold"),
             clamsUp = o.optBoolean("clamsUp"),
             party = o.optJSONArray("party").objects().map { m ->

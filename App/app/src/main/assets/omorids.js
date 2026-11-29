@@ -598,6 +598,7 @@ omorids.cleanText = (t) => {
         s = Window_Base.prototype.convertEscapeCharacters.call(omorids.textWindow, s);
     } catch (e) {}
     return s
+        .replace(/<brl?>/gi, " ")
         .replace(/\x1bn<([^>]*)>/gi, "$1: ")
         .replace(/\x1bc\[0\]/gi, "\u0003")
         .replace(/\x1bc\[\d+\]/gi, "\u0002")
@@ -709,9 +710,16 @@ omorids.playQuestLine = (id) => {
     const data = q && $dataQuests.quests[id];
     const keys = data && data.text && data.text[q.messageIndex];
     if (!keys || !keys.length) return false;
-    $gameMessage.showLanguageMessage(keys[0]);
+    omorids.showQuestLine(keys[0]);
     omorids.questLineQueue = keys.slice(1);
     return true;
+};
+// One quest line as a normal message. The lines end in \^ ("close without waiting"): in MARI's
+// menu her follow-up question comes right after, on the map nothing does, so the line would
+// vanish by itself. Without \^ the player closes it with a button press, like any dialogue.
+omorids.showQuestLine = (key) => {
+    $gameMessage.showLanguageMessage(key);
+    $gameMessage._texts = $gameMessage._texts.map((t) => String(t).replace(/\\\^/g, ""));
 };
 // MARI's quest menu texts: header ("MARI'S ADVICE") and the INCOMPLETE / COMPLETE labels.
 omorids.questMenuText = () => {
@@ -731,9 +739,65 @@ nwcompat.patches.push({
         const update = Scene_Map.prototype.update;
         Scene_Map.prototype.update = function () {
             if (omorids.questLineQueue.length && !$gameMessage.isBusy()) {
-                $gameMessage.showLanguageMessage(omorids.questLineQueue.shift());
+                omorids.showQuestLine(omorids.questLineQueue.shift());
             }
             update.apply(this, arguments);
+        };
+    },
+});
+
+// 3e. Dialogue backlog (Select on the controller opens it on the 2nd screen; RPG Maker has none).
+//     Each message is recorded when Window_Message starts showing it, from the same text the
+//     game shows: speaker = the name box (\n<NAME>, which macros like \mar expand to), face =
+//     the message's face set + index, text = cleaned like the quest text. Cleared when a save
+//     is loaded or a new game starts, so lines never mix between saves. Memory only.
+omorids.backlog = [];
+omorids.backlogSeq = 0;
+omorids.BACKLOG_MAX = 40;
+omorids.recordMessage = () => {
+    const raw = $gameMessage.allText();
+    if (!raw || !raw.trim()) return;
+    let converted = raw;
+    try {
+        omorids.textWindow = omorids.textWindow || Object.create(Window_Base.prototype);
+        converted = Window_Base.prototype.convertEscapeCharacters.call(omorids.textWindow, raw);
+    } catch (e) {}
+    const name = converted.match(/\x1bn<([^>]*)>/i);
+    const speaker = name ? omorids.cleanText(name[1]) : "";
+    let text = omorids.cleanText(raw);
+    if (speaker && text.startsWith(speaker + ": ")) text = text.slice(speaker.length + 2);
+    if (!text) return;
+    const last = omorids.backlog[omorids.backlog.length - 1];
+    if (last && last.text === text && last.speaker === speaker) return;
+    const face = $gameMessage.faceName();
+    omorids.backlog.push({
+        id: ++omorids.backlogSeq,
+        speaker: speaker,
+        text: text,
+        face: face ? { sheet: face, index: $gameMessage.faceIndex() } : null,
+    });
+    if (omorids.backlog.length > omorids.BACKLOG_MAX) omorids.backlog.shift();
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-backlog",
+    patch: () => {
+        const start = Window_Message.prototype.startMessage;
+        Window_Message.prototype.startMessage = function () {
+            try { omorids.recordMessage(); } catch (e) { console.warn("omorids backlog", e); }
+            return start.apply(this, arguments);
+        };
+        const load = DataManager.loadGame;
+        DataManager.loadGame = function () {
+            const ok = load.apply(this, arguments);
+            if (ok) omorids.backlog = [];
+            return ok;
+        };
+        const newGame = DataManager.setupNewGame;
+        DataManager.setupNewGame = function () {
+            omorids.backlog = [];
+            return newGame.apply(this, arguments);
         };
     },
 });
@@ -967,6 +1031,7 @@ nwcompat.patches.push({
                     inBattle: inBattle,
                     message: typeof $gameMessage !== "undefined" && $gameMessage ? $gameMessage.isBusy() : false,
                     battle: inBattle ? omorids.battleState() : null,
+                    backlog: omorids.backlog.slice(-30),
                 };
                 // Traveling data, whenever a map is loaded (also behind the pause menu).
                 if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {

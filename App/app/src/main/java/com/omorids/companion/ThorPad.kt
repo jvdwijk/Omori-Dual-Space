@@ -38,11 +38,22 @@ class ThorPad {
         fast = !fast
     }
 
+    /**
+     * Select: opens/closes the dialogue backlog on the 2nd screen. Called on the UI thread.
+     * OMORI maps Select to "tab", which only YEP's stock Scene_Equip reads, and OMORI replaced
+     * that scene with its own, so the game loses nothing.
+     */
+    var onSelect: (() -> Unit)? = null
+
     /** Returns true when the event was a controller event and has been consumed. */
     fun onKey(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggleSpeed()
             return true // never forwarded: the game has no use for it
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onSelect?.invoke()
+            return true // never forwarded
         }
         val bit = bitFor(event) ?: return false
         synchronized(this) {

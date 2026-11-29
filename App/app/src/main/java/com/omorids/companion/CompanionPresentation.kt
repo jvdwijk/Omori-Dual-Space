@@ -48,6 +48,7 @@ class CompanionPresentation(
     private val map: StateFlow<MapLayout?>,
     private val onCommand: (Int) -> Unit,
     private val onQuestLine: (String) -> Unit,
+    private val backlogOpen: kotlinx.coroutines.flow.MutableStateFlow<Boolean>,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,7 +56,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen) }
         }
         setContentView(view)
     }
@@ -80,9 +81,11 @@ private fun CompanionScreen(
     mapFlow: StateFlow<MapLayout?>,
     onCommand: (Int) -> Unit,
     onQuestLine: (String) -> Unit,
+    backlogFlow: kotlinx.coroutines.flow.MutableStateFlow<Boolean>,
 ) {
     val s by stateFlow.collectAsState()
     val map by mapFlow.collectAsState()
+    val backlogOpen by backlogFlow.collectAsState()
     // Kept across battles, so you come back to the panel you left.
     var tab by remember { mutableStateOf(TravelTab.MAP) }
     // Context switch: the screen follows what the player is doing.
@@ -98,6 +101,8 @@ private fun CompanionScreen(
     ) {
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = font)) {
         when {
+            // Select opens the backlog over whatever the screen shows.
+            backlogOpen -> BacklogScreen(s.backlog) { backlogFlow.value = false }
             battle != null -> BattleScreen(battle, onCommand)
             s.player != null && s.mapId > 0 -> TravelingScreen(s, map, tab, { tab = it }, onQuestLine)
             else -> StatusScreen(s)

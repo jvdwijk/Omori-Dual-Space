@@ -25,9 +25,12 @@ class GameActivity : ComponentActivity() {
     private lateinit var omorids: OmoriDsBridge
     private var webView: GameWebView? = null
     private var companion: CompanionPresentation? = null
+    /** Dialogue backlog open on the 2nd screen (Select toggles it, its close button shuts it). */
+    private val backlogOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pad.onSelect = { backlogOpen.value = !backlogOpen.value }
         val prefs = Prefs(this)
         val gameDir = prefs.gameDir
         val key = prefs.key
@@ -133,7 +136,7 @@ class GameActivity : ComponentActivity() {
         val onQuestLine: (String) -> Unit = { id ->
             webView?.evaluateJavascript("window.omorids && omorids.playQuestLine(${org.json.JSONObject.quote(id)})", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen).also { it.show() }
     }
 
     private fun confirmQuit() {

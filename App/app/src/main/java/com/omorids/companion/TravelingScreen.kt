@@ -253,19 +253,15 @@ private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit)
                     Text(label, color = fg, fontSize = 10.sp, modifier = Modifier.background(bg).padding(horizontal = 6.dp, vertical = 1.dp))
                 }
             }
-            when {
-                q.pending -> Text("Not logged yet. Talk to MARI to log it.", color = skin.dim, fontSize = 12.sp)
-                q.text.isNotBlank() -> Text(
-                    highlighted(q.text, skin.text), color = skin.dim,
-                    fontSize = 12.sp, lineHeight = 16.sp,
-                )
-            }
+            // No short descriptions exist in the game's data ($dataQuests has name + MARI's
+            // lines only), and her lines now play on tap, so logged quests show their name only.
+            if (q.pending) Text("Not logged yet. Talk to MARI to log it.", color = skin.dim, fontSize = 12.sp)
         }
     }
 }
 
 /** \u0002…\u0003 (the game's highlighted words) → bold. */
-private fun highlighted(text: String, strong: Color) = buildAnnotatedString {
+internal fun highlighted(text: String, strong: Color) = buildAnnotatedString {
     var bold = false
     val buf = StringBuilder()
     fun flush() {

@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.0** (versionCode 31; jumped from 0.0.25 at the
+Status (2026-11-30): **native app working, 0.2.2** (versionCode 33; jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -265,6 +265,31 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
      tappable while `canTalk`; `onQuestLine(id)` → `evaluateJavascript`. **Verified on
      device** (slot 3 loaded in memory, not saved): tap BASIL → MARI's box + face on the top
      screen with her BASIL line; `canTalk` false while it shows, true after.
+   - **0.2.1 (versionCode 32), 2026-11-30, player feedback:** (1) the line closed by itself:
+     quest lines end in `\^` ("close without input"), which in MARI's menu hands over to her
+     standby question; `omorids.showQuestLine` strips `\^` from `$gameMessage._texts`, so the
+     player closes it like any message. Verified: still open after 8 s, A closes it. (2) Quest
+     cards showed MARI's full line; asked for a short description instead. **None exists** in
+     the game's data (`$dataQuests.quests[id]` = world/name/text; language files hold only
+     dialogue: `XX_QUEST` 108 MARI lines, `XX_QUEST_TRACKER` 55 tracker lines,
+     `XX_BLUE.Quest_Names`). So logged cards show the name only; the MAP objective strip still
+     shows the main quest's current line.
+12. **Dialogue backlog on Select** (decided in 11.17: "yes, and it must look good").
+    **BUILT in 0.2.1–0.2.2 (versionCode 32–33), 2026-11-30.** Recording: `Window_Message.startMessage`
+    wrap → `omorids.recordMessage()`: `$gameMessage.allText()` through the game's converter;
+    speaker = the `\x1bn<NAME>` name-box code (YEP message macros: `\mar` → `\n<MARI>`), text =
+    `cleanText` (now also strips `<br>`/`<brl>`), face = `faceName()`/`faceIndex()`. Last 40 kept,
+    duplicates of the previous line skipped, cleared on `DataManager.loadGame` /
+    `setupNewGame`; `state.backlog` = last 30. Select: `ThorPad.onSelect` (consumed, never
+    forwarded; OMORI's "tab" mapping is unused) toggles a flag in GameActivity; the
+    Presentation shows `BacklogScreen` over any context. Look: OMORI's message (black box,
+    white frame), name tag above, face box right (img/faces, 106 px cells), highlights in
+    yellow; newest at the bottom (`reverseLayout` + `Alignment.Bottom`, 0.2.2 fix), CLOSE button.
+    **Verified on device** (slot 3 in memory): 4 real lines (MARI, AUBREY, KEL, HERO) with
+    their faces and B.E.D. highlights; empty state "No dialogue yet."; Select opens/closes.
+    Test note: `XX_QUEST_TRACKER` entries name faces like `05_MARI_OW` that exist in neither
+    `img/faces` nor an atlas; showing them raw hangs Window_Message (`updateLoading` waits on
+    the face forever). The game's own event never does that; don't use them in tests.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.
