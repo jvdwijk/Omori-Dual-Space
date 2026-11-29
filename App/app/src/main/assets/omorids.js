@@ -92,10 +92,7 @@ omorids.SPEED_LOCKED_SCENES = ["Scene_BlackJack", "Scene_PetRocks", "Scene_Snake
 omorids.FAST_SPEEDS = [1.5, 2, 3, 4];
 omorids.FAST_LABELS = ["X1.5", "X2", "X3", "X4"];
 omorids.FAST_DEFAULT = 1;
-omorids.fastIndex = () => {
-    const i = typeof ConfigManager !== "undefined" ? ConfigManager.omoridsFastForward : undefined;
-    return i >= 0 && i < omorids.FAST_SPEEDS.length ? i : omorids.FAST_DEFAULT;
-};
+omorids.fastIndex = () => omorids.option("omoridsFastForward");
 omorids.appliedSpeed = 1;
 omorids.reportedSpeed = 1;
 /** `toggle` > 1 means R2 fast-forward is on (from the native side). */
@@ -114,54 +111,83 @@ omorids.applySpeed = (toggle) => {
     }
 };
 
-// 1e. Our own entry in the game's OPTIONS → GENERAL list: "FAST FORWARD (R2)".
-//     Stored in the game's own config.rpgsave as `omoridsFastForward` (the desktop game
-//     ignores unknown keys). Wraps nwcompat's makeOptionsList/processOptionCommand (which
-//     hide the resolution/fullscreen entries), so our entry is appended after theirs and
-//     handled before their index shifting runs.
+// 1e. Our own entries in the game's OPTIONS → GENERAL list. Each is stored in the game's own
+//     config.rpgsave under `key` (the desktop game ignores unknown keys), reset by "restore
+//     defaults". Wraps nwcompat's makeOptionsList/processOptionCommand (which hide the
+//     resolution/fullscreen entries), so ours are appended after theirs and handled before
+//     their index shifting runs.
+omorids.OPTIONS = [
+    {
+        key: "omoridsFastForward",
+        header: "FAST FORWARD (R2):",
+        labels: omorids.FAST_LABELS,
+        help: "Game speed while fast-forward is on. Press R2 to toggle it.",
+        spacing: 80,
+        def: omorids.FAST_DEFAULT,
+    },
+    {
+        key: "omoridsUnloggedQuests",
+        header: "UNLOGGED QUESTS (2ND SCREEN):",
+        labels: ["HIDE", "SHOW"],
+        help: "Show quests on the 2nd screen before MARI logs them.",
+        spacing: 100,
+        def: 0, // HIDE: same as the game
+    },
+];
+/** Current index of one of our options (always valid). */
+omorids.option = (key) => {
+    const o = omorids.OPTIONS.find((x) => x.key === key);
+    const i = typeof ConfigManager !== "undefined" ? ConfigManager[key] : undefined;
+    return i >= 0 && i < o.labels.length ? i : o.def;
+};
+
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
     name: "omorids-options",
     patch: () => {
-        ConfigManager.omoridsFastForward = omorids.FAST_DEFAULT;
+        for (const o of omorids.OPTIONS) ConfigManager[o.key] = o.def;
 
         const makeData = ConfigManager.makeData;
         ConfigManager.makeData = function () {
             const config = makeData.apply(this, arguments);
-            config.omoridsFastForward = this.omoridsFastForward;
+            for (const o of omorids.OPTIONS) config[o.key] = this[o.key];
             return config;
         };
         const applyData = ConfigManager.applyData;
         ConfigManager.applyData = function (config) {
             applyData.apply(this, arguments);
-            const i = config ? config.omoridsFastForward : undefined;
-            this.omoridsFastForward = i >= 0 && i < omorids.FAST_SPEEDS.length ? i : omorids.FAST_DEFAULT;
+            for (const o of omorids.OPTIONS) {
+                const i = config ? config[o.key] : undefined;
+                this[o.key] = i >= 0 && i < o.labels.length ? i : o.def;
+            }
         };
         const restoreDefaults = ConfigManager.restoreDefaultConfig;
         ConfigManager.restoreDefaultConfig = function () {
             restoreDefaults.apply(this, arguments);
-            this.omoridsFastForward = omorids.FAST_DEFAULT;
+            for (const o of omorids.OPTIONS) this[o.key] = o.def;
         };
 
         const W = Window_OmoMenuOptionsGeneral.prototype;
         const makeOptionsList = W.makeOptionsList;
         W.makeOptionsList = function () {
             makeOptionsList.apply(this, arguments);
-            this._optionsList.push({
-                header: "FAST FORWARD (R2):",
-                options: omorids.FAST_LABELS.slice(),
-                helpText: "Game speed while fast-forward is on. Press R2 to toggle it.",
-                spacing: 80,
-                index: omorids.fastIndex(),
-                omorids: "fastForward",
-            });
+            for (const o of omorids.OPTIONS) {
+                this._optionsList.push({
+                    header: o.header,
+                    options: o.labels.slice(),
+                    helpText: o.help,
+                    spacing: o.spacing,
+                    index: omorids.option(o.key),
+                    omorids: o.key,
+                });
+            }
         };
         const processOptionCommand = W.processOptionCommand;
         W.processOptionCommand = function () {
             const data = this._optionsList[this.index()];
-            if (data && data.omorids === "fastForward") {
-                ConfigManager.omoridsFastForward = data.index; // saved when the menu closes
+            if (data && data.omorids) {
+                ConfigManager[data.omorids] = data.index; // saved when the menu closes
                 return;
             }
             return processOptionCommand.apply(this, arguments);
@@ -456,22 +482,84 @@ omorids.cleanText = (t) => {
         .trim();
 };
 
+// OMORI only writes quests into $gameParty._questList in common event 63
+// "★★ MARI QUEST TRACKER", which runs when you talk to MARI and ends by opening the quest
+// screen (the game's only way to see quests; there is no journal item). Each quest there is
+// an addQuest('ID') inside "if switch N is ON" — N is the quest's start switch.
+omorids.questStartSwitches = null;
+omorids.loadQuestStartSwitches = () => {
+    if (omorids.questStartSwitches) return omorids.questStartSwitches;
+    const map = {};
+    const tracker = $dataCommonEvents.find((e) => e && /QUEST TRACKER/i.test(e.name));
+    const list = tracker ? tracker.list : [];
+    for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        const m = c.code === 355 && String(c.parameters[0]).match(/addQuest\('([^']+)'/);
+        if (!m || map[m[1]] !== undefined) continue;
+        for (let j = i - 1; j >= 0; j--) {
+            const p = list[j];
+            // 111 = Conditional Branch; [0, switchId, 0] = "switch is ON"
+            if (p.code === 111 && p.indent < c.indent && p.parameters[0] === 0 && p.parameters[2] === 0) {
+                map[m[1]] = p.parameters[1];
+                break;
+            }
+        }
+    }
+    omorids.questStartSwitches = map;
+    return map;
+};
+
+// "Has the player seen the quest log?" — recorded the first time OMORI's quest screen opens.
+// Stored in $gameSystem, i.e. in the save file. (Earlier visits can't be detected.)
+omorids.QUEST_LOG_KEY = "_omoridsQuestLogSeen";
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-quest-log-seen",
+    patch: () => {
+        const start = Scene_OmoriQuest.prototype.start;
+        Scene_OmoriQuest.prototype.start = function () {
+            $gameSystem[omorids.QUEST_LOG_KEY] = true;
+            return start.apply(this, arguments);
+        };
+    },
+});
+omorids.questLogAvailable = () =>
+    !!$gameSystem[omorids.QUEST_LOG_KEY] || omorids.option("omoridsUnloggedQuests") === 1;
+
 omorids.questCache = { sig: null, value: [] };
 omorids.quests = () => {
     const list = $gameParty._questList || [];
     const world = SceneManager.currentWorldIndex ? SceneManager.currentWorldIndex() : 1;
-    const sig = JSON.stringify(list) + "|" + world;
+    const showUnlogged = omorids.option("omoridsUnloggedQuests") === 1;
+    // Pending = start switch ON but not logged by MARI yet (only when the option says SHOW).
+    const pending = [];
+    if (showUnlogged) {
+        const starts = omorids.loadQuestStartSwitches();
+        for (const id in starts) {
+            const data = $dataQuests.quests[id];
+            if (data && data.world === world && $gameSwitches.value(starts[id]) && !list.some((q) => q.id === id)) {
+                pending.push(id);
+            }
+        }
+    }
+    const sig = JSON.stringify(list) + "|" + world + "|" + pending.join(",");
     if (sig === omorids.questCache.sig) return omorids.questCache.value;
     const names = LanguageManager.getMessageData("XX_BLUE.Quest_Names") || {};
     const lang = LanguageManager._language;
-    omorids.questCache.value = list
+    const nameOf = (id) => names[id] || $dataQuests.quests[id].name[lang] || id;
+    const logged = list
         .filter((q) => q.world === world && $dataQuests.quests[q.id])
         .map((q) => {
             const data = $dataQuests.quests[q.id];
             const keys = (data.text && data.text[q.messageIndex]) || [];
             const text = keys.map((k) => omorids.cleanText((LanguageManager.getMessageData(k) || {}).text)).join(" ");
-            return { id: q.id, name: names[q.id] || data.name[lang] || q.id, complete: !!q.complete, text: text };
+            return { id: q.id, name: nameOf(q.id), complete: !!q.complete, pending: false, text: text };
         });
+    // Pending quests show only their name: the step text depends on the tracker's nested
+    // switch logic, which only MARI's event evaluates.
+    const unlogged = pending.map((id) => ({ id: id, name: nameOf(id), complete: false, pending: true, text: "" }));
+    omorids.questCache.value = unlogged.concat(logged);
     omorids.questCache.sig = sig;
     return omorids.questCache.value;
 };
@@ -514,6 +602,7 @@ nwcompat.patches.push({
                     omorids.pushMapIfChanged();
                     state.player = [$gamePlayer.x, $gamePlayer.y];
                     state.markers = omorids.markers();
+                    state.questLog = omorids.questLogAvailable();
                     state.quests = omorids.quests();
                     state.party = omorids.party();
                 }

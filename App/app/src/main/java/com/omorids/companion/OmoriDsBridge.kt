@@ -18,6 +18,8 @@ data class GameState(
     val player: Pair<Int, Int>? = null,
     val markers: List<Pair<Int, Int>> = emptyList(),
     val quests: List<Quest> = emptyList(),
+    /** False until the player has seen OMORI's quest log (via MARI), unless the option shows unlogged quests. */
+    val questLog: Boolean = false,
     val party: List<Member> = emptyList(),
     val updates: Long = 0,
 )
@@ -25,8 +27,12 @@ data class GameState(
 /** Fog-of-war map rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. */
 data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val rows: List<String>)
 
-/** text: \u0002…\u0003 marks the game's highlighted words. */
-data class Quest(val id: String, val name: String, val complete: Boolean, val text: String)
+/**
+ * text: \u0002…\u0003 marks the game's highlighted words.
+ * pending: started (start switch ON) but not logged by MARI yet; shown only when the
+ * "UNLOGGED QUESTS" option is SHOW. Pending quests have no text.
+ */
+data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val text: String)
 
 data class Skill(val name: String, val cost: Int)
 
@@ -117,8 +123,9 @@ class OmoriDsBridge(
             player = o.optJSONArray("player")?.let { it.optInt(0) to it.optInt(1) },
             markers = o.optJSONArray("markers").arrays().map { it.optInt(0) to it.optInt(1) },
             quests = o.optJSONArray("quests").objects().map { q ->
-                Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optString("text"))
+                Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optString("text"))
             },
+            questLog = o.optBoolean("questLog"),
             party = o.optJSONArray("party").objects().map { m ->
                 Member(
                     actorId = m.optInt("actorId"),

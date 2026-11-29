@@ -55,10 +55,14 @@ private fun paletteFor(world: Int) = when (world) {
 
 /** Bottom screen while walking around: tabs MAP (default) · QUESTS · PARTY. */
 @Composable
-fun TravelingScreen(s: GameState, map: MapLayout?, tab: TravelTab, onTab: (TravelTab) -> Unit) {
+fun TravelingScreen(s: GameState, map: MapLayout?, selected: TravelTab, onTab: (TravelTab) -> Unit) {
+    // QUESTS only exists once the game would show quests (player has seen MARI's quest log),
+    // or when the "UNLOGGED QUESTS" option is SHOW.
+    val tabs = TravelTab.entries.filter { it != TravelTab.QUESTS || s.questLog }
+    val tab = if (selected in tabs) selected else TravelTab.MAP
     Column(Modifier.fillMaxSize().background(Bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (t in TravelTab.entries) {
+            for (t in tabs) {
                 val on = t == tab
                 Text(
                     t.label,
@@ -162,9 +166,15 @@ private fun QuestsPanel(quests: List<Quest>) {
         Text("No quests in this world yet.", color = Dim, fontSize = 13.sp)
         return
     }
-    val sorted = quests.sortedBy { it.complete } // open quests first
+    // New (not yet logged) first, then open, then done.
+    val sorted = quests.sortedBy { if (it.pending) 0 else if (!it.complete) 1 else 2 }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(sorted, key = { it.id }) { q ->
+            val (badge, badgeBg, badgeFg) = when {
+                q.pending -> Triple("NEW", Color(0xFFF2C94C), Color.Black)
+                q.complete -> Triple("DONE", Color(0xFF2C2C30), Dim)
+                else -> Triple("OPEN", Color(0xFF8FE3D0), Color.Black)
+            }
             Column(
                 Modifier.fillMaxWidth().background(Card, RoundedCornerShape(6.dp)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -175,16 +185,18 @@ private fun QuestsPanel(quests: List<Quest>) {
                         fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     )
                     Text(
-                        if (q.complete) "DONE" else "OPEN",
-                        color = if (q.complete) Dim else Color.Black,
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        badge, color = badgeFg, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .background(if (q.complete) Color(0xFF2C2C30) else Color(0xFF8FE3D0), RoundedCornerShape(4.dp))
+                            .background(badgeBg, RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
-                if (q.text.isNotBlank()) {
-                    Text(highlighted(q.text), color = if (q.complete) Dim else Color(0xFFCCCCCC), fontSize = 12.sp, lineHeight = 16.sp)
+                when {
+                    q.pending -> Text("Not logged yet. Talk to MARI to log it.", color = Dim, fontSize = 12.sp)
+                    q.text.isNotBlank() -> Text(
+                        highlighted(q.text), color = if (q.complete) Dim else Color(0xFFCCCCCC),
+                        fontSize = 12.sp, lineHeight = 16.sp,
+                    )
                 }
             }
         }

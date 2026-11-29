@@ -35,6 +35,17 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
        menu entry's enable condition in `Omori Main Menu.js`).
      - Where the setting lives: the game's OPTIONS menu (same pattern as FAST FORWARD, 11.14),
        or a future companion-settings screen — decide when building.
+   - **BUILT in 0.0.7 (versionCode 12), 2026-11-29.** OPTIONS → GENERAL entry
+     **"UNLOGGED QUESTS (2ND SCREEN): HIDE / SHOW"** (default HIDE, `omoridsUnloggedQuests`
+     in config.rpgsave). Our options are now a table (`omorids.OPTIONS`), one entry each.
+     OMORI has **no journal item**: the quest screen opens only at the end of MARI's tracker
+     event (`this.callQuestMenu()`). So "has a quest log" = we saw `Scene_OmoriQuest` start
+     at least once (`$gameSystem._omoridsQuestLogSeen`, in the save; earlier visits can't be
+     detected). QUESTS tab shown when that flag is set or the option is SHOW. Pending quests
+     come from the tracker's start switches (parsed at runtime: 32 quests), name only, badge
+     NEW + "Talk to MARI to log it". Verified with save slot 7 loaded in memory on the title
+     screen (then reloaded): HIDE → no tab; SHOW → "BASIL" [NEW] (main quest) + STUFFED TOY
+     [DONE]. Player check pending.
 2. **Show the main objective** ("go to BASIL's house"). The main story **is** in the quest
    data: `BasilHouse` ("BASIL", 4 steps) and `Missing` ("BASIL", 18 steps), world 1, both via
    the same MARI tracker. So this largely merges with item 1: logged after talking to MARI,
