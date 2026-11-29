@@ -1,0 +1,805 @@
+# OMORI-DS — Research & Plan (2026-11-28)
+
+A dual-screen companion for **OMORI** on the AYN Thor. Same family as BOICA,
+DS-Graveyard, Mistria-DS and TUNIC-DS. Game on the top screen via DroidDeck,
+companion app on the bottom screen.
+
+Status: **research draft.** On-device recon done (section 4.2). No code yet.
+**Route undecided:** A = DroidDeck + OneLoader mod (sections 4–8), B = native
+WebView fork (section 11, recommended pending spike N0).
+
+---
+
+## 1. TL;DR
+
+- **OMORI is an RPG Maker MV game running on NW.js** (Chromium + Node.js).
+  All game logic is JavaScript, and it is easily the most moddable engine
+  in our project family.
+- **On the Thor it already runs**: Windows build, DroidDeck Proton 11, top
+  screen. The bottom screen (display 4, 1080×1240) is free.
+- **Bridge is easier than any previous project.** A OneLoader mod is a plain
+  JS plugin with Node.js access (`require('fs')`), so it can write
+  `Z:\storage\emulated\0\OmoriDS\state.json` exactly like GKDS does.
+  It *might* even serve a localhost WebSocket for push updates and two-way
+  commands (unverified, Phase 0 spike).
+- **Context switching is cheap to detect.** RPG Maker exposes scene, battle,
+  message box, running event and map ID as plain globals. A PokeDaisy-style
+  "screen follows what you're doing" companion fits naturally.
+- **Biggest design constraint is spoilers, not tech.** OMORI is a story game
+  with a major late twist. The companion must never show what the game hasn't.
+
+---
+
+## 2. What we learned from our own projects (carry-over)
+
+1. **Ground truth in the mod, display logic in the app.**
+2. **Verify on live data, never guess at an API.**
+3. **Torn reads happen**: write temp file + rename; app retries on parse failure.
+4. **Compose `remember` keys = narrow fields**, never the whole state object.
+5. **Mod changes need a full game restart.** Say so on every deploy.
+
+DroidDeck-specific (from DS-Graveyard, proven):
+- Wine's `Z:` = proot `/`, which bind-mounts the real sdcard. **No root at
+  runtime**, the app just needs "All files access".
+- Root only for one-time setup: putting files inside DroidDeck's private
+  storage.
+
+---
+
+## 3. What other companions taught us
+
+**PokeDaisy** (GBA Pokémon, built for the Thor):
+- The companion **follows the game state**: party, battle, map, Pokédex,
+  inventory, guide. Reads emulator memory.
+- Creator's rules worth copying verbatim: *"Everything can be turned off so
+  each player chooses how they want to play"* and *"the companion disappears
+  into the experience"* (it styles itself like the game's own menus).
+- Spoiler-conscious guide built from the game's own data.
+
+**Peanuts Native** (Switch ports, Thor-first): bottom screen becomes a live
+**map or party panel**, interactive overlays with haptics.
+
+**stardew-thor-dual-screen** (from Mistria research): *"It adds, it never
+duplicates."* No mirrored HUD, no free items, no revealing what the game hides.
+
+---
+
+## 4. OMORI facts
+
+### 4.1 The game
+
+- 2020 psychological horror RPG by OMOCAT. JRPG-style turn-based combat.
+- **Two main worlds**, swapped as the story goes:
+  - **Headspace** (dream world): colorful, playable as OMORI with AUBREY, KEL,
+    HERO. Combat, dungeons, side quests, clams (currency), Mari's picnic
+    (save + heal), watermelons, mailboxes, Toys/Snacks/Charms.
+  - **Faraway Town** (real world): playable as SUNNY. Story days, day/sunset
+    phases, lots of NPC dialogue and side quests, few fights.
+  - Plus special spaces (White Space, Black Space…) — treat as spoilers.
+- **Combat core = emotions.** Each fighter has an emotion with 3 tiers
+  (e.g. Happy → Ecstatic → Manic). Triangle: **Happy beats Angry, Angry beats
+  Sad, Sad beats Happy.** Each emotion changes stats (Happy: +speed/luck,
+  −hit; Sad: +defense, damage goes to JUICE; Angry: +attack, −defense).
+  Party shares an **ENERGY** bar for follow-up attacks.
+- HP + JUICE (mana). Skills per character. Bestiary text exists in the game
+  files (`languages/en/Bestiary.HERO`) — whether it's player-facing needs a
+  check.
+
+### 4.2 How it runs on the Thor (checked live, 2026-11-28)
+
+| What | Finding |
+|---|---|
+| Host | DroidDeck `com.droiddeck.launcher`, `DroidDeck-Proton 11-12.6` |
+| Build | **Windows** `OMORI.exe` (NW.js), Steam AppId **1150690** |
+| Game path | `/data/data/com.droiddeck.launcher/files/linuxfs/root/.local/share/Steam/steamapps/common/OMORI/` (owner `u0_a192`, root to reach) |
+| Processes | `OMORI.exe` browser (~690 MB RSS) + renderer (~860 MB) + crashpad |
+| Screen | Game on **display 0** (1080×1920 panel). Display 4 "Screen-2" 1080×1240, free |
+| Window | `package.json`: 640×480, `--limit-fps=60` |
+| Saves | `www/save/` — RPG Maker local mode, only `config.rpgsave` so far |
+| Mods | **No `www/mods`** → OneLoader not installed yet |
+| Node in game | `node.dll` present, plus `greenworks-*.node` native addons loaded from `js/libs` → Node integration is on (strong evidence, not yet proven by our own code) |
+
+### 4.3 Architecture of the game
+
+- Boot: `www/index.html` → pixi.js → `rpg_core/managers/objects/scenes/
+  sprites/windows.js` → `plugins.js` → `main.js` (`SceneManager.run(Scene_Boot)`).
+- **Everything is encrypted**: 172 plugins as `.OMORI`, data (`Actors`,
+  `Items`, `MapXXX`…) as `.KEL`, maps as `.AUBREY`, dialogue YAML as `.HERO`,
+  `Atlas.PLUTO`. Steam passes the decryption key as a launch argument.
+  **OneLoader handles decryption** and lets mods add/replace files on top.
+- Plugin groups are visible by name: `BATTLE`, `BATTLE_CORE`, `CORE`,
+  `EVENTER`, `ITEMS`, `MAP`, `MAP_MOVEMENT`, `MENU`, `MESSAGE`…
+- Dialogue lives in YAML (`languages/en/*.HERO`): one file per cutscene,
+  per side quest, per NPC area. The file names alone show the whole
+  structure (e.g. `sidequest_farawaytown_*`, `XX_QUEST_TRACKER`).
+- **At runtime everything is already decrypted in memory** as standard RPG
+  Maker globals: `$dataActors`, `$dataItems`, `$dataSkills`, `$dataStates`,
+  `$dataEnemies`, `$dataMapInfos`, `$gameParty`, `$gameTroop`,
+  `$gameSwitches`, `$gameVariables`, `$gameMap`, `$gameMessage`.
+  Our mod reads these. No decryption code of our own needed.
+
+### 4.4 Modding
+
+- **OneLoader** (rphsoftware): the standard loader, drop-in over the game
+  folder. Mods = folder or zip in `www/mods/`, each with a `mod.json`
+  (`manifestVersion`, `id`, `name`, `version`, `files`). Writes
+  `latest.log` in the game folder. Flags: `--no-mods` (safe mode).
+- OneLoader's older ancestor GOMORI documents that a plugin that doesn't
+  replace an existing one loads as a new plugin. Exact `files` keys for a
+  JS plugin: check the schema `rph.space/oneloader.manifestv1.schema.json`.
+- Install = extract release zip into the game folder, overwrite. On the
+  Thor that means a root copy into DroidDeck's storage, once.
+
+### 4.5 Findings from the decrypted plugins (2026-11-28)
+
+The files were decrypted locally for research only. They live in the session
+scratchpad and never go into a repo. Method, from OneLoader's MIT
+`encryption.js`: AES-256-CTR, key = the Steam launch argument, IV = the
+first 16 bytes of each file. Pulled from this device: 172 plugins plus
+the key data files.
+
+| System | Where it lives | Use for us |
+|---|---|---|
+| World | `$gameVariables.value(22)` (see section 5). Also saved per save file as `info.worldIndex` | Theme switching, spoiler gating |
+| Emotions | States 6–20: HAPPY/ECSTATIC/MANIC, SAD/DEPRESSED/MISERABLE, ANGRY/ENRAGED/FURIOUS, AFRAID/PANIC/STRESSED OUT | Battle screen |
+| Energy | `$gameParty.stressEnergyCount` (0–10, starts at 3) | Follow-up availability |
+| Quests | `$gameParty._questList` → `{id, world, complete}`. The game only adds a quest once the player has it | Quest list, **spoiler-safe for free** |
+| Bestiary | `$gameParty._defeatedEnemies` (ids) | Enemy cards unlock on defeat, **spoiler-safe for free** |
+| Photo album | `Game_Party.albumHasPicture(album, index)` etc. | Album progress |
+| Battle input | `BattleManager.inputtingAction().setSkill(id)`, `Scene_Battle.selectNextCommand()`, skill/item/enemy windows with `ok` handlers | Touch battle commands |
+| Equip | `actor.changeEquip(slot, item)` (used by the game's own equip menu) | Charm/weapon swap |
+| Own scenes | `Scene_OmoriQuest`, `Scene_OmoriBestiary`, photo album, item, equip, skill | Open the game's menu with one tap |
+| Mouse | `DisableMouse.js` blanks `TouchInput._onMouseDown`, so the game ignores the mouse | Touch must go through our bridge, not Wine mouse events |
+| Cutscene skip | `Olivia_SkipCutscene.js`: hold Cancel on scenes that have a `<Enable Skip>` label | "Hold to skip" button |
+| Minigames | `YIN - Minigame - *` (Blackjack, Snake, SpaceInvaders, PizzaDelivery, PetRocks…) | Context screens later |
+
+---
+
+## 5. Detecting what the player is doing
+
+All raw signals exported by the mod; the app decides the screen.
+
+| Signal | Source (standard RPG Maker MV) | Confidence |
+|---|---|---|
+| Scene | `SceneManager._scene.constructor.name` (`Scene_Map`, `Scene_Battle`, `Scene_Title`, `Scene_Gameover`, OMORI's custom menu scene) | High |
+| In battle | `$gameParty.inBattle()`, `BattleManager._phase` | High |
+| Dialogue | `$gameMessage.isBusy()`, `isChoice()`, speaker via OMORI's message plugin | Medium (speaker name = custom plugin) |
+| Cutscene | `$gameMap.isEventRunning()` while no message is open | Medium |
+| Map / area | `$gameMap.mapId()` → `$dataMapInfos` name + parent folder | High |
+| World | **`$gameVariables.value(22)`** — named "World Value (WS/FA/DW/BS)" in `System.json`. 1 = Dream World (also the default for 0), 2 = Faraway, 3/4 = Black Space, 5 = a final-battle mode (spoiler), 6 = unknown | High (read from the decrypted code, section 4.5) |
+| Moving | player position changing, no event running | High |
+
+App-side state machine: `title → traveling ⇄ dialogue ⇄ cutscene ⇄ battle`,
+crossed with `world = headspace | faraway | special`. A short debounce
+(~400 ms) stops the screen flickering between a line of dialogue and a step.
+
+---
+
+## 6. Companion ideas, per context
+
+Guiding rules (from section 3):
+1. **It adds, it never duplicates.** No HP bars that are already on screen.
+2. **Spoiler-safe by construction.** Only show things the save has seen
+   (visited maps, met enemies, owned items). Special spaces → companion goes
+   quiet.
+3. **Quiet is a valid state.** Dialogue and cutscenes get a calm screen,
+   not a busy one.
+4. **Look like the world you're in.** Headspace = pastel, sketchy; Faraway =
+   muted, day/sunset tint; White Space = plain white, nearly empty.
+5. **Everything toggleable.**
+
+### 6.1 Battle (Headspace) — the strongest screen
+
+```
+┌──────────────────────────────────────┐
+│  EMOTION CHART                        │
+│      HAPPY ──beats──▶ ANGRY           │
+│        ▲                 │            │
+│      beats            beats           │
+│        │                 ▼            │
+│       SAD ◀───────────────            │
+├──────────────────────────────────────┤
+│ OMORI  SAD      DEF↑ dmg→JUICE        │
+│ AUBREY ANGRY    ATK↑ DEF↓   ▶ vs SAD  │
+│ KEL    HAPPY    SPD↑ LCK↑   ✕ vs SAD  │
+│ HERO   NEUTRAL                        │
+├──────────────────────────────────────┤
+│ SPROUT MOLE (SAD)  — weak to ANGRY    │
+│ "Bestiary" line once encountered      │
+└──────────────────────────────────────┘
+```
+- Matchup arrows: who has the advantage on which enemy *right now*.
+- Exact stat modifiers per emotion tier (the game only shows a face).
+- Enemy card only after first encounter (spoiler rule).
+- Later: turn-order preview, follow-up options available at current ENERGY.
+
+### 6.2 Traveling — Headspace
+
+- **Area card**: area name, picnic/save spots seen here, watermelons found.
+- **Quest list**: side quests started/done (from switches/variables, names
+  from the game's own quest tracker text).
+- **Party at a glance**: equipped weapon + charm per member, skills learned
+  (useful because the in-game menu is several button presses deep).
+- Clams count, notable toys/snacks.
+
+### 6.3 Traveling — Faraway Town
+
+- **Day card**: Day N, day/sunset, big sketchy "DAY 2" header. Muted palette.
+- **Errands for today**: real-world side quests open/done
+  (`sidequest_farawaytown_*` maps one-to-one onto quests).
+- **Photo album progress** (album text exists in `ALBUM.HERO`) — shown only
+  as photos the player has collected.
+- No party/combat panels here — SUNNY alone, mostly a story stretch.
+
+### 6.4 Dialogue / cutscene
+
+- Default: **calm screen** — area name + speaker portrait-free name tag.
+- Option: **backlog** — the last ~20 lines with speaker names, scrollable by
+  touch (RPG Maker has no built-in backlog; this is a real addition).
+- Choices: never preview outcomes.
+
+### 6.5 Menus, title, game over
+
+- Title: last save summary (play time, area, day).
+- Game over: nothing, or a single line. Respect the mood.
+- Special spaces (White Space, Black Space…): plain screen in the space's
+  color. Possibly the most atmospheric thing the companion does.
+
+### 6.6 Two-way: app → game
+
+**Yes, possible, and simpler than Mistria.** The mod is plain JS with Node,
+so it can poll a `commands.json` cheaply (`fs.statSync` mtime check every
+~100 ms) and run each command *through the game's own functions*. Same
+protocol as Mistria-DS: app writes `{seq, cmd, args}`, mod acks
+`{seq, ok, err}` in the next `state.json`.
+
+Two ways to execute a command:
+- **A. Drive the game's own windows** (preferred): select index *i* in the
+  open skill/choice/item window and call its `processOk()`. The game's UI,
+  sounds and rules stay in charge, and nothing gets out of sync.
+- **B. Call game functions directly** (`actor.changeEquip`,
+  `SceneManager.push(Scene_OmoriQuest)`), only on a safe scene
+  (`Scene_Map`, no event running, no message open). The mod refuses
+  anything else and returns `err: "busy"`.
+
+Interaction ideas, ranked by value ÷ effort:
+
+| # | Interaction | Context | How | Effort |
+|---|---|---|---|---|
+| 1 | **Tap a dialogue choice** | Dialogue | Choice window: select + `processOk` | Small |
+| 2 | **Open the game's quest log / bestiary / album with one tap** | Traveling | `SceneManager.push` on idle map | Small |
+| 3 | **Touch battle commands**: pick skill → see full description, JUICE cost, emotion effect → tap target | Battle | Drive the battle windows (A) | Medium, highest value |
+| 4 | **Charm & weapon swap** from a party screen, with stat diff preview | Traveling (Headspace) | `actor.changeEquip` (B) | Medium |
+| 5 | **Tap-to-walk** on a schematic map drawn from passability data (no game art) | Traveling | RPG Maker's built-in `$gameTemp.setDestination(x, y)` | Medium, **needs testing** (mouse is disabled, but destination-walk may still work) |
+
+Later / maybe: "hold to skip cutscene" button, snack use out of battle,
+text-speed toggle.
+
+**Won't do (cheats, or could break the story):** teleporting, adding items or
+clams, editing switches/variables, saving outside Mari's picnics,
+auto-battle.
+
+---
+
+## 7. Routes
+
+### Primary: OneLoader mod + JSON file bridge
+- `Mod/omori-ds/mod.json` + one JS plugin.
+- On an interval (e.g. every 250 ms, write only if changed) build a state
+  object and `fs.writeFileSync(tmp)` + `fs.renameSync` to
+  `Z:\storage\emulated\0\OmoriDS\state.json`.
+- On boot, export static `gamedata.json` (actor/state/skill/item/enemy/map
+  names) **from the player's own decrypted game at runtime** — nothing from
+  the game ships in the APK, same model as GKDS `gamedata.json`.
+
+### Upgrade: localhost WebSocket (Phase 0 spike)
+- Node `http`/`net` in the mod listens on `127.0.0.1:<port>`. proot shares
+  Android's network namespace, so the app *should* reach it. Gives push
+  updates (no polling) and a natural channel for commands.
+- Fall back to the file bridge if Wine/proot blocks it.
+
+### Setup step inside the app (OneLoader + our mod)
+
+Feasible. The Thor is rooted (Magisk), and BOICA already shells out to `su`.
+OneLoader is **MIT** (v1.5, 2025-04-06, 191 KB zip), so the APK can bundle
+it with its license file.
+
+Setup screen flow:
+1. **Check root**: `su -c id`. No root → show manual instructions instead.
+2. **Find the game**: default DroidDeck path (section 4.2). Also parse
+   Steam's `libraryfolders.vdf` in case of a second library.
+3. **Detect state**: OneLoader present (`www/modloader/` exists)?
+   Our mod present, and which version (`www/mods/omori-ds/mod.json`)?
+   Game running (`OMORI.exe` in `ps`)? → refuse until it's closed.
+4. **Install**: back up `www/index.html` → `index.html.omorids-orig`
+   (OneLoader replaces it). Unzip OneLoader + our mod from APK assets into
+   app cache, then `su -c cp -r` into the game folder, `chown` to the
+   folder's owner (read with `stat`, currently `u0_a192`, never hardcoded),
+   `chmod`.
+5. **Verify**: "Start OMORI now". The app waits for the mod's first
+   `state.json` → "Bridge OK ✓". Fails → show the tail of OneLoader's
+   `latest.log`.
+
+Extras for free:
+- **"Update mod" button**: the same step pushes newer mod versions. This
+  replaces our manual `adb push` routine.
+- **Repair**: a Steam file check or game update restores the original
+  `index.html` and silently disables OneLoader. The app detects
+  "modloader folder present but index.html is original" and offers a
+  one-tap reinstall.
+- **Uninstall**: restore the backup, remove `www/modloader` and our mod.
+
+Open questions for Phase 0: OneLoader's first-run behaviour under Proton,
+and whether its built-in updater (it checks online) needs disabling.
+
+### Fallback: save-file reader, no mod
+- Read `www/save/fileN.rpgsave` (LZ-string JSON). Only updates on save, so
+  no live context. Last resort.
+
+---
+
+## 8. Phases
+
+### Phase 0 — Feasibility spikes (gate: no app code until 0.1–0.4 pass)
+
+| # | Spike | Pass when |
+|---|---|---|
+| 0.1 | OneLoader installs + boots under DroidDeck Proton | `latest.log` lists mods, game plays normally |
+| 0.2 | Hello mod writes `Z:\storage\emulated\0\OmoriDS\hello.json` | File readable from Android with no root |
+| 0.3 | Context signals live | Log shows scene / battle / message / map changes while playing |
+| 0.4 | World detection | One signal cleanly separates Headspace / Faraway |
+| 0.5 | Command round-trip | App writes `{seq, cmd:"ping"}`; mod acks in `state.json` within ~200 ms |
+| 0.6 | One real command | "Open quest log" from the app opens `Scene_OmoriQuest` on the top screen |
+| 0.7 | Tap-to-walk | `$gameTemp.setDestination` moves the player despite `DisableMouse.js` |
+| 0.8 | Localhost socket (optional) | Android `curl 127.0.0.1:<port>` from adb shell gets a reply |
+
+Do 0.1 by hand (root copy). If it passes, build the in-app setup screen
+in Phase 1 and use it for every later mod deploy.
+
+About 1 evening for 0.1–0.3 if OneLoader behaves under Proton.
+
+### Phase 1 — Read-only MVP + setup (about 2 weekends)
+- In-app setup screen (install / update / repair OneLoader + mod).
+- Context state machine + 3 screens: **Battle**, **Traveling**, **Quiet**.
+- Emotion chart + party emotions + enemy weakness.
+- Area card, world-themed styling.
+
+### Phase 2 — Content (2–3 weekends)
+- Quest lists (both worlds), Faraway day card, album progress, backlog.
+- Spoiler audit pass on every string the app can show.
+
+### Phase 3 — Interactions (2–3 weekends)
+- Choice tap, one-tap game menus, then touch battle commands, then
+  equip swap and tap-to-walk (section 6.6 order).
+
+---
+
+## 9. Open decisions (need your call)
+
+1. **Project name/folder**: `OMORI-DS` (matches `TUNIC-DS`, `Mistria-DS`)?
+2. **Spoiler strictness**: hide only unseen things (default), or also hide
+   world labels until the game names them?
+3. **Backlog**: worth Phase 1, or Phase 2?
+4. **Has the save got progress yet?** Only `config.rpgsave` exists — a few
+   minutes of real play gives Phase 0 real data to test against.
+
+## 10. Risks
+
+- **OneLoader under Proton on ARM** — untested by us. Mitigation: it's pure
+  JS inside the game's own NW.js, so Proton shouldn't care; check 0.1.
+- **Game updates** can break OneLoader until it updates.
+- **Mood**: an over-busy companion would hurt a horror game. Quiet-by-default
+  during story beats.
+- **Licensing**: game text is OMOCAT's. Runtime export from the player's own
+  copy, personal sideload only, no assets in the APK.
+
+## 11. Alternative: native port (Dual Souls-style), 2026-11-28
+
+### 11.1 What Dual Souls does, and why OMORI is much easier
+
+**Dual Souls** (igawa6/dualsouls) runs Hollow Knight natively on the Thor:
+AssetRipper exports the player's own copy into a Unity project, which is
+rebuilt with Unity for Android. The APK carries the compiled game code, and
+an on-device xdelta patch rebuilds the game data from the player's files. The
+bottom screen runs live inside the same app: HUD, map, inventory, charms,
+dialogue overlays, fade sync. It's a heavy pipeline: a Linux build machine,
+35-minute full builds, hand-rebuilt shaders, version-pinning traps.
+
+**OMORI needs none of that.** RPG Maker MV is already a web engine. The
+whole game is HTML + JS + assets, and NW.js only adds Node APIs on top.
+A native port means:
+1. Run `www/` in an Android **WebView** (native ARM Chromium, WebGL on the
+   Adreno 740).
+2. Shim the Node/NW.js calls the game makes. Measured in the decrypted code:
+   `fs` (~42 calls), `path` (~40), `nw.gui` / `nw.Window` (window size and
+   fullscreen), `nw.App.argv` (the key), `crypto` (2× AES-256-CTR decrypt),
+   `os.platform()` (Mac checks only), greenworks (Steam: on failure it only
+   logs a warning). `child_process` is used only in developer test mode.
+3. Supply the key from the player's own Steam install.
+
+### 11.2 It already exists: fifomori/android + nwcompat (both MIT)
+
+- **fifomori/android** — "OMORI+NWCompat launcher for Android". Java,
+  ~10 classes: `GameActivity` (fullscreen WebView), `NwCompat`
+  (`@JavascriptInterface` fs: stat / readdir / mkdir / read / write, sync
+  and async), `NwCompatPathHandler` (serves the game folder + its own
+  patched files to the WebView). Releases up to **v1.4.0-beta (2025-04-22)**,
+  last push 2026-07-31, 52 stars.
+- **fifomori/nwcompat** — the JS layer: `node/fs.js`, `path.js`, `nw.js`,
+  `greenworks.js`, `achievements.js`, `virtual-gamepad.js`, plus patches:
+  `gamepad.js`, `performance.js`, a **PIXI upgrade**, an OMORI video player
+  fix, OneLoader support (with chromori's limits: unzip mods first, some
+  asset patches unsupported).
+- Setup today: copy `www` to the phone, pick the folder, paste the key.
+- Built on earlier work (AltimitSystems mv-android-client, Gwitr/OMORI-Android).
+
+So the native route is **"fork a working MIT port and add our companion as
+a second display inside it"**, not "port a game".
+
+### 11.3 Native architecture for OMORI-DS
+
+```
+┌──────────── one APK ────────────────────────────────────────┐
+│ GameActivity (display 0, top)        Presentation (display 4) │
+│  WebView ── game www/ (player's)      Compose companion UI    │
+│   ├ nwcompat shims (fork)                 ▲          │        │
+│   └ omorids.js  ── push(json) ──────────┘          │        │
+│        ▲ (JavascriptInterface, same process)          │        │
+│        └──── evaluateJavascript(cmd) ◀──────────────┘        │
+└──────────────────────────────────────────────────────────────┘
+```
+- **Our "mod" becomes an injected script** (`omorids.js`), served by the path
+  handler like nwcompat's patches. No OneLoader, no root, no file bridge.
+- **State**: script calls `OmoriDS.push(json)` a few times per second (only
+  on change) → Kotlin `StateFlow` → Compose.
+- **Commands**: Kotlin → `evaluateJavascript("OmoriDS.run({...})")` on the UI
+  thread. Same frame, near-zero latency (file bridge: ~100–250 ms).
+- **Second screen**: an Android `Presentation` owned by `GameActivity`, the
+  same model as Dual Souls and stardew-thor-dual-screen. It fades or
+  dims along with the game.
+- **Setup screen** (replaces the OneLoader installer):
+  1. Import `www/` — **one tap from the DroidDeck install on this device**
+     (root copy, 1.6 GB), or a folder picker for a copy from a PC.
+  2. Key — auto-read from the running DroidDeck `OMORI.exe` command line
+     (root) or paste it. Validate by decrypting `data/System.KEL` → must
+     parse as JSON.
+  3. Optional: import / export `.rpgsave` saves (same format both sides).
+- Nothing from the game ships in the APK: the player imports their own
+  copy and key. That's cleaner than Dual Souls, whose APK carries compiled
+  game code.
+
+### 11.4 Comparison
+
+| | **A. DroidDeck + OneLoader mod** (sections 4–8) | **B. Native WebView fork** |
+|---|---|---|
+| Game runs today | Yes (Proton 11, x86 NW.js emulated in proot) | Expected (existing APK); **not yet tested on the Thor** |
+| Fidelity | 100% original NW.js | nwcompat patches (PIXI upgrade, video fix): possible small render/audio bugs, "beta" |
+| Performance / battery | x86 emulation + Wine + proot; ~1.5 GB RSS | Native ARM Chromium; expected much lighter — **measure** |
+| Launch | DroidDeck → Steam → Proton → game | Tap the app |
+| Root needed | Install (once) + every mod update | Only for one-tap import from DroidDeck (or none, via a PC copy) |
+| Bridge | JSON files, ~100–250 ms, polling, torn-read care | In-process, same frame, push |
+| Two-way | Yes, via `commands.json` | Yes, direct JS calls; snappier touch battle input |
+| Screen ownership | Two apps; companion must stay on display 4 | One app owns both screens (Dual Souls / PokeDaisy model) |
+| Deploy loop | `adb push` mod + **full game restart** | `adb install -r`, game reload in seconds |
+| Steam | Achievements + cloud saves work | Lost (nwcompat has a local achievements shim); saves separate |
+| Upstream risk | DroidDeck / Proton / OneLoader updates | Our fork vs upstream; Android WebView updates |
+| Shareable with other Thor owners | Hard (DroidDeck + root + mod install) | Easy: APK + "import your own copy" |
+| Effort to companion MVP | Phase 0 (~1 evening) + setup screen (~1 weekend) + file bridge | Spike (~1 evening) + fork & Presentation skeleton (~1 weekend); bridge is simpler |
+
+Companion features (sections 5–6) cost the same either way: the same RPG
+Maker globals, the same spoiler rules, the same Compose screens. Only the
+transport changes. That makes B mostly a **swap of the bottom layer**,
+not a different project.
+
+### 11.5 Recommendation
+
+**Lean B (native), gated on a one-evening spike with the stock fifomori APK.**
+B removes the three weakest parts of A (root installs, file polling, game
+restarts per mod change), owns both screens like Dual Souls, and can be shared
+with others. Its main risk is that WebView fidelity or speed on the Thor
+falls short, and a spike settles that before we write any code.
+
+**Spike N0 (stock `com.cafeed28.omori` v1.4.0-beta, no code of ours):**
+
+| # | Check | Pass when |
+|---|---|---|
+| N0.1 | Install + import `www` + key | Title screen loads |
+| N0.2 | Speed | Steady 60 fps in a Headspace battle and a busy map |
+| N0.3 | Thor controller | All buttons work, no on-screen pad needed |
+| N0.4 | Audio + video | Music has no stutter; a `.webm` cutscene plays |
+| N0.5 | Save / load | Save at a picnic, quit, reload |
+| N0.6 | Display | Game launches on display 0, leaving display 4 free |
+
+All pass → fork, and plan A's Phase 0 is dropped. Any hard fail → back to
+plan A; nothing lost except the evening.
+
+### 11.6 Spike N0 results (2026-11-28)
+
+Setup used (reproducible):
+- APK `spike/apk/com.cafeed28.omori-v1.4.0-beta.apk`
+  (sha256 `42a7f615…acb0d`), `adb install -r`.
+- `www` copied with root from the DroidDeck install to
+  `/storage/emulated/0/OMORI/www` (1.6 GB, 13 s).
+- `appops set com.cafeed28.omori MANAGE_EXTERNAL_STORAGE allow`.
+- Prefs written directly (the app's folder picker keeps only the **last**
+  path segment, so it only works for a folder at the storage root):
+  `/data/data/com.cafeed28.omori/shared_prefs/com.cafeed28.omori_preferences.xml`
+  with `directory` = `/storage/emulated/0/OMORI/www` and `key` = the Steam
+  argument; chown `u0_a200`.
+- Launch: `am start --display 0 -n com.cafeed28.omori/.MainActivity`, then PLAY.
+  **Don't start `.GameActivity` directly**: `MainActivity` creates the `Debug`
+  logger, and skipping it crashes the WebView (`Debug.i()` null in
+  `onConsoleMessage`). Note for the fork: make the logger lazy.
+
+| # | Result |
+|---|---|
+| N0.1 | **PASS** — title screen (game v1.0.8), gamepad prompts shown |
+| N0.2 | partial — FPS counter reads **118 fps (2–119)** on the title screen (Thor display at 120 Hz). Still to check: a busy map, a battle, and whether game logic stays at 60 updates/s |
+| N0.3 | **FAIL in the stock APK, fixable in the fork.** The Thor pad ("Odin Controller", `KEYBOARD \| GAMEPAD \| JOYSTICK`) doesn't reach the game as a gamepad. Unhandled buttons fall back to Android keys: **B → Back** opens the launcher's Menu dialog (its dim layer = the "fade"), **A / D-pad** move focus to an HTML input in the port's hidden button editor → the keyboard opens a numpad (log: IME `onStartInput` for `com.cafeed28.omori`). Reproduced with `input gamepad -d 0 keyevent KEYCODE_BUTTON_B`. Fork fix: `GameActivity.dispatchKeyEvent` / `dispatchGenericMotionEvent` catch gamepad events, set `VirtualGamepad.instance.buttons[i].pressed` through `evaluateJavascript` (nwcompat already feeds that object into `navigator.getGamepads`), and consume the event. Also stop creating the on-screen pad on the Thor. ~1 evening. |
+| N0.4 | pending — audio + a cutscene video |
+| N0.5 | pending — save / load |
+| N0.6 | **PASS** — runs on display 0, display 4 untouched |
+
+### 11.7 Fork vs own app (2026-11-29)
+
+Measured both repos:
+- **fifomori/android** (Java shell, ~38 KB in 8 files, 110 commits): WebView
+  setup (`OmoWebView`), fs bridge (`NwCompat`), file serving
+  (`NwCompatPathHandler`), plus settings, folder picker, logger, Back menu.
+  About half of it is what we'd replace anyway: the picker bug, the logger crash,
+  B → Back menu, the touch pad, Java instead of our Kotlin/Compose.
+- **fifomori/nwcompat** (JS, ~55 KB of patches, 114 commits): Node shims
+  (`fs`, `path`, `nw`, greenworks, achievements) and the hard-won fixes: a
+  boot-time fix ("reduces boot time from 90 to 25 seconds"), PIXI upgrade,
+  uncapped ticker, `GTP_OmoriFixes` / `YED_Tiled` performance patches, a
+  video player fix, removed resolution/fullscreen options, plugin "undo"s
+  (pixelation, resolution snapping, the Steam overlay fix). Patches register
+  as `nwcompat.patches.push({stage, target, name, patch})`.
+
+**Decision proposal: own Kotlin app, vendored nwcompat.**
+- Write our own shell: Kotlin, Compose, `Presentation` on display 4, our setup
+  flow, native controller → `VirtualGamepad` injection. Port the 2–3 useful
+  Java classes (fs bridge, path handler, WebView settings) with attribution
+  (MIT).
+- Vendor nwcompat unchanged as a git submodule, so upstream fixes come in
+  with a submodule bump. Our changes live in our own patch files using
+  nwcompat's patch API. **The companion bridge (`omorids.js`) becomes one
+  more nwcompat patch.**
+- Don't ship nwcompat's on-screen pad UI on the Thor.
+
+### 11.8 Own app shell — milestone 1 (2026-11-29, app 0.1.2 / versionCode 3)
+
+`Omori-DS/App`, `com.omorids.companion`, Kotlin + Compose (Mistria toolchain),
+nwcompat as the submodule `vendor/nwcompat` (built by `tools/build-nwcompat.sh`,
+copied into the APK by the Gradle task `copyNwcompat`).
+
+Verified on the Thor:
+- Title screen boots on display 0 from `/storage/emulated/0/OMORI/www`.
+- **Companion `Presentation` on display 4** shows "Bridge OK" with live
+  `scene` / `map` / `world` / `inBattle` / `message` pushed from `omorids.js`.
+- **Controller path**: injected `input gamepad keyevent DPAD_RIGHT` moves the
+  title cursor (a quick tap survives thanks to the 50 ms hold); `BUTTON_B` no
+  longer opens a dialog or dims the screen. Still to do: the real Thor pad, by hand.
+
+Bugs found and fixed on the way:
+- **Unescaped `%` in asset names** (`$FA_AUBREY_RUN%(8).rpgmvp`): the game requests
+  them raw; `Uri.getPath()` mangles the invalid `%(8` escape → "Loading Error".
+  Fix: `encodedPath` + lenient `%XX` decoding (`GameWebView.decodeLenient`).
+- `require("virtual-gamepad")` isn't exposed at runtime (bundled by esbuild);
+  the VirtualGamepad is taken from `navigator.getGamepads()[0]` instead.
+- PLAY was below the fold on 1080p → moved under the title.
+
+Debug tips: debug builds call `setWebContentsDebuggingEnabled(true)`; forward with
+`adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` and drive the page
+over CDP (`Runtime.evaluate`). JS console lines land in logcat as `OmoriDS-js`.
+Screenshots per display: `screencap -d <id>` with the ids from
+`dumpsys SurfaceFlinger --display-id` (top `…561667`, bottom `…158084`).
+
+Known small things: the Android gesture bar still shows on the bottom screen;
+world 0 (unset, e.g. on the title screen) is labelled Dream World.
+
+### 11.9 Roadmap: Steam achievements (logged 2026-11-29)
+
+**Status: achievements do NOT reach Steam in the native app.** Verified in
+`vendor/nwcompat/node/greenworks.js`: `activateAchievement` only sets
+`nwcompat.savedData.achievements[id] = true`, writes it to
+`<www>/save/nwcompat.json` (on the Thor: `/storage/emulated/0/OMORI/www/save/nwcompat.json`,
+currently `{}`) and shows an in-game popup (icon loaded from Steam's CDN).
+There's no Steam client on Android, and Steam's Web API can't set achievements
+for players (`SetUserStatsForGame` is publisher-only), so a direct unlock isn't
+possible.
+
+Options, best first:
+1. **Sync via DroidDeck (recommended).** A tiny OneLoader mod on the DroidDeck
+   copy reads `nwcompat.json` at boot and calls the real
+   `greenworks.activateAchievement(id)` for each unlocked id. The player launches
+   OMORI in DroidDeck once → the real Steam client unlocks them under their own
+   account. Could be a button in our setup screen ("Sync achievements to Steam"):
+   copy the JSON across (root), then launch DroidDeck. Phase 0 check: does the
+   DroidDeck copy's greenworks actually initialise under Proton (it logged
+   "Initialized Steamworks API" in the native app only because nwcompat fakes it).
+2. Same, but from a PC: copy `nwcompat.json` to the PC install with the same mod.
+3. Accept local-only achievements; show them on the companion screen instead.
+
+Related: **saves are separate too** (`<www>/save/*.rpgsave` on shared storage vs
+the DroidDeck copy). The same sync step could copy saves both ways, after
+checking which one is newer. Whether OMORI uses Steam Cloud for saves is unchecked.
+
+### 11.10 Battle screen v1 + roadmap items (2026-11-29, app 0.2.2 / versionCode 6)
+
+**Battle screen (built; first real battle checked 2026-11-29: energy 3, four NEUTRAL
+members, acting member outlined, one enemy — all matching the game screen. The enemy
+shows as "BOSS" because that is literally its name in `Enemies` (id 365); scripted states
+299 "FIRST HIT" / 300 "PLOT ARMOR" have no stat effect. Live emotion change verified
+too: AUBREY SAD vs BOSS HAPPY → deal ×1.5 / take ×0.8; HERO ANGRY → deal ×0.8 / take ×1.5;
+stat lines DEF ×1.25 · SPD ×0.8 and ATK ×1.3 · DEF ×0.5; energy 5. No outline while
+nobody is choosing an action (acting id 0), as intended).** Energy meter, emotion triangle (emotions present in the
+fight drawn bright), party × enemy grid with *deal ×* / *take ×* per pairing, emotion
++ tier chips, only the stats the emotion changes, "no skills" when AFRAID, white outline
+on the acting member. No HP/JUICE (the game shows those).
+- Numbers come from the game itself: `Game_Action.setAttack()` + `calcElementRate`
+  (overridden by `YIN_OmoriFixes`, which makes an emotional attacker hit with its emotion
+  element only, so ×0.8/×0.65/×0.5 disadvantages apply; plain MV would hide them behind
+  the ×1 "Physical" element). Stat lines from `paramRate`. Validated live over CDP with
+  throwaway battlers: HAPPY→ANGRY ×1.5 / back ×0.8, ECSTATIC→ENRAGED ×2 / ×0.65,
+  MANIC→FURIOUS ×2.5 / ×0.5, boss "SPACE EX ANGRY"→HAPPY ×0.8.
+- Emotion states: 6–8 / 10–12 / 14–16 / 18–20 + boss copies 119–126, 197 (reported by
+  their plain emotion, so the boss variant isn't named). Enemies **transform** on emotion
+  change (`<TransformEmotion>`), so `addState` on a battler outside a battle scene throws.
+- Bottom panel is only **~537×468 dp** (1080×1240 px, density 369). Design for that.
+
+**Roadmap: quitting from the game's menu — FIXED in 0.2.1.** It used to leave a black
+screen: RPG Maker's `SceneManager.terminate()` → `window.close()` does nothing in a
+WebView. `omorids.js` now routes both to `omoridsNative.quit()` → `finishAndRemoveTask()`.
+Verified by calling `SceneManager.exit()` over CDP.
+
+**Roadmap: black sidebars on the top screen.** The game renders 640×480 (4:3, confirmed
+via `Graphics.width/height`); on the 1920×1080 top screen that's 1440×1080 with 240 px
+black on each side. Options, cheapest first:
+1. **Ambient fill:** a blurred, darkened, stretched copy of the game frame behind the
+   game, refreshed a few times a second (like "ambient mode" on video players). Works
+   in every scene, no game changes, small GPU cost. Recommended first step.
+2. **World-themed frame:** our own drawn patterns per world (Headspace pastel, Faraway
+   muted, White Space plain white), switched by variable 22. No game assets.
+3. **Small overlay in the bars:** e.g. area name, or a tiny party-emotion strip. Use
+   sparingly: the bottom screen already carries the companion ("adds, never duplicates").
+4. **Extend the game to 16:9** (e.g. 854×480 via `Graphics`/YEP_CoreEngine screen size).
+   Real widescreen, but OMORI's menus, battle UI, pictures and cutscenes are placed for
+   640 px and small maps would show their edges. Big, case-by-case effort. Check first
+   whether a community widescreen mod exists.
+
+### 11.11 Roadmap: 2× speed toggle on R2 (logged 2026-11-29)
+
+Like PokeDaisy's fast-forward. **Feasible and cheap** (checked in the code):
+- RPG Maker's loop (`SceneManager.updateMain`, `rpg_managers.js:1974`) is a fixed-step
+  accumulator: one game update per `_deltaTime` (1/60 s) of real time, independent of the
+  display's frame rate. OMORI's overrides (`Omori BASE.js:872` window shake, `WaitFPS.js`
+  fps sampling) only wrap the original, so the accumulator stays in charge.
+- **2× = `SceneManager._deltaTime = 1 / 120`** → two logic steps per frame; back to
+  `1 / 60` for normal. Music keeps its pitch (WebAudio runs on its own clock); sound
+  effects just fire sooner. Video cutscenes (YSP player) stay real-time.
+- Input: R2 is already caught by `ThorPad` (bit 7) and the game ignores it. Plan: handle R2
+  natively as a toggle (on press, not forwarded), pass the speed through `padState()` (or a
+  separate `omoridsNative.speed()`), and set `_deltaTime` in `omorids.js` each poll.
+- Show a small "2×" badge, e.g. in the top screen's sidebar (ties in with 11.10) or on the
+  bottom screen.
+
+Watch-outs before shipping:
+- Timing-based moments get twice as hard at 2×: OMORI's map QTEs (`Omori Map QTE.js`),
+  the minigames (`YIN - Minigame - *`, e.g. Snake / Space Invaders / Pizza Delivery) and
+  battle follow-up timing. Option: auto-drop to 1× in those scenes, restore afterwards.
+- Logic cost doubles at 2×; fine on the Thor at 640×480, but check the fps counter in a
+  busy battle.
+- Never let it change the save: speed is app state only, reset to 1× on each launch.
+
+### 11.12 2× speed + ambient sidebars — shipped (2026-11-29, app 0.3.0 / versionCode 7)
+
+- **R2 = 2× toggle.** Caught natively (`ThorPad`: key `BUTTON_R2` or analog
+  `AXIS_RTRIGGER`/`AXIS_GAS` press edge, 250 ms debounce), never forwarded to the game,
+  passed as the 4th field of `padState()`. `omorids.applySpeed` sets
+  `SceneManager._deltaTime = 1/(60·speed)`, forces 1× in `Scene_BlackJack`,
+  `Scene_PetRocks`, `Scene_Snake`, `Scene_SpaceInvader` and while the map-QTE switch
+  (`_TDS_.MapQTE.params.activeQTESwitchID`) is on, and reports the applied speed via
+  `omoridsNative.speedApplied` → "2×" badge (native `TextView`, top-right of the top
+  screen). Starts at 1× every launch. Verified: `_deltaTime` 0.00833 on `Scene_Map`,
+  badge shown, render still 118 fps.
+- **Ambient fill.** A 48×27 canvas behind the game (`z-index 0`, fixed, full screen),
+  refreshed with `drawImage(Graphics._canvas)` after every 4th `renderScene` (must be in
+  the same task as the render: WebGL without `preserveDrawingBuffer`), CSS
+  `blur(14px) brightness(0.5) saturate(1.3)` + `scale(1.15)`. Verified on the boot splash
+  and in the playground map; no visible fps cost.
+- Ideas for later: toggles for both in a settings screen; ambient doesn't pick up `.webm`
+  cutscenes (they play in a separate `<video>` element); widescreen (11.10 option 4) still open.
+
+### 11.13 Game ran at ~2× all along; fixed-step loop (2026-11-29, app 0.3.1 / versionCode 8)
+
+**Bug found via the speed toggle** ("badge shows, game not faster"):
+- OMORI 1.0.8's `GTP_OmoriFixes` replaced RPG Maker's fixed-step loop: `updateMain` does
+  one game update per call, no `_deltaTime` accumulator, so 11.11's `_deltaTime` plan
+  was wrong. nwcompat (`patches/omori/performance.js`) drives it from a PIXI ticker
+  **without maxFPS**, one update per display frame.
+- Measured live: **113–120 game updates/s** on the Thor's 120 Hz top screen → the whole
+  game ran ~1.9× since our app started (walking, animations, battle timing). Side effect:
+  the playtime counter (frame-based) in saves made with ≤0.3.0 is inflated ~2×. Cosmetic.
+- fifomori/android avoids this by forcing the window to 60 Hz (`OmoWebView.setFrameRate`),
+  which we hadn't ported. (Its own FPS counter also showed 118 on the Thor, so that mode
+  switch may not take effect here anyway.)
+- **Fix:** `omorids.js` patch `omorids-loop` replaces `SceneManager.update` with a
+  fixed-step accumulator: 1/60 s of game time per update, `speed` × real time
+  (max 8 updates per tick, 0.25 s hitch cap), and **no render on ticks without an
+  update** (renders at 60 fps on a 120 Hz screen → less GPU). It must be set during the
+  onload patches, before `SceneManager.initGraphics` binds `this.update` to the ticker.
+  2× speed now multiplies that accumulator.
+- **Verified on the Thor (0.3.1):** 1× → 60.0 updates/s, 60 renders/s; R2 → 119.7
+  updates/s; R2 again → 60.0. Hands-on walk test by the player pending.
+
+### 11.14 Our own entry in the game's OPTIONS (2026-11-29, app 0.4.0 / versionCode 9)
+
+No modloader needed: `omorids.js` patches the game's own options window directly.
+- OPTIONS → GENERAL lists entries built by `Window_OmoMenuOptionsGeneral.makeOptionsList`
+  from the language file (`optionsMenu.general`: `{text, options, help, spacing,
+  boolIndex}`, key = `ConfigManager` property) and applied by `processOptionCommand`
+  (a `switch` on the row index). nwcompat (`patches/omori/misc.js`) already wraps both
+  to hide resolution/fullscreen, shifting indexes by 2.
+- Patch `omorids-options` appends **FAST FORWARD (R2): X1.5 / X2 / X3 / X4** (default X2,
+  spacing 80 like the game's X1/X2 entry) after nwcompat's list and handles it before
+  their index shifting runs. Persisted as `omoridsFastForward` in the game's own
+  `config.rpgsave` via `ConfigManager.makeData`/`applyData`; `restoreDefaultConfig`
+  resets it. The list shows 4 rows, so ours is reached by scrolling.
+- R2 toggles on/off; the amount comes from the option. Badge shows the applied speed.
+- Verified: list contents over CDP; X3 → 180.0 updates/s with a "3×" badge.
+- The same pattern can carry later options (ambient sidebars on/off, companion toggles).
+
+### 11.15 20 save slots, menu-close flash fix, Start = B (2026-11-29, app 0.0.5 / versionCode 10)
+
+Versioning switched to `0.0.x` at the user's request (0.4.0 → 0.0.4 at versionCode 9).
+
+- **Black flash when closing the pause menu.** Measured with a per-frame brightness probe:
+  returning to `Scene_Map` rendered ~5 fully black frames (~130 ms) while the scene
+  loaded (`started: false`, `ImageManager.isReady()` false); opening the menu has no
+  loading phase. Cause: RPG Maker skips rendering an unstarted scene, and the WebGL canvas
+  had no `preserveDrawingBuffer`, so nothing kept the last frame (the ambient copy went
+  black too). Fix: patch `omorids-keep-frame` recreates nwcompat's `Graphics._createRenderer`
+  with `preserveDrawingBuffer: true`. **Verified by the player: no flash anymore.** Start
+  opens/closes the menu; a save in slot 7 works.
+- **20 save slots.** `Omori Save & Load.js` hardcodes 6 (`createfileWindows` loop and the
+  `% 6` in `onCommandWindowOk`); `DataManager.maxSavefiles()` is already 20 and the screen
+  already scrolls/navigates by `_fileWindows.length`. Patch `omorids-save-slots` builds 20.
+  Desktop/DroidDeck OMORI only lists slots 1–6 (matters for the save-sync roadmap item).
+  Possible polish: wrapping from slot 1 to 20 scrolls 28 px/frame (~1 s); could snap.
+- **Start = B.** OMORI's own gamepad map (`ConfigManager.setDefaultGamepadKeyMap`):
+  0 ok, 1 escape (menu + cancel), 2 shift, 3 tag, 4/5 page, 8 tab, 9 = placeholder
+  `NINE9`. `ThorPad` now sends Start as button 1, so it opens/closes the menu like B.
+
+### Roadmap: design passes (logged 2026-11-29)
+
+- **Battle screen: make it actually useful and fun.** v1 is correct but plain. Revisit
+  what helps mid-fight (skills + JUICE cost for the acting member, follow-ups at the
+  current ENERGY, a clearer "who should hit whom", turn order) and how it feels to use.
+- **Second screen look & feel in line with the game.** Review the whole companion's
+  visual style against OMORI's (hand-drawn, sketchy, per-world palettes: Headspace
+  pastel, Faraway muted, White Space plain) without using game assets; our own fonts and
+  drawings.
+
+Resource use on the title screen: app ~265 MB RSS + WebView renderer
+~285 MB = **~550 MB** (DroidDeck: ~1.5 GB for the two game processes alone,
+before Steam / wineserver). CPU ~0.9 + 0.7 cores while rendering the title.
+
+## 12. Sources
+
+- On-device recon, 2026-11-28 (processes, game folder, displays).
+- Decrypted game plugins + data (local scratchpad only), 2026-11-28.
+- OneLoader: <https://github.com/rphsoftware/OneLoader> (MIT; read
+  `www/modloader/encryption.js`, `www/index.html`, `www/mods/oneloader/mod.json`)
+- OMORI modding wiki: <https://omori-modding.gitbook.io/wiki> (mod.json,
+  installing mods, decryption/playtest).
+- GOMORI: <https://github.com/Gilbert142/gomori>
+- Dual Souls: <https://github.com/igawa6/dualsouls> (README, docs/BUILDING.md)
+- fifomori/android: <https://github.com/fifomori/android> (MIT; read GameActivity,
+  NwCompat, NwCompatPathHandler)
+- fifomori/nwcompat: <https://github.com/fifomori/nwcompat> (MIT)
+- chromori: <https://github.com/fifomori/chromori> (MIT, nwcompat's ancestor)
+- PokeDaisy: <https://github.com/lidor30/pokedaisy>, creator interview
+  <https://gardinerbryant.com/beyond-the-second-screen-the-story-of-pokedaisy.md>
+- Peanuts Native coverage:
+  <https://androidauthority.com/peanuts-native-switch-games-android-3734983>

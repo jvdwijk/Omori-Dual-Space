@@ -1,0 +1,143 @@
+package com.omorids.companion
+
+import android.app.AlertDialog
+import android.hardware.display.DisplayManager
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+/**
+ * The game, full screen on the display this activity was launched on (the Thor's top
+ * screen), plus the companion as a Presentation on the other display.
+ */
+class GameActivity : ComponentActivity() {
+    private val pad = ThorPad()
+    private lateinit var omorids: OmoriDsBridge
+    private var webView: GameWebView? = null
+    private var companion: CompanionPresentation? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val prefs = Prefs(this)
+        val gameDir = prefs.gameDir
+        val key = prefs.key
+        if (gameDir == null || key == null) {
+            finish()
+            return
+        }
+
+        // "2×" badge, top-right corner: sits in the sidebar next to the 4:3 game image.
+        val badge = TextView(this).apply {
+            text = "2×"
+            textSize = 22f
+            setTextColor(android.graphics.Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(28, 10, 28, 10)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 24f
+                setColor(0xAA000000.toInt())
+            }
+            visibility = View.GONE
+        }
+        omorids = OmoriDsBridge(
+            pad,
+            onQuit = { runOnUiThread { finishAndRemoveTask() } },
+            onSpeed = { speed ->
+                runOnUiThread {
+                    badge.text = (if (speed % 1.0 == 0.0) speed.toInt().toString() else speed.toString()) + "×"
+                    badge.visibility = if (speed > 1.0) View.VISIBLE else View.GONE
+                }
+            },
+        )
+        val nwcompat = NwCompatBridge(gameDir, filesDir.path, key, BuildConfig.VERSION_NAME)
+        val view = GameWebView(this, gameDir, nwcompat, omorids)
+        webView = view
+        setContentView(FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(badge, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END,
+            ).apply { setMargins(0, 32, 40, 0) })
+        })
+        hideSystemBars()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = confirmQuit()
+        })
+
+        view.start()
+    }
+
+    // ── Controller ────────────────────────────────────────────────────────
+    // Caught here, before the WebView: otherwise Android turns unhandled pad buttons into
+    // Back / focus navigation (the stock port's "B opens a menu, A opens a numpad").
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        pad.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        pad.onMotion(event) || super.dispatchGenericMotionEvent(event)
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        webView?.onResume()
+        webView?.evaluateJavascript("window.nw && nw.Window.get().dispatchEvent(new Event('restore'));", null)
+        showCompanion()
+    }
+
+    override fun onPause() {
+        pad.reset()
+        webView?.evaluateJavascript("window.nw && nw.Window.get().dispatchEvent(new Event('minimize'));", null)
+        webView?.onPause()
+        companion?.dismiss()
+        companion = null
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        webView?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            it.destroy()
+        }
+        webView = null
+        super.onDestroy()
+    }
+
+    private fun showCompanion() {
+        if (companion != null) return
+        val dm = getSystemService(DisplayManager::class.java)
+        val myDisplay = display?.displayId
+        val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            .firstOrNull { it.displayId != myDisplay } ?: return
+        companion = CompanionPresentation(this, target, omorids.state).also { it.show() }
+    }
+
+    private fun confirmQuit() {
+        AlertDialog.Builder(this)
+            .setTitle("Quit OMORI?")
+            .setMessage("Unsaved progress is lost.")
+            .setPositiveButton("Quit") { _, _ -> finishAndRemoveTask() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+}

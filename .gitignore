@@ -1,0 +1,32 @@
+# ── Never commit: game files, keys, personal data ───────────────────────
+# The player's OMORI files are copyrighted and personal; the decryption key too.
+spike/apk/
+www/
+*.KEL
+*.OMORI
+*.HERO
+*.AUBREY
+*.PLUTO
+*.rpgsave
+
+# ── Android / Gradle ────────────────────────────────────────────────────
+App/.gradle/
+App/.kotlin/
+App/build/
+App/app/build/
+App/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# ── IDEs / OS ───────────────────────────────────────────────────────────
+.idea/
+*.iml
+.vscode/
+Thumbs.db
+desktop.ini
+
+# ── Claude Code local state ─────────────────────────────────────────────
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

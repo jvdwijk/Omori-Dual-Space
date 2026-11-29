@@ -1,0 +1,3 @@
+[submodule "vendor/nwcompat"]
+	path = vendor/nwcompat
+	url = https://github.com/fifomori/nwcompat
