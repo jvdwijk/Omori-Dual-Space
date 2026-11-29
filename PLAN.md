@@ -1,12 +1,30 @@
 # OMORI-DS — Research & Plan (2026-11-28)
 
 A dual-screen companion for **OMORI** on the AYN Thor. Same family as BOICA,
-DS-Graveyard, Mistria-DS and TUNIC-DS. Game on the top screen via DroidDeck,
-companion app on the bottom screen.
+DS-Graveyard, Mistria-DS and TUNIC-DS.
 
-Status: **research draft.** On-device recon done (section 4.2). No code yet.
-**Route undecided:** A = DroidDeck + OneLoader mod (sections 4–8), B = native
-WebView fork (section 11, recommended pending spike N0).
+Status (2026-11-29): **native app working, 0.0.6.** Route B chosen: our own Kotlin app runs
+the player's OMORI in a WebView on the top screen, companion on the bottom screen
+(section 11 onward is the dated log; sections 4–8 are the original research).
+
+## Pick up here next session (player feedback 2026-11-29, end of day)
+
+1. **Bug: new side quest missing from QUESTS.** Just received the flower-puzzle side quest;
+   it didn't appear. Check first: is it in `$gameParty._questList`? Does its `world` match
+   `SceneManager.currentWorldIndex()` (our filter)? Is `$dataQuests.quests[id]` present?
+   (Language file `sidequest_dreamworld_flowerpuzzle` exists.)
+2. **Show the main objective** ("go to BASIL's house"), not just side quests — "what am I
+   supposed to do now". OMORI's quest list seems to hold side quests only; look at the
+   `XX_QUEST_TRACKER` language file and any progress variable (var 4 "Progress Variable")
+   for a source. Spoiler-safe: only the current step, never later ones.
+3. **Map looks boring.** Works, but should look more like the game / an actual map later
+   (look & feel pass).
+4. **PARTY tab doesn't fit OMORI's vibe.** Idea: show the same stats/visuals as the game's
+   pause menu, so the player sees them without pausing (look & feel pass).
+5. **New direction: move UI off the top screen.** Declutter the game screen by showing some
+   of its UI elements on the second screen instead. Example: the money (clams) display the
+   pause/shop screens show — on the bottom screen, maybe only while shopping. Needs a list of
+   candidate HUD elements + a way to hide them on top (same patch approach as the options).
 
 ---
 
