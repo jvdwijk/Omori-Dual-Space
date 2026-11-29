@@ -122,7 +122,7 @@ omorids.OPTIONS = [
         header: "FAST FORWARD (R2):",
         labels: omorids.FAST_LABELS,
         help: "Game speed while fast-forward is on. Press R2 to toggle it.",
-        spacing: 80,
+        spacing: 100,
         def: omorids.FAST_DEFAULT,
     },
     {
@@ -138,15 +138,15 @@ omorids.OPTIONS = [
         header: "CLAMS:",
         labels: ["TOP SCREEN", "2ND SCREEN"],
         help: "Where the clam counter shows (menu, shops, messages).",
-        spacing: 100,
+        spacing: 170, // labels are 112 px at the options font (28); hand cursor sits 35 px left
         def: 0, // TOP SCREEN: same as the game
     },
     {
         key: "omoridsBattleCommands",
         header: "BATTLE BUTTONS:",
         labels: ["TOP SCREEN", "2ND SCREEN"],
-        help: "Where FIGHT, RUN, ATTACK, SKILL, SNACK and TOY show. The controller works either way.",
-        spacing: 100,
+        help: "Where FIGHT, RUN, ATTACK, SKILL, SNACK and TOY show.",
+        spacing: 170, // labels are 112 px at the options font (28); hand cursor sits 35 px left
         def: 1, // 2ND SCREEN: the player asked for it
     },
 ];
@@ -694,6 +694,50 @@ omorids.quests = () => {
     return omorids.questCache.value;
 };
 
+// 3b1. Tap a logged quest on the companion → MARI's line for it on the top screen, exactly what
+//      choosing it in her quest menu does (Scene_OmoriQuest.onQuestListOk): the message keys
+//      $dataQuests.quests[id].text[messageIndex], first via $gameMessage.showLanguageMessage
+//      (brings MARI's face), the rest one after another. Only on the map while the player is
+//      free (no message, no event running), so it never cuts into a scene.
+omorids.questLineQueue = [];
+omorids.canTalkToMari = () =>
+    SceneManager._scene instanceof Scene_Map && !SceneManager.isSceneChanging() &&
+    !$gameMessage.isBusy() && !$gameMap.isEventRunning() && omorids.questLineQueue.length === 0;
+omorids.playQuestLine = (id) => {
+    if (!omorids.canTalkToMari()) return false;
+    const q = ($gameParty._questList || []).find((x) => x.id === id);
+    const data = q && $dataQuests.quests[id];
+    const keys = data && data.text && data.text[q.messageIndex];
+    if (!keys || !keys.length) return false;
+    $gameMessage.showLanguageMessage(keys[0]);
+    omorids.questLineQueue = keys.slice(1);
+    return true;
+};
+// MARI's quest menu texts: header ("MARI'S ADVICE") and the INCOMPLETE / COMPLETE labels.
+omorids.questMenuText = () => {
+    try {
+        const states = LanguageManager.getPluginText("questMenu", "questStates") || [];
+        return { header: LanguageManager.getPluginText("questMenu", "header") || "", open: states[0] || "", done: states[1] || "" };
+    } catch (e) {
+        return null;
+    }
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-quest-lines",
+    patch: () => {
+        // Next queued line as soon as the previous message closes, before the player can move.
+        const update = Scene_Map.prototype.update;
+        Scene_Map.prototype.update = function () {
+            if (omorids.questLineQueue.length && !$gameMessage.isBusy()) {
+                $gameMessage.showLanguageMessage(omorids.questLineQueue.shift());
+            }
+            update.apply(this, arguments);
+        };
+    },
+});
+
 // 3b2. Clams off the top screen. Every clam counter in OMORI is a Window_Gold (pause menu,
 //      OPTIONS, Scene_OmoriItemShop, the message box's \$ code). With the CLAMS option on
 //      2ND SCREEN they stay invisible up top, and while one would be open the companion
@@ -850,6 +894,14 @@ omorids.face = (a) => {
 
 //     Like OMORI's pause menu (Window_OmoMainMenuActorStatus.refresh): EXP rate within the
 //     current level; the menu hides LVL/EXP in Faraway (world 2), so exp = -1 there.
+// The item's icon as the game draws it (Window_Base.drawItemIcon): system sheet
+// (itemWeapons 9×5, itemCharms 7×13, …) cut into columns × rows, cell = IconIndex.
+omorids.itemIcon = (item) => {
+    if (!item || !DataManager.getItemIconGraphicsData) return null;
+    const d = DataManager.getItemIconGraphicsData(item);
+    if (!d || !d.name) return null;
+    return { sheet: "img/system/" + d.name, index: d.index || 0, rows: d.rows || 1, cols: d.columns || 1 };
+};
 omorids.party = () =>
     $gameParty.members().map((a) => ({
         actorId: a.actorId(),
@@ -865,6 +917,8 @@ omorids.party = () =>
         hp: a.hp, mhp: a.mhp, mp: a.mp, mmp: a.mmp,
         weapon: a.equips()[0] ? a.equips()[0].name : null,
         charm: a.equips()[1] ? a.equips()[1].name : null,
+        weaponIcon: omorids.itemIcon(a.equips()[0]),
+        charmIcon: omorids.itemIcon(a.equips()[1]),
         skills: (a._equippedSkills || [])
             .filter((id) => id > 0 && $dataSkills[id])
             .map((id) => ({ name: $dataSkills[id].name, cost: a.skillMpCost($dataSkills[id]) })),
@@ -921,6 +975,8 @@ nwcompat.patches.push({
                     state.markers = omorids.markers();
                     state.questLog = omorids.questLogAvailable();
                     state.quests = omorids.quests();
+                    state.questMenu = omorids.questMenuText();
+                    state.canTalk = omorids.canTalkToMari();
                     state.party = omorids.party();
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();

@@ -1,6 +1,7 @@
 package com.omorids.companion
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -33,7 +37,7 @@ import androidx.compose.ui.unit.sp
  * PARTY, laid out like OMORI's pause menu (Window_OmoMainMenuActorStatus): one column per
  * member with a light name box, a black LVL strip with the EXP gradient, HEART and JUICE
  * bars with "cur/max" inside — then what the menu needs extra screens for: gear, stats,
- * skills. Our own drawing only (no portraits or game art); colours taken from the menu code.
+ * skills. Portraits and icons come from the player's game files; colours from the menu code.
  */
 private val MenuBlack = Color(0xFF000000)
 private val MenuLight = Color(0xFFE9E9E9)
@@ -90,8 +94,8 @@ private fun MemberColumn(m: Member, modifier: Modifier) {
             Modifier.fillMaxWidth().background(MenuLight).border(2.dp, MenuLine).padding(5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            StatBar(m.hp, m.mhp, HeartRed, HeartTrack) { HeartIcon(Modifier.size(13.dp)) }
-            StatBar(m.mp, m.mmp, JuiceTeal, JuiceTrack) { DropIcon(Modifier.size(13.dp)) }
+            StatBar(m.hp, m.mhp, HeartRed, HeartTrack) { HpIcon(Modifier.size(16.dp)) }
+            StatBar(m.mp, m.mmp, JuiceTeal, JuiceTrack) { MpIcon(Modifier.size(16.dp)) }
         }
         Spacer(Modifier.height(5.dp))
         // Gear, stats, skills: black box with a white line, like the menu's other windows.
@@ -100,9 +104,8 @@ private fun MemberColumn(m: Member, modifier: Modifier) {
                 .padding(horizontal = 7.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Gear("WEAPON", m.weapon)
-            Gear("CHARM", m.charm)
-            Spacer(Modifier.height(2.dp))
+            Gear("WEAPON", m.weapon, m.weaponIcon)
+            Gear("CHARM", m.charm, m.charmIcon)
             Row {
                 StatCell("ATK", m.atk, Modifier.weight(1f))
                 StatCell("DEF", m.def, Modifier.weight(1f))
@@ -111,7 +114,6 @@ private fun MemberColumn(m: Member, modifier: Modifier) {
                 StatCell("SPD", m.agi, Modifier.weight(1f))
                 StatCell("LUCK", m.luk, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(2.dp))
             Text("SKILLS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             for (sk in m.skills) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -121,7 +123,7 @@ private fun MemberColumn(m: Member, modifier: Modifier) {
                     )
                     if (sk.cost > 0) {
                         Text("${sk.cost}", color = JuiceTeal, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        DropIcon(Modifier.padding(start = 2.dp).size(9.dp))
+                        MpIcon(Modifier.padding(start = 2.dp).size(10.dp))
                     }
                 }
             }
@@ -149,14 +151,50 @@ private fun StatBar(value: Int, max: Int, fill: Color, track: Color, icon: @Comp
 }
 
 @Composable
-private fun Gear(label: String, name: String?) {
+private fun Gear(label: String, name: String?, icon: ItemIcon?) {
     Column {
         Text(label, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        Text(
-            name ?: "—", color = if (name == null) Muted else Color.White, fontSize = 11.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (icon != null) ItemIconImage(icon, Modifier.size(14.dp))
+            Text(
+                name ?: "—", color = if (name == null) Muted else Color.White, fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** The game's item icon (Window_Base.drawItemIcon): one cell of its system sheet. */
+@Composable
+internal fun ItemIconImage(icon: ItemIcon, modifier: Modifier) {
+    val img = rememberGameImage(icon.sheet)
+    Canvas(modifier) {
+        val sheet = img ?: return@Canvas
+        val w = sheet.width / icon.cols
+        val h = sheet.height / icon.rows
+        if (w <= 0 || h <= 0) return@Canvas
+        drawImage(
+            sheet,
+            srcOffset = IntOffset((icon.index % icon.cols) * w, (icon.index / icon.cols) * h),
+            srcSize = IntSize(w, h),
+            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            filterQuality = FilterQuality.Low,
         )
     }
+}
+
+/** The game's HEART / JUICE icons (img/system/hp_icon, mp_icon, 16×16); drawn ones until loaded. */
+@Composable
+internal fun HpIcon(modifier: Modifier) = SystemIcon("img/system/hp_icon", modifier) { HeartIcon(it) }
+
+@Composable
+internal fun MpIcon(modifier: Modifier) = SystemIcon("img/system/mp_icon", modifier) { DropIcon(it) }
+
+@Composable
+private fun SystemIcon(path: String, modifier: Modifier, fallback: @Composable (Modifier) -> Unit) {
+    val img = rememberGameImage(path)
+    if (img == null) fallback(modifier)
+    else Image(img, null, filterQuality = FilterQuality.None, modifier = modifier)
 }
 
 @Composable

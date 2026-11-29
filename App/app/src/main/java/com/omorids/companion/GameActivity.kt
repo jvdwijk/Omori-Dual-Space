@@ -129,7 +129,11 @@ class GameActivity : ComponentActivity() {
             val js = if (i < 0) "omorids.tapBack()" else "omorids.tapCommand($i)"
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand).also { it.show() }
+        // Tap on a logged quest: MARI says her line for it on the top screen (when the player is free).
+        val onQuestLine: (String) -> Unit = { id ->
+            webView?.evaluateJavascript("window.omorids && omorids.playQuestLine(${org.json.JSONObject.quote(id)})", null)
+        }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine).also { it.show() }
     }
 
     private fun confirmQuit() {

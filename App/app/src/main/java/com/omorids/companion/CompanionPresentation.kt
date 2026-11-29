@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
@@ -46,6 +47,7 @@ class CompanionPresentation(
     private val state: StateFlow<GameState>,
     private val map: StateFlow<MapLayout?>,
     private val onCommand: (Int) -> Unit,
+    private val onQuestLine: (String) -> Unit,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +55,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine) }
         }
         setContentView(view)
     }
@@ -73,7 +75,12 @@ class CompanionPresentation(
 }
 
 @Composable
-private fun CompanionScreen(stateFlow: StateFlow<GameState>, mapFlow: StateFlow<MapLayout?>, onCommand: (Int) -> Unit) {
+private fun CompanionScreen(
+    stateFlow: StateFlow<GameState>,
+    mapFlow: StateFlow<MapLayout?>,
+    onCommand: (Int) -> Unit,
+    onQuestLine: (String) -> Unit,
+) {
     val s by stateFlow.collectAsState()
     val map by mapFlow.collectAsState()
     // Kept across battles, so you come back to the panel you left.
@@ -92,7 +99,7 @@ private fun CompanionScreen(stateFlow: StateFlow<GameState>, mapFlow: StateFlow<
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = font)) {
         when {
             battle != null -> BattleScreen(battle, onCommand)
-            s.player != null && s.mapId > 0 -> TravelingScreen(s, map, tab) { tab = it }
+            s.player != null && s.mapId > 0 -> TravelingScreen(s, map, tab, { tab = it }, onQuestLine)
             else -> StatusScreen(s)
         }
     }
@@ -101,35 +108,22 @@ private fun CompanionScreen(stateFlow: StateFlow<GameState>, mapFlow: StateFlow<
 
 private const val GAME_FONT_SCALE = 1.35f
 
-/** Fallback / debug screen until the traveling and quiet screens exist. */
+/** Quiet screen outside maps and battles (start-up, title, save screen): one game window. */
 @Composable
 private fun StatusScreen(s: GameState) {
     val skin = LocalSkin.current
-    Box(Modifier.fillMaxSize().background(Color.Black).padding(24.dp)) {
-    GameWindow(Modifier.fillMaxWidth(), padding = 20.dp) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("OMORI-DS", color = skin.text, fontSize = 32.sp)
-        Text(
-            if (s.updates == 0L) "Waiting for OMORI…" else "Bridge OK · ${s.updates} updates",
-            color = skin.dim,
-            fontSize = 18.sp,
-        )
-        val world = when (s.world) {
-            0, 1 -> "Dream World"
-            2 -> "Faraway"
-            else -> "other (${s.world})"
+    val line = when {
+        s.updates == 0L -> "Waiting for OMORI…"
+        s.scene == "Scene_OmoriTitleScreen" -> "Load a save to begin."
+        s.scene == "Scene_OmoriFile" -> "Choosing a save…"
+        else -> "…"
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), contentAlignment = Alignment.Center) {
+        GameWindow(padding = 24.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("OMORI-DS", color = skin.text, fontSize = 32.sp)
+                Text(line, color = skin.dim, fontSize = 18.sp)
+            }
         }
-        Raw("scene", s.scene ?: "—")
-        Raw("map", s.mapId.toString())
-        Raw("world (var 22)", world)
-        Raw("in battle", s.inBattle.toString())
-        Raw("message open", s.message.toString())
     }
-    }
-    }
-}
-
-@Composable
-private fun Raw(label: String, value: String) {
-    Text("$label: $value", color = LocalSkin.current.dim, fontSize = 13.sp)
 }

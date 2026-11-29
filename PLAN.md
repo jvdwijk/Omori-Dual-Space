@@ -3,7 +3,7 @@
 A dual-screen companion for **OMORI** on the AYN Thor. Same family as BOICA,
 DS-Graveyard, Mistria-DS and TUNIC-DS.
 
-Status (2026-11-29): **native app working, 0.0.21.** Route B chosen: our own Kotlin app runs
+Status (2026-11-30): **native app working, 0.0.25.** Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
@@ -238,10 +238,28 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
      game. Battle/party command sheets now come from battleATLAS too.
      **Verified on device**: save 2 with switch 41 off (in memory) → bar top-right matches the
      top screen (colour row, "03"); save 2 as saved (switch 41 on) → `energyBar` null, no bar.
+   - **0.0.22–0.0.23, 2026-11-29: OPTIONS spacing fix.** Window_OmoMenuOptionsGeneral draws
+     labels at x 100 + i·spacing and the hand at 65 + i·spacing; at the options font (28)
+     "TOP SCREEN" is 112 px, so spacing 100 overlapped. CLAMS / BATTLE BUTTONS → 170, FAST
+     FORWARD 80 → 100 (hand touched "X1.5"); BATTLE BUTTONS help shortened (ran off the box).
+     Verified on device via title → OPTIONS → GENERAL. (Test note: pushing
+     Scene_OmoMenuOptions straight from the map crashes in createGoldWindow; open it from
+     the title or the pause menu.)
 8. **Tap a logged quest → MARI's dialogue about it.** In-game, choosing a quest in MARI's quest
    menu plays her line for it (`setQuestMessageIndex` in CE 63). To find out: which function
    `Scene_OmoriQuest` calls on OK, and if we can run it from the map (message on the top
    screen). Logged quests only, never pending ones. Two-way, like 7.
+   - **BUILT in 0.0.24 (versionCode 29), 2026-11-30.** The game's OK handler
+     (`Scene_OmoriQuest.onQuestListOk`) shows `$dataQuests.quests[id].text[messageIndex]`, a
+     list of language keys (e.g. `XX_QUEST.message_30` = {faceset `MainCharacter_Mari`,
+     faceindex 2, text}), first via `$gameMessage.showLanguageMessage`, the rest queued.
+     `omorids.playQuestLine(id)` does the same on the map; queued lines are shown from a
+     `Scene_Map.update` wrap as soon as the previous message closes (before the player can
+     move). Only when `omorids.canTalkToMari()`: Scene_Map, no scene change, no message, no
+     event running, nothing queued — exported as `state.canTalk`. App: logged quest cards are
+     tappable while `canTalk`; `onQuestLine(id)` → `evaluateJavascript`. **Verified on
+     device** (slot 3 loaded in memory, not saved): tap BASIL → MARI's box + face on the top
+     screen with her BASIL line; `canTalk` false while it shows, true after.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.
@@ -286,14 +304,33 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
       lift during a real turn, 3–4 enemies, Faraway/Black Space battles.
     - **QUESTS:** list styled like MARI's quest menu: `img/system/quest` bubble icons (open,
       done, new), a MARI face from `img/faces` in the header. ~1 h.
+      **BUILT in 0.0.24.** `img/system/quest` turned out to be the map's speech-bubble
+      markers, not menu art, so not used. Header window = MARI's face
+      (`img/faces/MainCharacter_Mari`, 106 px cells, 4 per row) + the menu's own header text
+      (`getPluginText('questMenu','header')` = "MARI'S ADVICE") + "Tap a quest to hear MARI's
+      advice." Groups INCOMPLETE / COMPLETE (`questStates`) in the menu's colours
+      (Window_OmoriQuestTypes: rgba(228,50,14) / rgba(0,161,4)); OPEN/DONE badges dropped,
+      MAIN/NEW kept.
     - **Tab bar + cursor:** the game's `cursor_menu` hand next to the selected tab, tab
       labels in the window-skin box. ~30 min.
+      **BUILT in 0.0.24:** `GameTabBar` (GameWindow.kt), used by traveling and battle. Hand
+      slot reserved on every tab; battle energy bar now `widthIn(max = 220.dp)` so the header
+      fits with CHART.
     - **Icons:** `hp_icon`/`mp_icon` replace our drawn heart/drop; weapon/charm icons from
       `itemWeapon`/`itemCharms` atlases on PARTY. ~1 h.
+      **BUILT in 0.0.24–0.0.25:** `hp_icon`/`mp_icon` (16×16 loose files) on HEART/JUICE and
+      skill costs; gear icons the way `Window_Base.drawItemIcon` does it
+      (`DataManager.getItemIconGraphicsData`: itemWeapons 9×5, itemCharms 7×13, cell =
+      IconIndex), exported as `weaponIcon`/`charmIcon`. 0.0.25: icons 14 dp and two spacers
+      removed, the third skill was cut off.
     - **Keep the MAP sketchbook look:** it already matches the emotion chart's graph-paper
       drawing style. Only the frame/legend get the window skin.
     - **Waiting screen** (`StatusScreen`, still a debug list) → game-styled "waiting for
       OMORI…" card. ~20 min.
+      **BUILT in 0.0.24:** one centred game window, "OMORI-DS" + "Waiting for OMORI…" /
+      "Load a save to begin." (title) / "Choosing a save…" (file screen).
+    - All of the above **verified on device** 2026-11-30 (screenshots of title, MAP, QUESTS,
+      PARTY, battle header).
 11. **Cocoon launcher integration (look into later).** The player uses Cocoon on the Thor;
     goal: Cocoon treats our app as OMORI, so its scraping (art, metadata) works. Not
     researched yet, nothing confirmed. To find out how Cocoon matches Android apps

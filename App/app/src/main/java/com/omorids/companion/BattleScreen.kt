@@ -112,25 +112,10 @@ fun BattleScreen(b: Battle, onCommand: (Int) -> Unit = {}) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GameWindow(padding = 7.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (t in tabs) {
-                        val on = t == tab
-                        Text(
-                            t.label,
-                            color = if (on) skin.fill else skin.text,
-                            fontSize = 13.sp,
-                            modifier = Modifier
-                                .then(if (on) Modifier.background(skin.line) else Modifier)
-                                .clickable { selected = t }
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-            }
+            GameTabBar(tabs, tab, { it.label }) { selected = it }
             Spacer(Modifier.weight(1f))
             // Only once the game shows its own bar (not on early saves / some worlds).
-            b.energyBar?.let { EnergyBar(it, b.energy, Modifier.width(250.dp)) }
+            b.energyBar?.let { EnergyBar(it, b.energy, Modifier.padding(start = 8.dp).widthIn(max = 220.dp)) }
         }
         AnimatedContent(
             targetState = tab,

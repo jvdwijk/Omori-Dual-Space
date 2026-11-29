@@ -22,6 +22,10 @@ data class GameState(
     val quests: List<Quest> = emptyList(),
     /** False until the player has seen OMORI's quest log (via MARI), unless the option shows unlogged quests. */
     val questLog: Boolean = false,
+    /** MARI's quest menu texts (header, INCOMPLETE, COMPLETE), from the game's language data. */
+    val questMenu: QuestMenuText? = null,
+    /** A logged quest's MARI line can play now (on the map, nothing else running). */
+    val canTalk: Boolean = false,
     val party: List<Member> = emptyList(),
     /** Clams. */
     val gold: Int = 0,
@@ -41,6 +45,11 @@ data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val 
  * pending: started (start switch ON) but not logged by MARI yet; shown only when the
  * "UNLOGGED QUESTS" option is SHOW. Pending quests have no text.
  */
+data class QuestMenuText(val header: String, val open: String, val done: String)
+
+/** An item icon cell: system sheet cut into cols × rows, cell [index] (Window_Base.drawItemIcon). */
+data class ItemIcon(val sheet: String, val index: Int, val rows: Int, val cols: Int)
+
 data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val main: Boolean, val text: String)
 
 data class Skill(val name: String, val cost: Int)
@@ -55,6 +64,8 @@ data class Member(
     val hp: Int, val mhp: Int, val mp: Int, val mmp: Int,
     val weapon: String?,
     val charm: String?,
+    val weaponIcon: ItemIcon? = null,
+    val charmIcon: ItemIcon? = null,
     val skills: List<Skill>,
     /** EXP progress in the current level, 0..1; -1 where the game hides LVL (Faraway). */
     val exp: Float = -1f,
@@ -177,6 +188,8 @@ class OmoriDsBridge(
                 Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optBoolean("main"), q.optString("text"))
             },
             questLog = o.optBoolean("questLog"),
+            questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },
+            canTalk = o.optBoolean("canTalk"),
             gold = o.optInt("gold"),
             clamsUp = o.optBoolean("clamsUp"),
             party = o.optJSONArray("party").objects().map { m ->
@@ -191,6 +204,8 @@ class OmoriDsBridge(
                     exp = m.optDouble("exp", -1.0).toFloat(),
                     atk = m.optInt("atk"), def = m.optInt("def"), agi = m.optInt("agi"), luk = m.optInt("luk"),
                     face = m.optJSONObject("face")?.let(::parseFace),
+                    weaponIcon = m.optJSONObject("weaponIcon")?.let(::parseIcon),
+                    charmIcon = m.optJSONObject("charmIcon")?.let(::parseIcon),
                 )
             },
             updates = _state.value.updates + 1,
@@ -199,6 +214,10 @@ class OmoriDsBridge(
 
     private fun JSONArray?.arrays(): List<JSONArray> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONArray(it) }
+
+    private fun parseIcon(o: JSONObject) = ItemIcon(
+        o.optString("sheet"), o.optInt("index"), o.optInt("rows", 1).coerceAtLeast(1), o.optInt("cols", 1).coerceAtLeast(1),
+    )
 
     private fun parseBattle(b: JSONObject) = Battle(
         emotionChart = b.optBoolean("emotionChart"),

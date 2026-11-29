@@ -35,8 +35,8 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 26
-        versionName = "0.0.21"
+        versionCode = 30
+        versionName = "0.0.25"
     }
 
     buildTypes {

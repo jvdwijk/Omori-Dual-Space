@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.systemGestureExclusion
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,7 +63,13 @@ private fun mainObjective(quests: List<Quest>): Quest? =
 
 /** Bottom screen while walking around: tabs MAP (default) · QUESTS · PARTY. */
 @Composable
-fun TravelingScreen(s: GameState, map: MapLayout?, selected: TravelTab, onTab: (TravelTab) -> Unit) {
+fun TravelingScreen(
+    s: GameState,
+    map: MapLayout?,
+    selected: TravelTab,
+    onTab: (TravelTab) -> Unit,
+    onQuestLine: (String) -> Unit = {},
+) {
     // QUESTS only exists once the game would show quests (player has seen MARI's quest log),
     // or when the "UNLOGGED QUESTS" option is SHOW.
     val tabs = TravelTab.entries.filter { it != TravelTab.QUESTS || s.questLog }
@@ -83,23 +91,8 @@ fun TravelingScreen(s: GameState, map: MapLayout?, selected: TravelTab, onTab: (
     Box(Modifier.fillMaxSize().background(Bg)) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Tabs in one game window; the selected one inverted, like the game's menu tags.
-            GameWindow(padding = 7.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (t in tabs) {
-                        val on = t == tab
-                        Text(
-                            t.label,
-                            color = if (on) skin.fill else skin.text,
-                            fontSize = 13.sp,
-                            modifier = Modifier
-                                .then(if (on) Modifier.background(skin.line) else Modifier)
-                                .clickable { onTab(t) }
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-            }
+            // Tabs in one game window, the game's hand cursor on the selected one.
+            GameTabBar(tabs, tab, { it.label }, onTab)
             Spacer(Modifier.weight(1f))
             // Clams moved off the top screen (CLAMS option): shown here while the game would
             // show its counter (menu, shop, \$ in a message). PARTY shows them anyway.
@@ -124,7 +117,7 @@ fun TravelingScreen(s: GameState, map: MapLayout?, selected: TravelTab, onTab: (
                 when (t) {
                     // The sketchbook page sits inside a game window frame.
                     TravelTab.MAP -> GameWindow(Modifier.fillMaxSize(), padding = 7.dp) { MapPanel(s, map) }
-                    TravelTab.QUESTS -> QuestsPanel(s.quests)
+                    TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
                     TravelTab.PARTY -> PartyPanel(s.party)
                 }
             }
@@ -164,52 +157,108 @@ private fun ObjectiveStrip(q: Quest, modifier: Modifier = Modifier) {
     }
 }
 
+// MARI's quest menu colours (Window_OmoriQuestTypes.drawItem): INCOMPLETE red, COMPLETE green.
+private val QuestOpenRed = Color(0xFFE4320E)
+private val QuestDoneGreen = Color(0xFF00A104)
+
+/**
+ * QUESTS, styled like MARI's quest menu (Omori Quest Menu.js): her header ("MARI'S ADVICE")
+ * with her face, the INCOMPLETE / COMPLETE groups in the menu's colours. Tapping a logged
+ * quest plays MARI's line for it on the top screen, like choosing it in her menu
+ * (omorids.playQuestLine); only while the player is free to walk ([canTalk]).
+ */
 @Composable
-private fun QuestsPanel(quests: List<Quest>) {
+private fun QuestsPanel(quests: List<Quest>, menu: QuestMenuText?, canTalk: Boolean, onQuestLine: (String) -> Unit) {
     val skin = LocalSkin.current
-    if (quests.isEmpty()) {
-        GameWindow(Modifier.fillMaxWidth()) { Text("No quests in this world yet.", color = skin.dim, fontSize = 13.sp) }
-        return
-    }
-    // Open main quest pinned first, then new (not yet logged), open, done.
-    val sorted = quests.sortedBy {
+    // Open main quest pinned first, then new (not yet logged), then the rest.
+    val open = quests.filter { !it.complete }.sortedBy {
         when {
-            it.main && !it.complete -> 0
+            it.main -> 0
             it.pending -> 1
-            !it.complete -> 2
-            else -> 3
+            else -> 2
         }
     }
+    val done = quests.filter { it.complete }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(sorted, key = { it.id }) { q ->
-            val (badge, badgeBg, badgeFg) = when {
-                q.main && !q.complete && !q.pending -> Triple("MAIN", MainAccent, Color.Black)
-                q.pending -> Triple("NEW", Color(0xFFF2C94C), Color.Black)
-                q.complete -> Triple("DONE", skin.dim, skin.fill)
-                else -> Triple("OPEN", skin.line, skin.fill)
-            }
-            GameWindow(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+        item(key = "header") { MariHeader(menu?.header?.ifBlank { null } ?: "MARI'S ADVICE", canTalk, quests.any { !it.pending }) }
+        if (quests.isEmpty()) {
+            item(key = "empty") { GameWindow(Modifier.fillMaxWidth()) { Text("No quests in this world yet.", color = skin.dim, fontSize = 13.sp) } }
+        }
+        if (open.isNotEmpty()) {
+            item(key = "open") { QuestGroupLabel(menu?.open?.ifBlank { null } ?: "INCOMPLETE", QuestOpenRed) }
+            items(open, key = { it.id }) { q -> QuestCard(q, canTalk, onQuestLine) }
+        }
+        if (done.isNotEmpty()) {
+            item(key = "done") { QuestGroupLabel(menu?.done?.ifBlank { null } ?: "COMPLETE", QuestDoneGreen) }
+            items(done, key = { it.id }) { q -> QuestCard(q, canTalk, onQuestLine) }
+        }
+    }
+}
+
+@Composable
+private fun MariHeader(title: String, canTalk: Boolean, anyLogged: Boolean) {
+    val skin = LocalSkin.current
+    GameWindow(Modifier.fillMaxWidth(), padding = 7.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MariFace(Modifier.size(52.dp))
+            Column {
+                Text(title, color = skin.text, fontSize = 16.sp)
+                if (anyLogged) {
                     Text(
-                        q.name, color = if (q.complete) skin.dim else skin.text,
-                        fontSize = 14.sp, modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        badge, color = badgeFg, fontSize = 10.sp,
-                        modifier = Modifier
-                            .background(badgeBg)
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        if (canTalk) "Tap a quest to hear MARI's advice." else "MARI can talk once you're free to walk.",
+                        color = skin.dim, fontSize = 11.sp,
                     )
                 }
-                when {
-                    q.pending -> Text("Not logged yet. Talk to MARI to log it.", color = skin.dim, fontSize = 12.sp)
-                    q.text.isNotBlank() -> Text(
-                        highlighted(q.text, skin.text), color = skin.dim,
-                        fontSize = 12.sp, lineHeight = 16.sp,
-                    )
+            }
+        }
+    }
+}
+
+/** MARI's face as her quest lines show it: img/faces/MainCharacter_Mari, 106 px cells, 4 per row. */
+@Composable
+private fun MariFace(modifier: Modifier) {
+    val img = rememberGameImage("img/faces/MainCharacter_Mari")
+    Canvas(modifier.background(Color.Black)) {
+        val sheet = img ?: return@Canvas
+        if (sheet.width < 106 || sheet.height < 106) return@Canvas
+        drawImage(
+            sheet, srcOffset = IntOffset(0, 0), srcSize = IntSize(106, 106),
+            dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low,
+        )
+    }
+}
+
+@Composable
+private fun QuestGroupLabel(text: String, color: Color) {
+    Text(text, color = color, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+}
+
+@Composable
+private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit) {
+    val skin = LocalSkin.current
+    val tappable = canTalk && !q.pending
+    GameWindow(Modifier.fillMaxWidth().then(if (tappable) Modifier.clickable { onQuestLine(q.id) } else Modifier)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    q.name, color = if (q.complete) skin.dim else skin.text,
+                    fontSize = 14.sp, modifier = Modifier.weight(1f),
+                )
+                val badge = when {
+                    q.pending -> Triple("NEW", Color(0xFFF2C94C), Color.Black)
+                    q.main && !q.complete -> Triple("MAIN", MainAccent, Color.Black)
+                    else -> null
+                }
+                badge?.let { (label, bg, fg) ->
+                    Text(label, color = fg, fontSize = 10.sp, modifier = Modifier.background(bg).padding(horizontal = 6.dp, vertical = 1.dp))
                 }
             }
+            when {
+                q.pending -> Text("Not logged yet. Talk to MARI to log it.", color = skin.dim, fontSize = 12.sp)
+                q.text.isNotBlank() -> Text(
+                    highlighted(q.text, skin.text), color = skin.dim,
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                )
             }
         }
     }

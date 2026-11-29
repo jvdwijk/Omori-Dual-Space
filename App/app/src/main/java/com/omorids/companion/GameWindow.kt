@@ -1,9 +1,18 @@
 package com.omorids.companion
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -17,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
@@ -114,4 +124,34 @@ private fun DrawScope.drawFallback(skin: Skin) {
     drawRect(skin.line, Offset(o, h - o - t), Size(w - 2 * o, t))
     drawRect(skin.line, Offset(o, o), Size(t, h - 2 * o))
     drawRect(skin.line, Offset(w - o - t, o), Size(t, h - 2 * o))
+}
+
+/**
+ * Tab bar in a game window, like the game's menu categories (OPTIONS: GENERAL / AUDIO / …):
+ * the game's hand cursor (img/system/cursor_menu, 29×15) points at the selected tab. Every
+ * tab keeps a hand-sized slot, so labels don't shift when the selection moves.
+ */
+@Composable
+fun <T> GameTabBar(tabs: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val skin = LocalSkin.current
+    val hand = rememberGameImage("img/system/cursor_menu")
+    GameWindow(padding = 7.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            for (t in tabs) {
+                val on = t == selected
+                Row(
+                    Modifier.clickable { onSelect(t) }.padding(horizontal = 4.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(width = 21.dp, height = 11.dp)) {
+                        if (on && hand != null) {
+                            Image(hand, null, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                    Spacer(Modifier.width(3.dp))
+                    Text(label(t), color = if (on) skin.text else skin.dim, fontSize = 13.sp)
+                }
+            }
+        }
+    }
 }
