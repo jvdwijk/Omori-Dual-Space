@@ -851,6 +851,34 @@ Mods:
 Other games: **In Stars and Time** (owned, RPG Maker MV) logged as an idea in
 `../Ideas/In-Stars-and-Time.md` — reuse this shell later.
 
+### 11.18 Traveling screen v1 (2026-11-29, app 0.0.6 / versionCode 11)
+
+Bottom screen outside battles: touch tabs **MAP (default) · QUESTS · PARTY**, tab kept
+across battles. Routing in `CompanionPresentation`: battle → `BattleScreen`, map loaded
+(`player != null && mapId > 0`) → `TravelingScreen`, else the status screen.
+- **MAP:** walkability from `$gameMap.isPassable` (works with OMORI's Tiled collision
+  maps; checked on FOREST PLAYGROUND, 42×46: open area, north path, south/east exits all
+  recognisable). **Fog of war:** a tile is revealed once it has been on screen
+  (`displayX/Y` + `screenTileX/Y`, checked every 250 ms on `Scene_Map`); stored per map as a
+  "0/1" string in `$gameSystem._omoridsSeen` → inside the player's own save file, per save.
+  Layout pushed separately (`omoridsNative.pushMap`, only on change, ≤ 2/s); player position
+  + visible event sprites (`characterName`, not transparent, on seen tiles) in the 250 ms
+  state. Drawn as a 1-px-per-tile bitmap scaled with `FilterQuality.None`; fits the whole
+  map, or follows the player at 6 dp/tile when the map is too big. Area name from
+  `$gameMap.displayName()`. Verified on device (screenshot): revealed rect = game screen.
+- **QUESTS:** `$gameParty._questList` filtered to `SceneManager.currentWorldIndex()`,
+  names via `XX_BLUE.Quest_Names`, text = `$dataQuests.quests[id].text[messageIndex]`
+  message keys. Text goes through the game's own `Window_Base.convertEscapeCharacters`
+  (expands macros such as `\mar` → name box `MARI`), then codes are stripped: name box →
+  "MARI: ", `\c[n]` highlights → bold.
+- **PARTY:** level, HEART/JUICE bars, weapon + charm (`equips()[0/1]`), equipped skills
+  from `_equippedSkills` with `skillMpCost`. **Items not yet:** `$gameParty.items()` also
+  holds hidden technical items ("DW Polaroid 1", "Dreamworld Album (Hidden)"); needs the
+  item menu's own filtering — together with "use items from the bottom screen".
+- Multi-display input: touching the bottom screen moves Android's focus to that display;
+  `CompanionPresentation` forwards key/motion events to `GameActivity` so the controller
+  keeps working after a tap.
+
 ### Roadmap: design passes (logged 2026-11-29)
 
 - **Battle screen: make it actually useful and fun.** v1 is correct but plain. Revisit

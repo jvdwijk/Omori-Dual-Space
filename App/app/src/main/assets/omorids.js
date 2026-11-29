@@ -352,6 +352,144 @@ omorids.battleState = () => {
     };
 };
 
+// 3. Traveling screen data.
+//
+// 3a. Area map with fog of war. Walkability comes from the game's own $gameMap.isPassable
+//     (works with OMORI's Tiled collision maps). Only tiles that have been on screen are
+//     revealed, so secret paths aren't spoiled. "Seen" is stored per map inside
+//     $gameSystem, i.e. in the player's own save file (the desktop game ignores it).
+omorids.SEEN_KEY = "_omoridsSeen";
+omorids.mapCache = { id: 0, w: 0, h: 0, passable: null, seen: null, dirty: false, lastPush: 0 };
+
+omorids.loadMap = () => {
+    const c = omorids.mapCache;
+    const id = $gameMap.mapId();
+    const w = $gameMap.width();
+    const h = $gameMap.height();
+    if (c.id === id && c.w === w && c.h === h) return c;
+    c.id = id; c.w = w; c.h = h;
+    c.passable = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            if ([2, 4, 6, 8].some((d) => $gameMap.isPassable(x, y, d))) c.passable[y * w + x] = 1;
+        }
+    }
+    const all = $gameSystem[omorids.SEEN_KEY] || ($gameSystem[omorids.SEEN_KEY] = {});
+    const stored = all[id];
+    c.seen = new Uint8Array(w * h);
+    if (typeof stored === "string" && stored.length === w * h) {
+        for (let i = 0; i < stored.length; i++) c.seen[i] = stored.charCodeAt(i) === 49 ? 1 : 0;
+    }
+    c.dirty = true;
+    return c;
+};
+
+/** Reveal what's on screen right now. */
+omorids.revealScreen = (c) => {
+    const x0 = Math.max(0, Math.floor($gameMap.displayX()));
+    const y0 = Math.max(0, Math.floor($gameMap.displayY()));
+    const x1 = Math.min(c.w, x0 + Math.ceil($gameMap.screenTileX()) + 1);
+    const y1 = Math.min(c.h, y0 + Math.ceil($gameMap.screenTileY()) + 1);
+    let changed = false;
+    for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+            const i = y * c.w + x;
+            if (!c.seen[i]) { c.seen[i] = 1; changed = true; }
+        }
+    }
+    if (changed) {
+        let s = "";
+        for (let i = 0; i < c.seen.length; i++) s += c.seen[i] ? "1" : "0";
+        $gameSystem[omorids.SEEN_KEY][c.id] = s;
+        c.dirty = true;
+    }
+};
+
+/** Rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. Pushed only when it changes. */
+omorids.pushMapIfChanged = () => {
+    const c = omorids.loadMap();
+    if (SceneManager._scene instanceof Scene_Map) omorids.revealScreen(c);
+    const now = performance.now();
+    if (!c.dirty || now - c.lastPush < 500) return;
+    c.dirty = false;
+    c.lastPush = now;
+    const rows = [];
+    for (let y = 0; y < c.h; y++) {
+        let r = "";
+        for (let x = 0; x < c.w; x++) {
+            const i = y * c.w + x;
+            r += !c.seen[i] ? " " : c.passable[i] ? "." : "#";
+        }
+        rows.push(r);
+    }
+    omoridsNative.pushMap(JSON.stringify({ id: c.id, name: $gameMap.displayName() || "", w: c.w, h: c.h, rows: rows }));
+};
+
+/** Visible event sprites (NPCs, objects) on tiles the player has seen. */
+omorids.markers = () => {
+    const c = omorids.mapCache;
+    if (!c.seen || c.id !== $gameMap.mapId()) return [];
+    return $gameMap.events()
+        .filter((e) => e.characterName() && !e.isTransparent() && e.opacity() > 0 && c.seen[e.y * c.w + e.x])
+        .map((e) => [e.x, e.y]);
+};
+
+// 3b. Quests: what the game's own quest menu shows (Omori Quest Menu.js), current world only.
+//     Text goes through the game's own converter first (expands macros such as \mar →
+//     name box "MARI", variables, actor names), then the remaining codes are stripped.
+//     \c[n]…\c[0] highlights become \u0002…\u0003 for bold; a name box becomes "NAME: ".
+omorids.textWindow = null;
+omorids.cleanText = (t) => {
+    let s = String(t || "");
+    try {
+        omorids.textWindow = omorids.textWindow || Object.create(Window_Base.prototype);
+        s = Window_Base.prototype.convertEscapeCharacters.call(omorids.textWindow, s);
+    } catch (e) {}
+    return s
+        .replace(/\x1bn<([^>]*)>/gi, "$1: ")
+        .replace(/\x1bc\[0\]/gi, "\u0003")
+        .replace(/\x1bc\[\d+\]/gi, "\u0002")
+        .replace(/\x1b[a-z]+(\[[^\]]*\]|<[^>]*>)?/gi, "")
+        .replace(/\x1b./g, "")
+        .replace(/\\[a-z]+(\[[^\]]*\])?/gi, "")
+        .replace(/\s+/g, " ")
+        .trim();
+};
+
+omorids.questCache = { sig: null, value: [] };
+omorids.quests = () => {
+    const list = $gameParty._questList || [];
+    const world = SceneManager.currentWorldIndex ? SceneManager.currentWorldIndex() : 1;
+    const sig = JSON.stringify(list) + "|" + world;
+    if (sig === omorids.questCache.sig) return omorids.questCache.value;
+    const names = LanguageManager.getMessageData("XX_BLUE.Quest_Names") || {};
+    const lang = LanguageManager._language;
+    omorids.questCache.value = list
+        .filter((q) => q.world === world && $dataQuests.quests[q.id])
+        .map((q) => {
+            const data = $dataQuests.quests[q.id];
+            const keys = (data.text && data.text[q.messageIndex]) || [];
+            const text = keys.map((k) => omorids.cleanText((LanguageManager.getMessageData(k) || {}).text)).join(" ");
+            return { id: q.id, name: names[q.id] || data.name[lang] || q.id, complete: !!q.complete, text: text };
+        });
+    omorids.questCache.sig = sig;
+    return omorids.questCache.value;
+};
+
+// 3c. Party: level, HP/JUICE, gear, equipped skills with JUICE cost.
+omorids.party = () =>
+    $gameParty.members().map((a) => ({
+        actorId: a.actorId(),
+        name: a.name(),
+        level: a.level,
+        hp: a.hp, mhp: a.mhp, mp: a.mp, mmp: a.mmp,
+        weapon: a.equips()[0] ? a.equips()[0].name : null,
+        charm: a.equips()[1] ? a.equips()[1].name : null,
+        skills: (a._equippedSkills || [])
+            .filter((id) => id > 0 && $dataSkills[id])
+            .map((id) => ({ name: $dataSkills[id].name, cost: a.skillMpCost($dataSkills[id]) })),
+    }));
+
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -371,6 +509,14 @@ nwcompat.patches.push({
                     message: typeof $gameMessage !== "undefined" && $gameMessage ? $gameMessage.isBusy() : false,
                     battle: inBattle ? omorids.battleState() : null,
                 };
+                // Traveling data, whenever a map is loaded (also behind the pause menu).
+                if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
+                    omorids.pushMapIfChanged();
+                    state.player = [$gamePlayer.x, $gamePlayer.y];
+                    state.markers = omorids.markers();
+                    state.quests = omorids.quests();
+                    state.party = omorids.party();
+                }
                 const json = JSON.stringify(state);
                 if (json !== last) {
                     last = json;

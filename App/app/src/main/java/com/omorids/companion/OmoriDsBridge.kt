@@ -14,7 +14,30 @@ data class GameState(
     val inBattle: Boolean = false,
     val message: Boolean = false,
     val battle: Battle? = null,
+    // Traveling (present whenever a map is loaded and no battle runs)
+    val player: Pair<Int, Int>? = null,
+    val markers: List<Pair<Int, Int>> = emptyList(),
+    val quests: List<Quest> = emptyList(),
+    val party: List<Member> = emptyList(),
     val updates: Long = 0,
+)
+
+/** Fog-of-war map rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. */
+data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val rows: List<String>)
+
+/** text: \u0002…\u0003 marks the game's highlighted words. */
+data class Quest(val id: String, val name: String, val complete: Boolean, val text: String)
+
+data class Skill(val name: String, val cost: Int)
+
+data class Member(
+    val actorId: Int,
+    val name: String,
+    val level: Int,
+    val hp: Int, val mhp: Int, val mp: Int, val mmp: Int,
+    val weapon: String?,
+    val charm: String?,
+    val skills: List<Skill>,
 )
 
 /** family: "happy" | "sad" | "angry" | "afraid"; tier 1–3. */
@@ -65,6 +88,22 @@ class OmoriDsBridge(
     @JavascriptInterface
     fun quit() = onQuit()
 
+    private val _map = MutableStateFlow<MapLayout?>(null)
+    val map: StateFlow<MapLayout?> = _map
+
+    @JavascriptInterface
+    fun pushMap(json: String) {
+        val o = try { JSONObject(json) } catch (e: Exception) { return }
+        val rows = o.optJSONArray("rows") ?: return
+        _map.value = MapLayout(
+            id = o.optInt("id"),
+            name = o.optString("name"),
+            w = o.optInt("w"),
+            h = o.optInt("h"),
+            rows = (0 until rows.length()).map { rows.optString(it) },
+        )
+    }
+
     @JavascriptInterface
     fun push(json: String) {
         val o = try { JSONObject(json) } catch (e: Exception) { return }
@@ -75,9 +114,28 @@ class OmoriDsBridge(
             inBattle = o.optBoolean("inBattle"),
             message = o.optBoolean("message"),
             battle = o.optJSONObject("battle")?.let(::parseBattle),
+            player = o.optJSONArray("player")?.let { it.optInt(0) to it.optInt(1) },
+            markers = o.optJSONArray("markers").arrays().map { it.optInt(0) to it.optInt(1) },
+            quests = o.optJSONArray("quests").objects().map { q ->
+                Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optString("text"))
+            },
+            party = o.optJSONArray("party").objects().map { m ->
+                Member(
+                    actorId = m.optInt("actorId"),
+                    name = m.optString("name"),
+                    level = m.optInt("level"),
+                    hp = m.optInt("hp"), mhp = m.optInt("mhp"), mp = m.optInt("mp"), mmp = m.optInt("mmp"),
+                    weapon = m.optString("weapon").takeIf { m.has("weapon") && !m.isNull("weapon") },
+                    charm = m.optString("charm").takeIf { m.has("charm") && !m.isNull("charm") },
+                    skills = m.optJSONArray("skills").objects().map { Skill(it.optString("name"), it.optInt("cost")) },
+                )
+            },
             updates = _state.value.updates + 1,
         )
     }
+
+    private fun JSONArray?.arrays(): List<JSONArray> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONArray(it) }
 
     private fun parseBattle(b: JSONObject) = Battle(
         energy = b.optInt("energy"),

@@ -122,7 +122,7 @@ class GameActivity : ComponentActivity() {
         val myDisplay = display?.displayId
         val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
             .firstOrNull { it.displayId != myDisplay } ?: return
-        companion = CompanionPresentation(this, target, omorids.state).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map).also { it.show() }
     }
 
     private fun confirmQuit() {
