@@ -771,6 +771,59 @@ Versioning switched to `0.0.x` at the user's request (0.4.0 → 0.0.4 at version
   0 ok, 1 escape (menu + cancel), 2 shift, 3 tag, 4/5 page, 8 tab, 9 = placeholder
   `NINE9`. `ThorPad` now sends Start as button 1, so it opens/closes the menu like B.
 
+### 11.16 Roadmap brainstorm (2026-11-29)
+
+Already on the roadmap: traveling screen, battle-screen design pass, OMORI look & feel for
+the second screen, Steam achievement/save sync.
+
+**More companion screens** (bottom screen, context-switched):
+1. **Dialogue backlog** — last ~20 lines with speaker, scrollable by touch. RPG Maker has none.
+2. **Area map** — schematic minimap from passability data (no game art), player + events,
+   later tap-to-walk (`$gameTemp.setDestination`, section 6.6 #5).
+3. **Quest log / bestiary / album** — from `$gameParty._questList`, `_defeatedEnemies`,
+   album data; spoiler-safe by construction (section 4.5).
+4. **Party & gear** — skills with JUICE cost, charm/weapon swap with stat preview (6.6 #4).
+5. **Faraway day card** — day/time, today's errands.
+
+**Options to add to the game's own OPTIONS menu** (same pattern as FAST FORWARD, 11.14):
+1. **Ambient sidebars:** blur / world-themed / black.
+2. **Hidden settings that already exist in `ConfigManager`** but aren't in OMORI's menu
+   (seen in `makeData()` keys): `screenEffectsEnabled` / `screenEffectsIntensity` (could be a
+   real accessibility win for the shake/flash-heavy horror parts), `battleAnimations` /
+   `battleAnimationSpeed`, `menuAnimations`, `commandRemember`, `battleCamera`. Verify what
+   each still does in 1.0.8 before exposing it.
+3. **Auto-advance dialogue** (hands-free text, handheld-friendly).
+4. **Companion settings:** on/off, spoiler strictness, which screens auto-switch.
+5. **Rumble** (Thor has a motor): on hits, QTEs, the battle "double damage" sound cue.
+
+**App / platform:**
+- Suspend on close/sleep and instant resume (WebView pause/resume; never a hidden save).
+- One-tap game import from DroidDeck + save import/export (setup screen).
+- Screenshot button (game canvas → Pictures), clock/battery in the sidebar.
+
+**Later: popular OMORI mods.** Top downloads on mods.one (2026-11-29): Omori en Español
+(130k), REVERIE: CHAPTER 4 (51k), OneLoader (48k), Improved Save & Load Menu (33k), THE
+DREAMER (30k), AUTUMN BREAK (25k), Self-Cheat Guide (24k), NEMURI modpack (24k), Community
+Enhancement Pack (23k), OMORI Console (21k), Customisable Difficulty (19k), Smile More (18k).
+- Route: nwcompat already supports OneLoader (fifomori shipped an "Enable OneLoader" toggle:
+  `index-oneloader.html` + `nwcompat-loader-oneloader.js`). Known limits from chromori:
+  zipped mods must be unzipped; OneLoader's asset patching through XHR is partly unsupported.
+- Conflicts to expect: our own patches touch the same code as some mods (20 save slots vs
+  "Improved Save & Load Menu", our OPTIONS entry vs "Mod Configs", the battle screen vs
+  "More Info"). Each needs a check; ours should step aside when a mod covers the same thing.
+- Story/translation mods change text and data; the companion must read names from the game
+  at runtime (already the rule), never from built-in tables.
+
+**Other RPG Maker games (Rakuen, To The Moon): not with this stack.**
+- Our stack is nwcompat = RPG Maker **MV** (NW.js / JavaScript). It already supports OMORI and
+  *In Stars and Time*; other MV (and likely MZ) games are realistic targets.
+- **Rakuen** was built in RPG Maker **XP** (Ruby/RGSS), and its 2023 update moved it to a
+  custom **Ebitengine** engine — neither runs in a WebView.
+- **To The Moon** is RPG Maker **XP** too (desktop ports used the open-source MKXP engine);
+  its official Android/iOS release is a separate rebuild (reported as Unity) by X.D.
+- XP/VX Ace games would need an mkxp-z-based player instead of a WebView: a different project,
+  though the companion + Presentation half could be reused.
+
 ### Roadmap: design passes (logged 2026-11-29)
 
 - **Battle screen: make it actually useful and fun.** v1 is correct but plain. Revisit
