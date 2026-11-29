@@ -824,6 +824,33 @@ Enhancement Pack (23k), OMORI Console (21k), Customisable Difficulty (19k), Smil
 - XP/VX Ace games would need an mkxp-z-based player instead of a WebView: a different project,
   though the companion + Presentation half could be reused.
 
+### 11.17 Roadmap decisions (2026-11-29, player's call)
+
+Companion:
+- **Dialogue backlog: yes, and it must look good.** Trigger: **Select**. Free: OMORI maps it to
+  `tab`, which only YEP's stock `Scene_Equip` reads, and OMORI replaced that scene with its
+  own. Handle natively like R2 (consume, don't forward).
+- **Traveling screen vs area map:** the traveling screen is the bottom screen's *mode* while
+  walking around; the area map is one possible panel in it (others: quests, party). See the
+  proposal in the reply of this date; to be decided.
+- **Quest log: yes.** **Bestiary: probably.**
+- **Photo album: on hold.** Some late-game photos are not something to surface on a second
+  screen; discuss before building.
+- **Party & gear: yes**, especially **using items from the bottom screen**.
+
+Options:
+- Sidebar styles: yes, details later. Auto-advance dialogue: yes, later. **Rumble: yes.**
+- Companion settings: later, once the second screen has real content.
+- **Hidden built-in settings: skip for now.** First find out *why* OMORI hides them.
+
+Mods:
+- Interested in **story/mechanics mods** (REVERIE, THE DREAMER, AUTUMN BREAK, NEMURI, CEP,
+  Customisable Difficulty, …). Not now: Omori en Español, Improved Save & Load Menu (we have
+  20 slots; maybe revisit), Self-Cheat Guide.
+
+Other games: **In Stars and Time** (owned, RPG Maker MV) logged as an idea in
+`../Ideas/In-Stars-and-Time.md` — reuse this shell later.
+
 ### Roadmap: design passes (logged 2026-11-29)
 
 - **Battle screen: make it actually useful and fun.** v1 is correct but plain. Revisit
