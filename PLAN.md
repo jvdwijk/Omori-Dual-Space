@@ -3,7 +3,7 @@
 A dual-screen companion for **OMORI** on the AYN Thor. Same family as BOICA,
 DS-Graveyard, Mistria-DS and TUNIC-DS.
 
-Status (2026-11-29): **native app working, 0.0.6.** Route B chosen: our own Kotlin app runs
+Status (2026-11-29): **native app working, 0.0.21.** Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
@@ -45,20 +45,261 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
      come from the tracker's start switches (parsed at runtime: 32 quests), name only, badge
      NEW + "Talk to MARI to log it". Verified with save slot 7 loaded in memory on the title
      screen (then reloaded): HIDE → no tab; SHOW → "BASIL" [NEW] (main quest) + STUFFED TOY
-     [DONE]. Player check pending.
+     [DONE]. **Player-checked 2026-11-29: done.**
 2. **Show the main objective** ("go to BASIL's house"). The main story **is** in the quest
    data: `BasilHouse` ("BASIL", 4 steps) and `Missing` ("BASIL", 18 steps), world 1, both via
    the same MARI tracker. So this largely merges with item 1: logged after talking to MARI,
    or shown as pending. Consider pinning the main quest at the top of QUESTS (or on MAP).
    Spoiler-safe: only the current step, never later ones.
+   - **BUILT in 0.0.8 (versionCode 13), 2026-11-29.** OMORI's data and quest menu have no
+     "main" flag (checked live: `$dataQuests.quests[id]` = `{world, name, text}` only;
+     `Window_OmoriQuestList` lists everything alike). All 36 real quests listed live: only
+     `BasilHouse` and `Missing` are story quests → `omorids.MAIN_QUESTS`, exported as
+     `main: true`. QUESTS: open main quest pinned first, pink border + MAIN badge. MAP: strip
+     under the map with the current step (logged before pending), tap → QUESTS; hidden when
+     the QUESTS tab is hidden (same `questLog` rule). **Player-checked 2026-11-29: works.**
 3. **Map looks boring.** Works, but should look more like the game / an actual map later
    (look & feel pass).
+   - **BUILT in 0.0.9 (versionCode 14), 2026-11-29**, new file `MapPanel.kt`. Sketchbook
+     style, own drawing only: paper + faint grid, pastel floor (1 px/tile bitmap), seen walls
+     pencil-hatched (clipPath over wall rects), wobbly ink outline on floor↔wall edges
+     (per-vertex deterministic jitter so edges join). Per-world styles (Headspace pastel,
+     Faraway newsprint, else plain). Markers now `[x, y, kind]` from `omorids.markerKind`:
+     exit (`MAP TELEPORT`/`TRANSFER` names or code 201; invisible events, plugin-driven) →
+     chevron toward nearest border; save (`Picnic Save`) → star; shop (`… SHOP`) → diamond;
+     npc (sheet contains NPC or a party name) → dot; other sprites → small square. Player
+     shows facing (`$gamePlayer.direction()`). Legend for kinds present. Player-checked
+     (screenshot): looks good; exit chevrons didn't line up with the map.
+   - **QOL round, 0.0.10 (versionCode 15), 2026-11-29** (player requests):
+     - **Auto-reveal:** FOREST PLAYGROUND had 782/782 walkable tiles seen but only 86% of all
+       tiles (wall/void corners the camera never reaches). Rule: once ≥ 95% of *walkable*
+       tiles are seen, show the whole map (`omorids.isSeen`, display only; stored string
+       unchanged).
+     - **Exits removed** from map + legend (still classified in JS, not exported).
+     - **Zoom like Mistria:** pinch zoom/pan (1–6×), double-tap toggles whole map ↔ 2.5×.
+       Big maps open zoomed to ≥ 7 dp/tile, following the player; a drag/pinch stops
+       following, tapping the player resumes it. **Tap a person** (or save/shop) → ink name
+       tag. Labels from event names with " (n)" stripped; generic "EV028" → no label; only
+       npc/shop/save get one.
+     - **Swipe between tabs:** 28 dp edge strips on top of everything (also over the map);
+       QUESTS/PARTY swipe anywhere. Slide animation between tabs.
+     Player check pending.
+   - **0.0.11 fixes after on-device test:** (a) edge swipe did nothing — gesture navigation
+     (`navigation_mode` 2) gives both edges to the system back gesture. Edge strips now use
+     `systemGestureExclusion()` (Android honours ≤ 200 dp height per edge → strips 200 dp,
+     centred). (b) **That back gesture was forwarded to GameActivity and opened "Quit
+     OMORI?"** — `CompanionPresentation.dispatchKeyEvent` now drops BACK from
+     `KeyCharacterMap.VIRTUAL_KEYBOARD` (the gesture); real controller keys still forwarded.
+     (c) Auto-zoom threshold 7 → 4 dp/tile (FOREST PLAYGROUND at 15 px/tile ≈ 6.5 dp got
+     zoomed and cropped).
+     **Verified on device (0.0.11, save 2 loaded in memory):** auto-reveal drawing (forced on),
+     tap → name tag (BUN), mid-edge swipe MAP → QUESTS, back gesture outside the strip no
+     longer opens the quit dialog, map opens un-cropped.
 4. **PARTY tab doesn't fit OMORI's vibe.** Idea: show the same stats/visuals as the game's
    pause menu, so the player sees them without pausing (look & feel pass).
+   - **BUILT in 0.0.11 (versionCode 16), 2026-11-29**, new file `PartyPanel.kt`. Pause menu
+     read live: `Window_OmoMainMenuActorStatus.refresh` draws name (black on light box),
+     **EXP bar** = gradient `rgba(51,0,196)` → `rgba(254,145,246)` at
+     `(currentExp − currentLevelExp) / (nextLevelExp − currentLevelExp)`, **hidden in world 2**
+     (Faraway), then HP/MP bars with "cur/max" right-aligned. Ours: 4 columns in that style
+     (own heart/drop icons, colours from the code), plus a black/white-line box with WEAPON,
+     CHARM, ATK/DEF/SPD/LUCK, skills + JUICE cost; clam counter (own clam drawing) at the
+     bottom. No portraits (game art). Exported: `exp` (−1 in Faraway), `atk/def/agi/luk`,
+     `state.gold`. Checked live on save 2: OMORI exp 0.64 (matches the menu), clams 72;
+     screenshot matches the menu layout. Player check pending.
+   - **Game assets, 0.0.12 (versionCode 17), 2026-11-29** (player: use game assets, just
+     never ship them). New `GameAssets.kt`: reads from the player's `www/` at runtime;
+     `.rpgmvp` = 16-byte header + PNG with first 16 bytes XOR `$dataSystem.encryptionKey`
+     (page sends it once via `omoridsNative.setImageKey`); LRU cache, decoded off the main
+     thread (`rememberGameImage`). **Font:** `fonts/OMORI_GAME2.ttf` for the whole second
+     screen, text scaled ×1.35 (it draws much smaller than Roboto). **Portraits:**
+     `FaceSprite` = the game's `Sprite_OmoMenuStatusFace`: sheet `img/faces/<actor
+     .battleStatusFaceName()>` (318 px wide = 3 × 106 px frames; 15 rows OMORI, 11 others),
+     row = `actor.statusFaceIndex()` (emotion; 9 = hurt, 10 = victory), 200 ms per frame.
+     Shown on PARTY (above the name box, menu-style; clams moved to the tab header) and in
+     the battle grid (follows emotion). Verified on device (screenshots, save 2).
+   - **Asset review (for later):**
+     - Dialogue faces: `$gameMessage.faceName()/faceIndex()`, sheets like
+       `MainCharacters_DreamWorld` 424 px wide = 4 × 106 px, frame = index (`i % 4`,
+       `floor(i / 4)`) → dialogue backlog + current speaker.
+     - Item icons: `img/atlases/item{Weapon,Charms,Consumables,Important}` + `.json` frame
+       maps → gear on PARTY, items panel.
+     - UI pieces: `img/system/hp_icon`, `mp_icon`, `newtagmenud` (the menu's bar strips),
+       `Window_DreamWorld/Faraway/BlackSpace` (window skins) → swap for our drawn versions.
+     - Enemy art `img/enemies` → battle enemy cards. Tilesets → a real-tile MAP (big).
 5. **New direction: move UI off the top screen.** Declutter the game screen by showing some
    of its UI elements on the second screen instead. Example: the money (clams) display the
    pause/shop screens show — on the bottom screen, maybe only while shopping. Needs a list of
    candidate HUD elements + a way to hide them on top (same patch approach as the options).
+   - **First element BUILT in 0.0.11: clams.** Every clam counter is a `Window_Gold`
+     (found live: `Scene_Menu`, `Scene_OmoMenuOptions`, `Scene_OmoriItemShop`, `Scene_Shop`
+     `.createGoldWindow`, plus `Window_Message`'s `\$` sub-window). New OPTIONS entry
+     **"CLAMS: TOP SCREEN / 2ND SCREEN"** (`omoridsClams`, default TOP = like the game). On
+     2ND SCREEN: `Window_Gold.update` keeps `visible = false`; instances are tracked per
+     scene, `state.clamsUp` = one is open (`openness > 0`, not closing) → the bottom screen's
+     header shows the clam box (PARTY always shows clams). Verified on device with the
+     option set in memory: menu counter gone up top, clam box in the bottom header.
+     Player check pending.
+   - Other candidates (not built; OMORI's overworld has almost no HUD): pause-menu party
+     cards (but they're the actor cursor for EQUIP/SKILLS — risky), shop item description/
+     price panel, battle status boxes (core to battle — no).
+
+### Next round (player feedback 2026-11-29, after 0.0.12)
+
+Party visuals + font: **player-checked, looks great.** Guiding rule for battle: the companion
+must **add info** the game doesn't show, or **declutter** the top screen. A mirror alone is not enough.
+
+6. **Battle screen as 2–3 swipe tabs** (same swipe as traveling).
+   - **Emotion chart tab:** show the game's own picture `img/pictures/emotions_guide`
+     (640×480, HERO's chart on graph paper). **Hidden until the player has it:** it is item
+     **136 "EMOTION CHART"** (`$gameParty.hasItem($dataItems[136])`, found in decrypted
+     `Items.json`). Replaces our drawn triangle.
+   - The matchup grid stays the main tab, restyled (see 10).
+   - **BUILT in 0.0.14 (versionCode 19), 2026-11-29**, together with the battle part of 10.
+     Tabs MATCHUPS · CHART (CHART only while `emotionChart` = owns item 136), tap or swipe.
+     The drawn triangle is gone; without the item there is no chart at all, as asked.
+     CHART = `emotions_guide` fitted in a game window. Verified on device: no tab on save 2,
+     tab appears after `gainItem($dataItems[136])` in memory (not saved), picture shows.
+7. **Battle actions on the second screen only.** The command menu (ATTACK / SKILL / SNACK / TOY,
+   plus the party commands) goes from the top screen to touch buttons on the bottom screen. Art
+   already exists: `img/system/BattleCommands_{DreamWorld,Faraway,BlackSpace}` (356×110,
+   4 buttons) and `PartyCommands_*`. Needs: hide `Window_ActorCommand`/party command window up
+   top (same patch style as clams), plus an app → game path (first two-way feature, see 6.6).
+   The controller must keep working. Test target selection and the skill/snack sub-lists. ~1 day.
+   - **BUILT in 0.0.15 (versionCode 20), 2026-11-29** (ATTACK/SKILL/SNACK/TOY only; FIGHT/RUN
+     party commands stay on top for now). OPTIONS → GENERAL **"BATTLE BUTTONS: TOP SCREEN /
+     2ND SCREEN"** (`omoridsBattleCommands`, default 2ND SCREEN). Page: `Window_ActorCommand`
+     show/hide calls are recorded (`_omoridsShown`), `update` forces `visible = false` on
+     2ND SCREEN — input still works because MV only checks open + active. `battle.commands`
+     (while the window is open, active and shown): sheet by var 22 (the sprites' bitmaps
+     have no `_url`), cols (`maxCols`), cursor `index`, items + enabled
+     (`isBattleCommandDisabled`). Internal names are ATTACK / POWER OF FRIENDSHIP / GUARD /
+     ITEMS, the art says ATTACK / SKILL / SNACK / TOY, so we draw the art. App → game, the
+     first two-way path: tap → `evaluateJavascript("omorids.tapCommand(i)")` → `select(i)` +
+     `processOk()` (game's own OK: sound, buzzer when disabled, handler). Companion: one row
+     of the 4 buttons under the battle info (both tabs), selected = white frame + the game's
+     `cursor_menu` hand; MATCHUPS scrolls when it doesn't fit. Cursor mirror lags ≤ 250 ms
+     (state tick).
+     **Verified on device** (troop 14 from save 2 in memory): top screen shows no buttons;
+     bottom shows the art with the cursor; tap SKILL → the game opened OMORI's skill list;
+     cancel → buttons back; cursor moved in the game to TOY → bottom followed. The active
+     member's polaroid lift (0.0.14) also seen working here.
+   - **0.0.16 (versionCode 21), 2026-11-29: FIGHT / RUN too.** Same show/hide patch on
+     `Window_PartyCommand`; `commandWindow()` returns whichever of the two is waiting.
+     Party sheet per `Window_PartyCommand.createCommandSprites`: `PartyCommands_<world>`
+     (360×110, frames stacked: FIGHT 0, RUN 1), `PartyCommands_FinalBattle` (1 frame) in
+     world 5 / troop 891 retry — that file is not in this game folder, falls back to text.
+     State gained `rows`. Black Space RUN block (red hands) is drawn inside the hidden window,
+     so on the 2nd screen a blocked RUN tap just does nothing visible. **Verified on device**:
+     FIGHT/RUN art on the bottom, nothing up top, tap FIGHT → ATTACK/SKILL/SNACK/TOY.
+   - **0.0.16 battle screen rework** (user feedback: polaroids duplicate the top screen;
+     "deal ×1 / take ×1" unclear). Polaroids removed. New: an effects window listing only
+     members whose emotion changes their stats ("AUBREY ATK×1.3 DEF×0.5"); per enemy, only
+     members with an emotion edge, "deals ×1.5 / takes ×0.8" (deals = their attack's damage on
+     that enemy, takes = its attack on them); no edge → "No emotion edge: normal damage both
+     ways." Acting member's name bright. Verified with OMORI HAPPY, AUBREY ANGRY, bunny SAD.
+   - **0.0.17 (versionCode 22), 2026-11-29: three swipe pages** (user's layout). Tab bar
+     MATCHUPS | BATTLE | CHART, opens on BATTLE (middle). Swipe left (finger moves left) →
+     CHART, only when item 136 is owned; swipe right → MATCHUPS (effects + enemies). BATTLE =
+     the buttons big and centred, laid out like the sheet (ATTACK/SKILL/SNACK/TOY 2×2,
+     FIGHT/RUN stacked), max 480 dp wide, bigger hand cursor; "…" while the game isn't waiting
+     for a command. Pages slide in from their side. **Verified on device**: FIGHT/RUN and
+     the 2×2 grid centred, tap FIGHT works, both swipes, CHART after `gainItem(136)` in memory.
+   - **0.0.18 (versionCode 23), 2026-11-29: BACK button (= B).** `omorids.cancelWindow()`:
+     first active window with a cancel handler of skill / item / enemy / actor (target) /
+     actor command (FIGHT/RUN has none). `battle.back` = "skill" | "item" | "target" |
+     "command"; `omorids.tapBack()` → that window's `processCancel()` (cancel sound + the
+     game's handler). App: `onCommand(-1)` = back. BATTLE page: BACK under the buttons, or
+     alone with "Pick a target / skill / snack or toy on the top screen." **Verified on
+     device**: ATTACK → target text + BACK → BACK → grid → BACK → FIGHT/RUN.
+   - **0.0.19 (versionCode 24), 2026-11-29: turn card** (user: you had to look up to see whose
+     move you're choosing; picked "turn card" over a plain name line). Above the buttons on
+     BATTLE, while choosing for a member (not at FIGHT/RUN): their portrait (faceset_states
+     tile + animated face, same offsets as the game), name, statelist emotion label, stat
+     effects, and their edge per visible enemy (deals / takes; "No emotion edge on any foe."
+     if none). App-only, uses existing state. **Verified on device**: OMORI HAPPY card with
+     two edges; stays during target pick; after OMORI's target → AUBREY ANGRY card.
+   - **0.0.20 (versionCode 25), 2026-11-29: turn card pinned to the top** of BATTLE (user: it
+     moved down on ATTACK/SKILL/…). Only the part below (buttons ↔ "pick a target" + BACK) is
+     centred in the remaining space. **Verified on device**: card at the same y before and
+     after ATTACK.
+   - **0.0.21 (versionCode 26), 2026-11-29: game-style energy bar, hidden until the game shows
+     it** (user just got the bar; an earlier save must not show it). `omorids.energyBar()`
+     follows `Scene_Battle._stressBar.visible` (createStressBar: hidden by switch 41 or world
+     2/5/6) and sends the background frame + EKG sheet + `_ekgRow`. App draws it like
+     Sprite_StressBar: frame of StressBar_<world>, EKG row (290×28 at 20,8) as a 40 px trace
+     sweeping at 60 px/s, two-digit count at (320,7). Top-right of the header, 250 dp wide;
+     the old pip meter is gone.
+     **Atlases:** many system images load from `img/atlases/*` via Atlas Loader.js
+     (`$atlasData.source`, from data/Atlas.yaml), and the atlas version can differ from the
+     loose file (StressBar_DreamWorld: atlas 360×226 = 5 rows of 45.2; loose file 360×336,
+     6 rows). `energy_dw_line` exists only in battleATLAS. Page sends the table once
+     (`omoridsNative.setAtlas`); `GameAssets.image()` now checks it first and crops, like the
+     game. Battle/party command sheets now come from battleATLAS too.
+     **Verified on device**: save 2 with switch 41 off (in memory) → bar top-right matches the
+     top screen (colour row, "03"); save 2 as saved (switch 41 on) → `energyBar` null, no bar.
+8. **Tap a logged quest → MARI's dialogue about it.** In-game, choosing a quest in MARI's quest
+   menu plays her line for it (`setQuestMessageIndex` in CE 63). To find out: which function
+   `Scene_OmoriQuest` calls on OK, and if we can run it from the map (message on the top
+   screen). Logged quests only, never pending ones. Two-way, like 7.
+9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
+   `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
+   the text per foe), then show it on the second screen with `img/enemies` art.
+10. **Look & feel pass on the rest of the companion** (review 2026-11-29; game UI files checked
+    in `img/system`, all `.rpgmvp`, same loader as the portraits):
+    - **Window skins everywhere:** `Window_DreamWorld` (purple fill, white frame),
+      `Window_Faraway` (olive, cream frame), `Window_BlackSpace`, chosen by world. One
+      `GameWindow` composable that draws the 9-slice frame and replaces every grey card
+      (quest cards, objective strip, legend, battle rows). Biggest win, ~1–2 h.
+      **BUILT in 0.0.13 (versionCode 18), 2026-11-29**, new file `GameWindow.kt`. Facts from
+      the game: OMORI's `Window._refreshFrame` (Archeia_CoreChanges.js) tiles 24 px corners/
+      edges from the skin's frame area (96,0)-(192,96); edge bands are uniform (checked per
+      pixel), so we stretch. Frame = 1 px fill, 3 px line. `standardBackOpacity` = 255
+      (Omori BASE.js). Skin by var 22: ≤ 1 DreamWorld, 2 Faraway, ≥ 3 BlackSpace (same split
+      as the battle command art). Text = palette line colour, dim text own pick. 1 game px =
+      1 dp; small boxes crop corners (1:1) instead of scaling. Fallback (image not loaded yet):
+      the same layout drawn in the palette colours. Applied to: tab bar (selected tab
+      inverted), map-name box, MAP frame around the sketchbook page, objective strip, quest
+      cards (badges square), battle party rows (acting member gets the game's `cursor_menu`
+      hand instead of a white border), waiting screen. PARTY left as is (player liked it).
+      Verified on device (save 2 in memory): MAP, QUESTS, PARTY screenshots; frame pixels
+      match the skin (2 px gap, 7 px line on screen). Battle rows not seen in a real fight yet.
+    - **Battle:** party rows → the game's `player_box` (polaroid card: face, name bar,
+      heart/juice rows) and `enemy_box`. Energy → `StressBar_*` art. Enemy names → small
+      `img/enemies` sprite. Emotion chips → the colours/font the game uses. ~2–3 h.
+      **BUILT in 0.0.14 (versionCode 19), 2026-11-29.** Read from Omori Battle System.js:
+      the game's polaroid = `faceset_states` tile (100 px, 4 per row, index
+      `actor.statusBackIndex()` = state meta `StateBackIndex`) at (7,17), face at (4,15)
+      masked to (7,25,100,92), `player_box` over it, `statelist` label (134×24 rows, index
+      `statusListIndex()` = state meta `World_<w>_StateListIndex` / `StateListIndex`)
+      centred at (57,14). Ours draws exactly that, scaled to the column width; the HP/JUICE
+      panel is covered with name + changed stats (the game shows HP/JUICE already). Active
+      member's card lifts 8 dp (the game slides it up). Enemies: one window row each, with
+      the battle sprite (YED sideview sheet from the live `Sprite_Enemy._mainSprite`: path,
+      frame size, motion row = emotion row, frames from `<Sideview Battler Frames>`),
+      name, `statelist` label (same rule applied to enemies), then deal/take multipliers lined
+      up under each card. Energy stays our meter in a game window (StressBar art skipped:
+      the code reads 5 rows of 67.2 px from a 6×56 px sheet, unclear). New exports:
+      `party[].label/back`, `enemies[].label/art`, `emotionChart`. Verified on device with
+      troop 14 started from save 2 in memory, emotions added by script: ECSTATIC/ANGRY
+      backgrounds + labels, SAD/ANGRY enemy sprites + labels, multipliers. Not seen yet: the
+      lift during a real turn, 3–4 enemies, Faraway/Black Space battles.
+    - **QUESTS:** list styled like MARI's quest menu: `img/system/quest` bubble icons (open,
+      done, new), a MARI face from `img/faces` in the header. ~1 h.
+    - **Tab bar + cursor:** the game's `cursor_menu` hand next to the selected tab, tab
+      labels in the window-skin box. ~30 min.
+    - **Icons:** `hp_icon`/`mp_icon` replace our drawn heart/drop; weapon/charm icons from
+      `itemWeapon`/`itemCharms` atlases on PARTY. ~1 h.
+    - **Keep the MAP sketchbook look:** it already matches the emotion chart's graph-paper
+      drawing style. Only the frame/legend get the window skin.
+    - **Waiting screen** (`StatusScreen`, still a debug list) → game-styled "waiting for
+      OMORI…" card. ~20 min.
+11. **Cocoon launcher integration (look into later).** The player uses Cocoon on the Thor;
+    goal: Cocoon treats our app as OMORI, so its scraping (art, metadata) works. Not
+    researched yet, nothing confirmed. To find out how Cocoon matches Android apps
+    (package name? a user-editable game entry? a per-app scrape override?). Changing our
+    package id to the Steam one isn't possible (OMORI has no Android package), so the likely
+    route is a manual match/override in Cocoon. Check Cocoon's docs/settings first.
 
 ---
 
@@ -444,6 +685,11 @@ About 1 evening for 0.1–0.3 if OneLoader behaves under Proton.
   during story beats.
 - **Licensing**: game text is OMOCAT's. Runtime export from the player's own
   copy, personal sideload only, no assets in the APK.
+  **Clarified 2026-11-29 (player's call):** the companion *may* use the game's own assets
+  (fonts, portraits, icons, …) as long as they're read at runtime from the player's game
+  folder — same as the game itself. The only line is: never ship them in the APK. (The
+  earlier "own fonts and drawings only" wording in the design-pass note was stricter than
+  this reason needs; it came from BOICA, where the reason was Nicalis-specific.)
 
 ## 11. Alternative: native port (Dual Souls-style), 2026-11-28
 
@@ -938,8 +1184,8 @@ across battles. Routing in `CompanionPresentation`: battle → `BattleScreen`, m
   current ENERGY, a clearer "who should hit whom", turn order) and how it feels to use.
 - **Second screen look & feel in line with the game.** Review the whole companion's
   visual style against OMORI's (hand-drawn, sketchy, per-world palettes: Headspace
-  pastel, Faraway muted, White Space plain) without using game assets; our own fonts and
-  drawings.
+  pastel, Faraway muted, White Space plain). Game assets read from the player's folder
+  are allowed (see Risks → Licensing); never shipped in the APK.
 
 Resource use on the title screen: app ~265 MB RSS + WebView renderer
 ~285 MB = **~550 MB** (DroidDeck: ~1.5 GB for the two game processes alone,

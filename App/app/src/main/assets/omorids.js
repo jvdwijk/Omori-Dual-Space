@@ -133,6 +133,22 @@ omorids.OPTIONS = [
         spacing: 100,
         def: 0, // HIDE: same as the game
     },
+    {
+        key: "omoridsClams",
+        header: "CLAMS:",
+        labels: ["TOP SCREEN", "2ND SCREEN"],
+        help: "Where the clam counter shows (menu, shops, messages).",
+        spacing: 100,
+        def: 0, // TOP SCREEN: same as the game
+    },
+    {
+        key: "omoridsBattleCommands",
+        header: "BATTLE BUTTONS:",
+        labels: ["TOP SCREEN", "2ND SCREEN"],
+        help: "Where FIGHT, RUN, ATTACK, SKILL, SNACK and TOY show. The controller works either way.",
+        spacing: 100,
+        def: 1, // 2ND SCREEN: the player asked for it
+    },
 ];
 /** Current index of one of our options (always valid). */
 omorids.option = (key) => {
@@ -347,6 +363,58 @@ omorids.rates = (b) => ({
     luk: b.paramRate(7),
 });
 
+// Row in img/system/statelist (the hand-drawn emotion label, 24 px rows): same rule as the
+// game's Game_Actor.statusListIndex (Omori BASE.js), applied to enemies too.
+omorids.labelIndex = (b) => {
+    if (b.statusListIndex) return b.statusListIndex();
+    const state = b.states()[0];
+    if (!state) return 0;
+    const v = state.meta["World_" + SceneManager.currentWorldIndex() + "_StateListIndex"] || state.meta.StateListIndex;
+    return v ? Number(v) : 0;
+};
+
+// The enemy's battle sprite as the game draws it (YED_SideviewBattler): sheet path, frame
+// size, the current motion row (OMORI sheets have a row per emotion) and frame count.
+omorids.enemyArt = (e) => {
+    const set = SceneManager._scene && SceneManager._scene._spriteset;
+    const sprite = set && set._enemySprites && set._enemySprites.find((s) => s._battler === e);
+    const main = sprite && sprite._mainSprite;
+    const bmp = main && main.bitmap;
+    if (!bmp || !bmp._url || !main._frame || main._frame.width <= 0) return null;
+    const f = main._frame;
+    const sizes = sprite.frameSizes ? sprite.frameSizes() : [f.width, f.height];
+    const w = sizes[0], h = sizes[1];
+    let frames = 1;
+    const note = e.enemy().note.match(/<Sideview Battler Frames:\s*(\d+)>/i);
+    if (note) frames = Number(note[1]);
+    return {
+        sheet: decodeURIComponent(bmp._url).replace(/\.(png|rpgmvp)$/i, ""),
+        w: w, h: h,
+        row: Math.round(f.y / h),
+        frames: Math.max(1, Math.min(frames, Math.floor(bmp.width / w) || 1)),
+    };
+};
+
+// The game's energy bar (Omori Battle System Sprite_StressBar), only while the game shows it:
+// Scene_Battle.createStressBar hides it with switch 41 or in worlds 2/5/6, so we follow the
+// sprite's own `visible`. Background = StressBar_<world> at the sprite's current frame (the
+// game picks the row by energy); EKG line = energy_dw_line (world 1) or
+// energy_stress_ekg_line, 28 px rows, row = the sprite's current _ekgRow.
+omorids.energyBar = () => {
+    const s = SceneManager._scene;
+    const bar = s && s._stressBar;
+    if (!bar || !bar.visible || !bar._background || !bar._background._frame) return null;
+    const f = bar._background._frame;
+    if (!(f.width > 0 && f.height > 0)) return null;
+    const v = $gameVariables.value(22);
+    return {
+        bg: "img/system/" + (v === 3 || v === 4 ? "StressBar_BlackSpace" : "StressBar_DreamWorld"),
+        frame: [f.x, f.y, f.width, f.height],
+        line: "img/system/" + (v === 1 ? "energy_dw_line" : "energy_stress_ekg_line"),
+        row: bar._ekgRow || 0,
+    };
+};
+
 omorids.battleState = () => {
     if (!$gameParty.inBattle()) return null;
     const party = $gameParty.battleMembers();
@@ -354,13 +422,21 @@ omorids.battleState = () => {
     const enemies = $gameTroop.members().filter((e) => e.isAppeared() && e.isAlive());
     const acting = BattleManager.actor ? BattleManager.actor() : null;
     return {
+        // Item 136 "EMOTION CHART" (HERO's drawing): the CHART tab exists only once owned.
+        emotionChart: !!$dataItems[136] && $gameParty.hasItem($dataItems[136]),
+        commands: omorids.commandState(),
+        back: omorids.backState(),
         energy: $gameParty.stressEnergyCount || 0,
+        energyBar: omorids.energyBar(),
         actingActorId: acting ? acting.actorId() : 0,
         party: party.map((a) => ({
             actorId: a.actorId(),
             name: a.name(),
             dead: a.isDead(),
             emotion: omorids.emotionOf(a),
+            face: omorids.face(a),
+            label: omorids.labelIndex(a),
+            back: a.statusBackIndex ? a.statusBackIndex() : 0,
             rates: omorids.rates(a),
             skillsSealed: a.isSkillTypeSealed(1),
             // Per visible enemy: what this member's attack does to it, and what its attack does back.
@@ -374,6 +450,8 @@ omorids.battleState = () => {
             index: e.index(),
             name: e.name(),
             emotion: omorids.emotionOf(e),
+            label: omorids.labelIndex(e),
+            art: omorids.enemyArt(e),
         })),
     };
 };
@@ -406,9 +484,23 @@ omorids.loadMap = () => {
     if (typeof stored === "string" && stored.length === w * h) {
         for (let i = 0; i < stored.length; i++) c.seen[i] = stored.charCodeAt(i) === 49 ? 1 : 0;
     }
+    omorids.updateFull(c);
     c.dirty = true;
     return c;
 };
+
+// Once almost every walkable tile has been seen, reveal the rest (wall/void corners the
+// camera never reaches; FOREST PLAYGROUND: 782/782 walkable seen but only 86% of all tiles).
+// Display only: the stored "seen" string stays the truth.
+omorids.AUTO_REVEAL = 0.95;
+omorids.updateFull = (c) => {
+    let walk = 0, seen = 0;
+    for (let i = 0; i < c.seen.length; i++) {
+        if (c.passable[i]) { walk++; seen += c.seen[i]; }
+    }
+    c.full = walk > 0 && seen >= walk * omorids.AUTO_REVEAL;
+};
+omorids.isSeen = (c, i) => c.full || c.seen[i] === 1;
 
 /** Reveal what's on screen right now. */
 omorids.revealScreen = (c) => {
@@ -427,6 +519,7 @@ omorids.revealScreen = (c) => {
         let s = "";
         for (let i = 0; i < c.seen.length; i++) s += c.seen[i] ? "1" : "0";
         $gameSystem[omorids.SEEN_KEY][c.id] = s;
+        omorids.updateFull(c);
         c.dirty = true;
     }
 };
@@ -444,20 +537,53 @@ omorids.pushMapIfChanged = () => {
         let r = "";
         for (let x = 0; x < c.w; x++) {
             const i = y * c.w + x;
-            r += !c.seen[i] ? " " : c.passable[i] ? "." : "#";
+            r += !omorids.isSeen(c, i) ? " " : c.passable[i] ? "." : "#";
         }
         rows.push(r);
     }
     omoridsNative.pushMap(JSON.stringify({ id: c.id, name: $gameMap.displayName() || "", w: c.w, h: c.h, rows: rows }));
 };
 
-/** Visible event sprites (NPCs, objects) on tiles the player has seen. */
+/**
+ * What kind of map marker an event is, or null for none. OMORI's own naming conventions
+ * (checked on FOREST PLAYGROUND): exits are invisible "MAP TELEPORT" events (they move the
+ * player via plugin commands, not code 201), the save spot is "Picnic Save", shops are
+ * "… SHOP", NPC sprite sheets mostly carry "NPC" (plus the party's own sheets).
+ */
+omorids.markerKind = (e) => {
+    const name = (e.event() && e.event().name) || "";
+    const page = e.page();
+    if (/TELEPORT|TRANSFER/i.test(name) || (page && page.list.some((c) => c.code === 201))) return "exit";
+    if (/\bSAVE\b/i.test(name)) return "save";
+    if (/\bSHOP\b/i.test(name)) return "shop";
+    const sheet = e.characterName();
+    if (!sheet || e.opacity() === 0) return null;
+    if (/NPC|_(MARI|AUBREY|KEL|HERO|BASIL|OMORI|SUNNY)\b/i.test(sheet)) return "npc";
+    return "obj";
+};
+
+/**
+ * Tap label for a marker, or "" for none. Event names are the developers' labels:
+ * "HAPPY (16)" → "HAPPY"; generic ones ("EV028") get no label.
+ */
+omorids.markerLabel = (e, kind) => {
+    if (kind === "save") return "SAVE";
+    if (kind !== "npc" && kind !== "shop") return "";
+    const name = String((e.event() && e.event().name) || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+    return /^(EV\d+|)$/i.test(name) ? "" : name;
+};
+
+/** Markers [x, y, kind, label, eventId] on tiles the player has seen. Exits aren't drawn. */
 omorids.markers = () => {
     const c = omorids.mapCache;
     if (!c.seen || c.id !== $gameMap.mapId()) return [];
-    return $gameMap.events()
-        .filter((e) => e.characterName() && !e.isTransparent() && e.opacity() > 0 && c.seen[e.y * c.w + e.x])
-        .map((e) => [e.x, e.y]);
+    const out = [];
+    for (const e of $gameMap.events()) {
+        if (e.isTransparent() || !omorids.isSeen(c, e.y * c.w + e.x)) continue;
+        const k = omorids.markerKind(e);
+        if (k && k !== "exit") out.push([e.x, e.y, k, omorids.markerLabel(e, k), e.eventId()]);
+    }
+    return out;
 };
 
 // 3b. Quests: what the game's own quest menu shows (Omori Quest Menu.js), current world only.
@@ -527,6 +653,10 @@ nwcompat.patches.push({
 omorids.questLogAvailable = () =>
     !!$gameSystem[omorids.QUEST_LOG_KEY] || omorids.option("omoridsUnloggedQuests") === 1;
 
+// Main-story quests. OMORI has no "main" flag (its quest menu lists everything alike); these two
+// are the story quests, both named "BASIL" (BasilHouse: 4 steps, then Missing: 18 steps).
+omorids.MAIN_QUESTS = ["BasilHouse", "Missing"];
+
 omorids.questCache = { sig: null, value: [] };
 omorids.quests = () => {
     const list = $gameParty._questList || [];
@@ -554,22 +684,184 @@ omorids.quests = () => {
             const data = $dataQuests.quests[q.id];
             const keys = (data.text && data.text[q.messageIndex]) || [];
             const text = keys.map((k) => omorids.cleanText((LanguageManager.getMessageData(k) || {}).text)).join(" ");
-            return { id: q.id, name: nameOf(q.id), complete: !!q.complete, pending: false, text: text };
+            return { id: q.id, name: nameOf(q.id), complete: !!q.complete, pending: false, main: omorids.MAIN_QUESTS.includes(q.id), text: text };
         });
     // Pending quests show only their name: the step text depends on the tracker's nested
     // switch logic, which only MARI's event evaluates.
-    const unlogged = pending.map((id) => ({ id: id, name: nameOf(id), complete: false, pending: true, text: "" }));
+    const unlogged = pending.map((id) => ({ id: id, name: nameOf(id), complete: false, pending: true, main: omorids.MAIN_QUESTS.includes(id), text: "" }));
     omorids.questCache.value = unlogged.concat(logged);
     omorids.questCache.sig = sig;
     return omorids.questCache.value;
 };
 
+// 3b2. Clams off the top screen. Every clam counter in OMORI is a Window_Gold (pause menu,
+//      OPTIONS, Scene_OmoriItemShop, the message box's \$ code). With the CLAMS option on
+//      2ND SCREEN they stay invisible up top, and while one would be open the companion
+//      shows the clams instead (state.clamsUp).
+omorids.goldWindows = [];
+omorids.clamsOnSecondScreen = () => omorids.option("omoridsClams") === 1;
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-clams",
+    patch: () => {
+        const init = Window_Gold.prototype.initialize;
+        Window_Gold.prototype.initialize = function () {
+            init.apply(this, arguments);
+            this._omoridsScene = SceneManager._scene;
+            omorids.goldWindows = omorids.goldWindows.filter((w) => w._omoridsScene === SceneManager._scene);
+            omorids.goldWindows.push(this);
+        };
+        const update = Window_Gold.prototype.update;
+        Window_Gold.prototype.update = function () {
+            update.apply(this, arguments);
+            this.visible = !omorids.clamsOnSecondScreen();
+        };
+    },
+});
+// 3b3. Battle buttons off the top screen. Window_ActorCommand (ATTACK / SKILL / SNACK / TOY,
+//      art BattleCommands_<world>) and Window_PartyCommand (FIGHT / RUN, art
+//      PartyCommands_<world>) stay open and active as usual, so the controller drives them,
+//      but invisible; the companion draws the buttons. The game shows/hides the windows
+//      itself (startActorCommandSelection / startPartyCommandSelection), so we remember those
+//      calls and apply them only when the option is TOP SCREEN.
+omorids.commandsOnSecondScreen = () => omorids.option("omoridsBattleCommands") === 1;
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-battle-commands",
+    patch: () => {
+        // Same for Window_PartyCommand (FIGHT / RUN): Scene_Battle.startPartyCommandSelection
+        // shows it, startActorCommandSelection hides it.
+        for (const p of [Window_ActorCommand.prototype, Window_PartyCommand.prototype]) {
+            const show = p.show;
+            p.show = function () { this._omoridsShown = true; show.apply(this, arguments); };
+            const hide = p.hide;
+            p.hide = function () { this._omoridsShown = false; hide.apply(this, arguments); };
+            const update = p.update;
+            p.update = function () {
+                update.apply(this, arguments);
+                if (omorids.commandsOnSecondScreen()) this.visible = false;
+                else if (this._omoridsShown !== undefined) this.visible = this._omoridsShown;
+            };
+        }
+    },
+});
+/** The command window waiting for input: ATTACK/SKILL/… or FIGHT/RUN, else null. */
+omorids.commandWindow = () => {
+    const s = SceneManager._scene;
+    if (!s) return null;
+    for (const w of [s._actorCommandWindow, s._partyCommandWindow]) {
+        if (w && w.active && w.isOpen() && w._omoridsShown !== false) return w;
+    }
+    return null;
+};
+/** The buttons for the companion while the game waits for a command, else null. */
+omorids.commandState = () => {
+    if (!omorids.commandsOnSecondScreen()) return null;
+    const w = omorids.commandWindow();
+    if (!w || !w._list) return null;
+    // The sprites' bitmaps carry no URL (decrypted images), so pick the sheet the way the
+    // game's createCommandSprites does: by world (var 22).
+    const v = $gameVariables.value(22);
+    let name, cols, rows;
+    if (w instanceof Window_PartyCommand) {
+        // Window_PartyCommand.createCommandSprites: 360 px wide frames stacked vertically.
+        name = { 1: "PartyCommands_DreamWorld", 2: "PartyCommands_Faraway", 3: "PartyCommands_BlackSpace",
+            4: "PartyCommands_BlackSpace", 5: "PartyCommands_FinalBattle" }[v] || "party_command";
+        rows = 2;
+        if (v === 5 || ($gameVariables.value(1220) >= 5 && $gameTroop._troopId == 891)) {
+            name = "PartyCommands_FinalBattle";
+            rows = 1;
+        }
+        cols = 1;
+    } else {
+        name = v === 2 ? "BattleCommands_Faraway" : v >= 3 && v <= 5 ? "BattleCommands_BlackSpace" : "BattleCommands_DreamWorld";
+        cols = w.maxCols();
+        rows = 2;
+    }
+    return {
+        sheet: "img/system/" + name,
+        cols: cols,
+        rows: rows,
+        index: w.index(),
+        items: w._list.map((c, i) => ({
+            name: c.name,
+            enabled: !!c.enabled && !(w._actor && w._actor.isBattleCommandDisabled && w._actor.isBattleCommandDisabled(i)),
+        })),
+    };
+};
+/**
+ * The battle window B would cancel right now (same handlers as Scene_Battle sets up: skill /
+ * snack-toy list, target pick, this member's command → previous member or FIGHT/RUN), else
+ * null. FIGHT/RUN itself has no cancel handler, so it never counts.
+ */
+omorids.cancelWindow = () => {
+    const s = SceneManager._scene;
+    if (!s || !(s instanceof Scene_Battle)) return null;
+    const list = [
+        ["skill", s._skillWindow], ["item", s._itemWindow],
+        ["target", s._enemyWindow], ["target", s._actorWindow],
+        ["command", s._actorCommandWindow],
+    ];
+    for (const [what, w] of list) {
+        if (w && w.active && w.isCancelEnabled && w.isCancelEnabled()) return { what: what, window: w };
+    }
+    return null;
+};
+/** What a BACK button on the companion would cancel ("skill", "item", "target", "command"). */
+omorids.backState = () => {
+    if (!omorids.commandsOnSecondScreen()) return null;
+    const c = omorids.cancelWindow();
+    return c ? c.what : null;
+};
+/** BACK on the companion: the game's own cancel (= pressing B). */
+omorids.tapBack = () => {
+    const c = omorids.cancelWindow();
+    if (c) c.window.processCancel();
+};
+/** Tap on the companion: same as moving the cursor there and pressing OK. */
+omorids.tapCommand = (i) => {
+    const w = omorids.commandWindow();
+    if (!w || i < 0 || i >= w.maxItems()) return;
+    if (w.index() !== i) w.select(i);
+    w.processOk();
+};
+
+/** Would the game be showing a clam counter right now? */
+omorids.clamsUp = () =>
+    omorids.goldWindows.some((w) => w._omoridsScene === SceneManager._scene && w.openness > 0 && !w._closing);
+
 // 3c. Party: level, HP/JUICE, gear, equipped skills with JUICE cost.
+/**
+ * The actor's portrait as the game draws it in the pause menu and battle status boxes
+ * (Sprite_OmoMenuStatusFace): sheet img/faces/<battleStatusFaceName>, 106 px frames,
+ * 3 animation frames per row, row = actor.statusFaceIndex() (follows the emotion).
+ */
+omorids.face = (a) => {
+    try {
+        const name = a.battleStatusFaceName && a.battleStatusFaceName();
+        if (!name) return null;
+        return { sheet: String(name).trim(), row: a.statusFaceIndex ? a.statusFaceIndex() : 0 };
+    } catch (e) {
+        return null;
+    }
+};
+
+//     Like OMORI's pause menu (Window_OmoMainMenuActorStatus.refresh): EXP rate within the
+//     current level; the menu hides LVL/EXP in Faraway (world 2), so exp = -1 there.
 omorids.party = () =>
     $gameParty.members().map((a) => ({
         actorId: a.actorId(),
         name: a.name(),
         level: a.level,
+        exp: SceneManager.currentWorldIndex() === 2 ? -1 : (() => {
+            const base = a.currentLevelExp();
+            const next = a.nextLevelExp() - base;
+            return next > 0 ? Math.min(1, (a.currentExp() - base) / next) : 1;
+        })(),
+        atk: a.atk, def: a.def, agi: a.agi, luk: a.luk,
+        face: omorids.face(a),
         hp: a.hp, mhp: a.mhp, mp: a.mp, mmp: a.mmp,
         weapon: a.equips()[0] ? a.equips()[0].name : null,
         charm: a.equips()[1] ? a.equips()[1].name : null,
@@ -585,8 +877,33 @@ nwcompat.patches.push({
     patch: () => {
         if (!window.omoridsNative) return;
         let last = "";
+        let keySent = false;
+        let atlasSent = false;
         setInterval(() => {
             try {
+                // RPG Maker image key, once the database is loaded: lets the app read the
+                // game's own images (portraits) from the player's folder.
+                if (!keySent && typeof $dataSystem !== "undefined" && $dataSystem && $dataSystem.encryptionKey) {
+                    omoridsNative.setImageKey($dataSystem.encryptionKey);
+                    keySent = true;
+                }
+                // The game's image atlases (Atlas Loader.js, data/Atlas.yaml): many system images
+                // load from an atlas instead of their own file, and the atlas version can differ
+                // (StressBar_DreamWorld). Sent once: path → atlas image + source rect.
+                if (!atlasSent && window.$atlasData && $atlasData.source && omoridsNative.setAtlas) {
+                    const out = {};
+                    for (const [key, d] of Object.entries($atlasData.source)) {
+                        if (!d || d.makeFunction || !d.sourceRect || !d.rect) continue;
+                        const r = d.rect, sr = d.sourceRect;
+                        out[key.replace(/\.png$/i, "")] = {
+                            atlas: "img/atlases/" + d.atlasName,
+                            sx: sr.x, sy: sr.y, sw: sr.width, sh: sr.height,
+                            dx: r.x, dy: r.y, w: r.width, h: r.height,
+                        };
+                    }
+                    omoridsNative.setAtlas(JSON.stringify(out));
+                    atlasSent = true;
+                }
                 const scene = SceneManager._scene ? SceneManager._scene.constructor.name : null;
                 const inBattle = typeof $gameParty !== "undefined" && $gameParty ? $gameParty.inBattle() : false;
                 const state = {
@@ -600,11 +917,13 @@ nwcompat.patches.push({
                 // Traveling data, whenever a map is loaded (also behind the pause menu).
                 if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
                     omorids.pushMapIfChanged();
-                    state.player = [$gamePlayer.x, $gamePlayer.y];
+                    state.player = [$gamePlayer.x, $gamePlayer.y, $gamePlayer.direction()];
                     state.markers = omorids.markers();
                     state.questLog = omorids.questLogAvailable();
                     state.quests = omorids.quests();
                     state.party = omorids.party();
+                    state.gold = $gameParty.gold();
+                    state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();
                 }
                 const json = JSON.stringify(state);
                 if (json !== last) {

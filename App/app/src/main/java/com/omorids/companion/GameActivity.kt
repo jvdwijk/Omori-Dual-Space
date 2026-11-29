@@ -59,6 +59,7 @@ class GameActivity : ComponentActivity() {
                 }
             },
         )
+        GameAssets.init(gameDir)
         val nwcompat = NwCompatBridge(gameDir, filesDir.path, key, BuildConfig.VERSION_NAME)
         val view = GameWebView(this, gameDir, nwcompat, omorids)
         webView = view
@@ -122,7 +123,13 @@ class GameActivity : ComponentActivity() {
         val myDisplay = display?.displayId
         val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
             .firstOrNull { it.displayId != myDisplay } ?: return
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map).also { it.show() }
+        // Taps on the companion's battle buttons go into the page (main thread, like the game).
+        // -1 = BACK (the game's cancel, same as B).
+        val onCommand: (Int) -> Unit = { i ->
+            val js = if (i < 0) "omorids.tapBack()" else "omorids.tapCommand($i)"
+            webView?.evaluateJavascript("window.omorids && $js", null)
+        }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand).also { it.show() }
     }
 
     private fun confirmQuit() {

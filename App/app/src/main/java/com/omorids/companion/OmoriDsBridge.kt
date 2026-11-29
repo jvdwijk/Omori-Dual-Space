@@ -16,13 +16,22 @@ data class GameState(
     val battle: Battle? = null,
     // Traveling (present whenever a map is loaded and no battle runs)
     val player: Pair<Int, Int>? = null,
-    val markers: List<Pair<Int, Int>> = emptyList(),
+    /** RPG Maker direction the player faces: 2 down, 4 left, 6 right, 8 up. */
+    val playerDir: Int = 2,
+    val markers: List<Marker> = emptyList(),
     val quests: List<Quest> = emptyList(),
     /** False until the player has seen OMORI's quest log (via MARI), unless the option shows unlogged quests. */
     val questLog: Boolean = false,
     val party: List<Member> = emptyList(),
+    /** Clams. */
+    val gold: Int = 0,
+    /** The game would show its clam counter now, and the CLAMS option moved it here. */
+    val clamsUp: Boolean = false,
     val updates: Long = 0,
 )
+
+/** kind: "save", "shop", "npc" or "obj" (see omorids.markerKind). label: tap name tag, "" for none. */
+data class Marker(val x: Int, val y: Int, val kind: String, val label: String = "", val id: Int = 0)
 
 /** Fog-of-war map rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. */
 data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val rows: List<String>)
@@ -32,9 +41,12 @@ data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val 
  * pending: started (start switch ON) but not logged by MARI yet; shown only when the
  * "UNLOGGED QUESTS" option is SHOW. Pending quests have no text.
  */
-data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val text: String)
+data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val main: Boolean, val text: String)
 
 data class Skill(val name: String, val cost: Int)
+
+/** Portrait: img/faces/<sheet>, 106 px frames, 3 per row, [row] follows the emotion. */
+data class Face(val sheet: String, val row: Int)
 
 data class Member(
     val actorId: Int,
@@ -44,6 +56,10 @@ data class Member(
     val weapon: String?,
     val charm: String?,
     val skills: List<Skill>,
+    /** EXP progress in the current level, 0..1; -1 where the game hides LVL (Faraway). */
+    val exp: Float = -1f,
+    val atk: Int = 0, val def: Int = 0, val agi: Int = 0, val luk: Int = 0,
+    val face: Face? = null,
 )
 
 /** family: "happy" | "sad" | "angry" | "afraid"; tier 1–3. */
@@ -60,15 +76,42 @@ data class PartyMember(
     val name: String,
     val dead: Boolean,
     val emotion: Emotion?,
+    val face: Face? = null,
+    /** Row in img/system/statelist (the game's emotion label). */
+    val label: Int = 0,
+    /** Tile in img/system/faceset_states (the photo background behind the face). */
+    val back: Int = 0,
     val rates: Rates,
     val skillsSealed: Boolean,
     val vs: List<Matchup>,
 )
 
-data class Enemy(val index: Int, val name: String, val emotion: Emotion?)
+/** An enemy's battle sprite sheet: frame w×h, motion row, frames per row. */
+data class EnemyArt(val sheet: String, val w: Int, val h: Int, val row: Int, val frames: Int)
+
+data class Enemy(val index: Int, val name: String, val emotion: Emotion?, val label: Int = 0, val art: EnemyArt? = null)
+
+data class Command(val name: String, val enabled: Boolean)
+
+/** The game's battle buttons while it waits for a command (option BATTLE BUTTONS = 2ND SCREEN). */
+/** `sheet` holds one frame per command: `cols` across, `rows` down (frame i at column i % cols, row i / cols). */
+data class Commands(val sheet: String, val cols: Int, val rows: Int, val index: Int, val items: List<Command>)
+
+/** Sprite_StressBar: background frame (game px, can be fractional) + EKG line sheet row. */
+data class EnergyBarArt(
+    val bg: String, val fx: Float, val fy: Float, val fw: Float, val fh: Float,
+    val line: String, val row: Int,
+)
 
 data class Battle(
+    /** Player owns item 136 "EMOTION CHART". */
+    val emotionChart: Boolean = false,
+    val commands: Commands? = null,
+    /** What B would cancel now ("skill", "item", "target", "command"), null = nothing. */
+    val back: String? = null,
     val energy: Int,
+    /** The game's energy bar art, only while the game shows its bar. */
+    val energyBar: EnergyBarArt? = null,
     val actingActorId: Int,
     val party: List<PartyMember>,
     val enemies: List<Enemy>,
@@ -93,6 +136,13 @@ class OmoriDsBridge(
     /** The game asked to exit (title screen "Quit", or the in-game quit option). */
     @JavascriptInterface
     fun quit() = onQuit()
+
+    /** RPG Maker image key ($dataSystem.encryptionKey) for GameAssets. */
+    @JavascriptInterface
+    fun setImageKey(hex: String) = GameAssets.setImageKey(hex)
+
+    @JavascriptInterface
+    fun setAtlas(json: String) = GameAssets.setAtlas(json)
 
     private val _map = MutableStateFlow<MapLayout?>(null)
     val map: StateFlow<MapLayout?> = _map
@@ -121,11 +171,14 @@ class OmoriDsBridge(
             message = o.optBoolean("message"),
             battle = o.optJSONObject("battle")?.let(::parseBattle),
             player = o.optJSONArray("player")?.let { it.optInt(0) to it.optInt(1) },
-            markers = o.optJSONArray("markers").arrays().map { it.optInt(0) to it.optInt(1) },
+            playerDir = o.optJSONArray("player")?.optInt(2, 2) ?: 2,
+            markers = o.optJSONArray("markers").arrays().map { Marker(it.optInt(0), it.optInt(1), it.optString(2, "obj"), it.optString(3, ""), it.optInt(4)) },
             quests = o.optJSONArray("quests").objects().map { q ->
-                Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optString("text"))
+                Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optBoolean("main"), q.optString("text"))
             },
             questLog = o.optBoolean("questLog"),
+            gold = o.optInt("gold"),
+            clamsUp = o.optBoolean("clamsUp"),
             party = o.optJSONArray("party").objects().map { m ->
                 Member(
                     actorId = m.optInt("actorId"),
@@ -135,6 +188,9 @@ class OmoriDsBridge(
                     weapon = m.optString("weapon").takeIf { m.has("weapon") && !m.isNull("weapon") },
                     charm = m.optString("charm").takeIf { m.has("charm") && !m.isNull("charm") },
                     skills = m.optJSONArray("skills").objects().map { Skill(it.optString("name"), it.optInt("cost")) },
+                    exp = m.optDouble("exp", -1.0).toFloat(),
+                    atk = m.optInt("atk"), def = m.optInt("def"), agi = m.optInt("agi"), luk = m.optInt("luk"),
+                    face = m.optJSONObject("face")?.let(::parseFace),
                 )
             },
             updates = _state.value.updates + 1,
@@ -145,7 +201,28 @@ class OmoriDsBridge(
         if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONArray(it) }
 
     private fun parseBattle(b: JSONObject) = Battle(
+        emotionChart = b.optBoolean("emotionChart"),
+        back = if (b.isNull("back")) null else b.optString("back").ifEmpty { null },
+        commands = b.optJSONObject("commands")?.let { c ->
+            Commands(
+                sheet = c.optString("sheet"),
+                cols = c.optInt("cols", 2).coerceAtLeast(1),
+                rows = c.optInt("rows", 2).coerceAtLeast(1),
+                index = c.optInt("index"),
+                items = c.optJSONArray("items").objects().map { Command(it.optString("name"), it.optBoolean("enabled", true)) },
+            )
+        },
         energy = b.optInt("energy"),
+        energyBar = b.optJSONObject("energyBar")?.let { e ->
+            val f = e.optJSONArray("frame")
+            EnergyBarArt(
+                bg = e.optString("bg"),
+                fx = f?.optDouble(0)?.toFloat() ?: 0f, fy = f?.optDouble(1)?.toFloat() ?: 0f,
+                fw = f?.optDouble(2)?.toFloat() ?: 0f, fh = f?.optDouble(3)?.toFloat() ?: 0f,
+                line = e.optString("line"),
+                row = e.optInt("row"),
+            )
+        }?.takeIf { it.fw > 0f && it.fh > 0f },
         actingActorId = b.optInt("actingActorId"),
         party = b.optJSONArray("party").objects().map { p ->
             PartyMember(
@@ -153,6 +230,9 @@ class OmoriDsBridge(
                 name = p.optString("name"),
                 dead = p.optBoolean("dead"),
                 emotion = p.optJSONObject("emotion")?.let(::parseEmotion),
+                face = p.optJSONObject("face")?.let(::parseFace),
+                label = p.optInt("label"),
+                back = p.optInt("back"),
                 rates = p.optJSONObject("rates").let { r ->
                     Rates(
                         atk = r?.optDouble("atk", 1.0) ?: 1.0,
@@ -168,9 +248,18 @@ class OmoriDsBridge(
             )
         },
         enemies = b.optJSONArray("enemies").objects().map { e ->
-            Enemy(e.optInt("index"), e.optString("name"), e.optJSONObject("emotion")?.let(::parseEmotion))
+            Enemy(
+                e.optInt("index"), e.optString("name"), e.optJSONObject("emotion")?.let(::parseEmotion),
+                label = e.optInt("label"),
+                art = e.optJSONObject("art")?.let { a ->
+                    EnemyArt(a.optString("sheet"), a.optInt("w"), a.optInt("h"), a.optInt("row"), a.optInt("frames", 1))
+                        .takeIf { it.sheet.isNotEmpty() && it.w > 0 && it.h > 0 }
+                },
+            )
         },
     )
+
+    private fun parseFace(f: JSONObject) = Face(f.optString("sheet"), f.optInt("row")).takeIf { it.sheet.isNotEmpty() }
 
     private fun parseEmotion(e: JSONObject) =
         Emotion(e.optInt("id"), e.optString("name"), e.optString("family"), e.optInt("tier"))

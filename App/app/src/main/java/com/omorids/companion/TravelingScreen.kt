@@ -1,8 +1,17 @@
 package com.omorids.companion
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +41,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -43,15 +53,11 @@ enum class TravelTab(val label: String) { MAP("MAP"), QUESTS("QUESTS"), PARTY("P
 private val Bg = Color(0xFF0E0E10)
 private val Card = Color(0xFF1B1B1F)
 private val Dim = Color(0xFF8A8A8E)
+private val MainAccent = Color(0xFFF2A0C8)
 
-/** Per-world map colours. First pass; the look & feel review will replace these. */
-private data class MapPalette(val floor: Color, val wall: Color, val accent: Color)
-
-private fun paletteFor(world: Int) = when (world) {
-    2 -> MapPalette(Color(0xFFCFC4B0), Color(0xFF4A443A), Color(0xFFE0B860)) // Faraway: muted
-    0, 1 -> MapPalette(Color(0xFFD9CCF2), Color(0xFF3A3550), Color(0xFF8FE3D0)) // Headspace: pastel
-    else -> MapPalette(Color(0xFFBDBDBD), Color(0xFF3A3A3A), Color(0xFFFFFFFF))
-}
+/** The current story objective: the open main quest (logged before pending), or null. */
+private fun mainObjective(quests: List<Quest>): Quest? =
+    quests.filter { it.main && !it.complete }.minByOrNull { if (it.pending) 1 else 0 }
 
 /** Bottom screen while walking around: tabs MAP (default) · QUESTS · PARTY. */
 @Composable
@@ -60,156 +66,162 @@ fun TravelingScreen(s: GameState, map: MapLayout?, selected: TravelTab, onTab: (
     // or when the "UNLOGGED QUESTS" option is SHOW.
     val tabs = TravelTab.entries.filter { it != TravelTab.QUESTS || s.questLog }
     val tab = if (selected in tabs) selected else TravelTab.MAP
-    Column(Modifier.fillMaxSize().background(Bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (t in tabs) {
-                val on = t == tab
-                Text(
-                    t.label,
-                    color = if (on) Color.Black else Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .background(if (on) Color.White else Card, RoundedCornerShape(6.dp))
-                        .clickable { onTab(t) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                )
+    // Swipe to the next/previous tab: finger moving left → next.
+    fun swipe(dx: Float) {
+        val i = tabs.indexOf(tab) + if (dx < 0) 1 else -1
+        tabs.getOrNull(i)?.let(onTab)
+    }
+    val swipeModifier = Modifier.pointerInput(tabs, tab) {
+        val threshold = 48.dp.toPx()
+        var dx = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { dx = 0f },
+            onDragEnd = { if (abs(dx) > threshold) swipe(dx) },
+        ) { change, amount -> dx += amount; change.consume() }
+    }
+    val skin = LocalSkin.current
+    Box(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Tabs in one game window; the selected one inverted, like the game's menu tags.
+            GameWindow(padding = 7.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (t in tabs) {
+                        val on = t == tab
+                        Text(
+                            t.label,
+                            color = if (on) skin.fill else skin.text,
+                            fontSize = 13.sp,
+                            modifier = Modifier
+                                .then(if (on) Modifier.background(skin.line) else Modifier)
+                                .clickable { onTab(t) }
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
-            if (tab == TravelTab.MAP && map != null && map.id == s.mapId && map.name.isNotBlank()) {
-                Text(map.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
-                TravelTab.MAP -> MapPanel(s, map)
-                TravelTab.QUESTS -> QuestsPanel(s.quests)
-                TravelTab.PARTY -> PartyPanel(s.party)
-            }
-        }
-    }
-}
-
-// ── Map ─────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun MapPanel(s: GameState, map: MapLayout?) {
-    if (map == null || map.id != s.mapId) {
-        Text("Mapping this area…", color = Dim, fontSize = 13.sp)
-        return
-    }
-    val palette = paletteFor(s.world)
-    // One pixel per tile, drawn scaled up without smoothing: crisp and cheap.
-    val bitmap = remember(map, palette) {
-        val bmp = Bitmap.createBitmap(map.w.coerceAtLeast(1), map.h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        val floor = palette.floor.toArgb()
-        val wall = palette.wall.toArgb()
-        val pixels = IntArray(map.w * map.h)
-        for (y in 0 until map.h) {
-            val row = map.rows.getOrNull(y) ?: continue
-            for (x in 0 until minOf(map.w, row.length)) {
-                pixels[y * map.w + x] = when (row[x]) {
-                    '.' -> floor
-                    '#' -> wall
-                    else -> 0 // not seen yet: transparent
+            // Clams moved off the top screen (CLAMS option): shown here while the game would
+            // show its counter (menu, shop, \$ in a message). PARTY shows them anyway.
+            if (tab == TravelTab.PARTY || s.clamsUp) {
+                ClamsBox(s.gold)
+            } else if (tab == TravelTab.MAP && map != null && map.id == s.mapId && map.name.isNotBlank()) {
+                GameWindow(padding = 9.dp) {
+                    Text(map.name, color = skin.text, fontSize = 14.sp, maxLines = 1)
                 }
             }
         }
-        bmp.setPixels(pixels, 0, map.w, 0, 0, map.w, map.h)
-        bmp.asImageBitmap()
-    }
-    val seenAny = remember(map) { map.rows.any { row -> row.any { it != ' ' } } }
-    if (!seenAny) {
-        Text("Walk around to map this area.", color = Dim, fontSize = 13.sp)
-        return
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        // Fit the whole map; if that would make tiles tiny, follow the player instead.
-        val minCell = 6.dp.toPx()
-        var cell = minOf(size.width / map.w, size.height / map.h)
-        val player = s.player
-        var ox: Float
-        var oy: Float
-        if (cell >= minCell || player == null) {
-            ox = (size.width - map.w * cell) / 2f
-            oy = (size.height - map.h * cell) / 2f
-        } else {
-            cell = minCell
-            ox = size.width / 2f - (player.first + 0.5f) * cell
-            oy = size.height / 2f - (player.second + 0.5f) * cell
-            ox = ox.coerceIn(size.width - map.w * cell, 0f)
-            oy = oy.coerceIn(size.height - map.h * cell, 0f)
+        // MAP uses drags itself (pan/zoom); the other tabs swipe anywhere.
+        Box(Modifier.weight(1f).fillMaxWidth().then(if (tab == TravelTab.MAP) Modifier else swipeModifier)) {
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    (slideInHorizontally { it * dir / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it * dir / 4 } + fadeOut())
+                },
+                label = "travelTab",
+            ) { t ->
+                when (t) {
+                    // The sketchbook page sits inside a game window frame.
+                    TravelTab.MAP -> GameWindow(Modifier.fillMaxSize(), padding = 7.dp) { MapPanel(s, map) }
+                    TravelTab.QUESTS -> QuestsPanel(s.quests)
+                    TravelTab.PARTY -> PartyPanel(s.party)
+                }
+            }
         }
-        drawImage(
-            bitmap,
-            srcOffset = IntOffset.Zero,
-            srcSize = IntSize(map.w, map.h),
-            dstOffset = IntOffset(ox.toInt(), oy.toInt()),
-            dstSize = IntSize((map.w * cell).toInt(), (map.h * cell).toInt()),
-            filterQuality = FilterQuality.None,
-        )
-        fun center(x: Int, y: Int) = Offset(ox + (x + 0.5f) * cell, oy + (y + 0.5f) * cell)
-        for ((x, y) in s.markers) drawCircle(palette.accent, radius = cell * 0.32f, center = center(x, y))
-        if (player != null) {
-            val c = center(player.first, player.second)
-            drawCircle(Color.White, radius = cell * 0.55f, center = c)
-            drawCircle(Color.Black, radius = cell * 0.55f, center = c, style = Stroke(width = cell * 0.15f))
+        // Story objective under the map; same visibility rule as the QUESTS tab. Tap → QUESTS.
+        val objective = if (s.questLog) mainObjective(s.quests) else null
+        if (tab == TravelTab.MAP && objective != null) {
+            ObjectiveStrip(objective, Modifier.clickable { onTab(TravelTab.QUESTS) })
         }
+    }
+    // Edge strips on top of everything (also over the map): drag from the side to switch tabs.
+    // With gesture navigation the system back gesture owns both edges; systemGestureExclusion
+    // takes them back, but Android honours at most 200 dp of height per edge.
+    val edge = Modifier.width(EDGE_W).height(EDGE_H).systemGestureExclusion().then(swipeModifier)
+    Box(Modifier.align(Alignment.CenterStart).then(edge))
+    Box(Modifier.align(Alignment.CenterEnd).then(edge))
     }
 }
+
+private val EDGE_W = 28.dp
+private val EDGE_H = 200.dp
 
 // ── Quests ──────────────────────────────────────────────────────────────────
 
 @Composable
+private fun ObjectiveStrip(q: Quest, modifier: Modifier = Modifier) {
+    val skin = LocalSkin.current
+    GameWindow(modifier.fillMaxWidth(), padding = 9.dp) {
+        Column {
+            Text(q.name, color = MainAccent, fontSize = 11.sp, maxLines = 1)
+            Text(
+                highlighted(if (q.pending) "Not logged yet. Talk to MARI to log it." else q.text, skin.text),
+                color = skin.dim, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun QuestsPanel(quests: List<Quest>) {
+    val skin = LocalSkin.current
     if (quests.isEmpty()) {
-        Text("No quests in this world yet.", color = Dim, fontSize = 13.sp)
+        GameWindow(Modifier.fillMaxWidth()) { Text("No quests in this world yet.", color = skin.dim, fontSize = 13.sp) }
         return
     }
-    // New (not yet logged) first, then open, then done.
-    val sorted = quests.sortedBy { if (it.pending) 0 else if (!it.complete) 1 else 2 }
+    // Open main quest pinned first, then new (not yet logged), open, done.
+    val sorted = quests.sortedBy {
+        when {
+            it.main && !it.complete -> 0
+            it.pending -> 1
+            !it.complete -> 2
+            else -> 3
+        }
+    }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(sorted, key = { it.id }) { q ->
             val (badge, badgeBg, badgeFg) = when {
+                q.main && !q.complete && !q.pending -> Triple("MAIN", MainAccent, Color.Black)
                 q.pending -> Triple("NEW", Color(0xFFF2C94C), Color.Black)
-                q.complete -> Triple("DONE", Color(0xFF2C2C30), Dim)
-                else -> Triple("OPEN", Color(0xFF8FE3D0), Color.Black)
+                q.complete -> Triple("DONE", skin.dim, skin.fill)
+                else -> Triple("OPEN", skin.line, skin.fill)
             }
-            Column(
-                Modifier.fillMaxWidth().background(Card, RoundedCornerShape(6.dp)).padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            GameWindow(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        q.name, color = if (q.complete) Dim else Color.White,
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                        q.name, color = if (q.complete) skin.dim else skin.text,
+                        fontSize = 14.sp, modifier = Modifier.weight(1f),
                     )
                     Text(
-                        badge, color = badgeFg, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        badge, color = badgeFg, fontSize = 10.sp,
                         modifier = Modifier
-                            .background(badgeBg, RoundedCornerShape(4.dp))
+                            .background(badgeBg)
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
                 when {
-                    q.pending -> Text("Not logged yet. Talk to MARI to log it.", color = Dim, fontSize = 12.sp)
+                    q.pending -> Text("Not logged yet. Talk to MARI to log it.", color = skin.dim, fontSize = 12.sp)
                     q.text.isNotBlank() -> Text(
-                        highlighted(q.text), color = if (q.complete) Dim else Color(0xFFCCCCCC),
+                        highlighted(q.text, skin.text), color = skin.dim,
                         fontSize = 12.sp, lineHeight = 16.sp,
                     )
                 }
+            }
             }
         }
     }
 }
 
 /** \u0002…\u0003 (the game's highlighted words) → bold. */
-private fun highlighted(text: String) = buildAnnotatedString {
+private fun highlighted(text: String, strong: Color) = buildAnnotatedString {
     var bold = false
     val buf = StringBuilder()
     fun flush() {
         if (buf.isEmpty()) return
-        if (bold) withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append(buf) } else append(buf)
+        if (bold) withStyle(SpanStyle(color = strong)) { append(buf) } else append(buf)
         buf.clear()
     }
     for (ch in text) {
@@ -220,57 +232,4 @@ private fun highlighted(text: String) = buildAnnotatedString {
         }
     }
     flush()
-}
-
-// ── Party ───────────────────────────────────────────────────────────────────
-
-@Composable
-private fun PartyPanel(party: List<Member>) {
-    if (party.isEmpty()) {
-        Text("No party yet.", color = Dim, fontSize = 13.sp)
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (pair in party.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                for (m in pair) MemberCard(m, Modifier.weight(1f).fillMaxHeight())
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun MemberCard(m: Member, modifier: Modifier) {
-    Column(
-        modifier.background(Card, RoundedCornerShape(6.dp)).padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(m.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("LV ${m.level}", color = Dim, fontSize = 11.sp)
-        }
-        Bar("HEART", m.hp, m.mhp, Color(0xFFEB5757))
-        Bar("JUICE", m.mp, m.mmp, Color(0xFF56CCF2))
-        Text("⚔ ${m.weapon ?: "—"}", color = Color(0xFFCCCCCC), fontSize = 11.sp, maxLines = 1)
-        Text("✦ ${m.charm ?: "no charm"}", color = if (m.charm == null) Dim else Color(0xFFCCCCCC), fontSize = 11.sp, maxLines = 1)
-        for (sk in m.skills) {
-            Row {
-                Text(sk.name, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                if (sk.cost > 0) Text("${sk.cost}", color = Color(0xFF56CCF2), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Bar(label: String, value: Int, max: Int, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Dim, fontSize = 9.sp, modifier = Modifier.width(38.dp))
-        Box(Modifier.weight(1f).height(7.dp).background(Color(0xFF2C2C30), RoundedCornerShape(3.dp))) {
-            val f = if (max > 0) (value.toFloat() / max).coerceIn(0f, 1f) else 0f
-            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(color, RoundedCornerShape(3.dp)))
-        }
-        Text(" $value/$max", color = Color(0xFFCCCCCC), fontSize = 9.sp)
-    }
 }

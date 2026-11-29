@@ -1,0 +1,436 @@
+package com.omorids.companion
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * The MAP panel, drawn like a page in a sketchbook: paper with faint grid lines, pastel floor,
+ * pencil-hatched walls and a wobbly ink outline where floor meets wall. Our own drawing only,
+ * no game art. Unseen tiles stay blank paper (fog of war).
+ */
+private data class MapStyle(
+    val paper: Color,
+    val grid: Color,
+    val floor: Color,
+    val hatch: Color,
+    val ink: Color,
+    val npc: Color,
+    val save: Color,
+    val shop: Color,
+)
+
+private fun styleFor(world: Int) = when (world) {
+    // Faraway Town: muted, warm newsprint.
+    2 -> MapStyle(
+        paper = Color(0xFFEDE6D8), grid = Color(0x1A5A4A30), floor = Color(0xFFD8CCB4),
+        hatch = Color(0x665A4A38), ink = Color(0xFF3B342B), npc = Color(0xFFD9A441),
+        save = Color(0xFFE07A5F), shop = Color(0xFF81B29A),
+    )
+    // Headspace: pastel sketchbook.
+    0, 1 -> MapStyle(
+        paper = Color(0xFFF6F1E7), grid = Color(0x1F6B7FD7), floor = Color(0xFFDCD0F5),
+        hatch = Color(0x5C3A3550), ink = Color(0xFF2E2A3F), npc = Color(0xFFF2A0C8),
+        save = Color(0xFFF2C94C), shop = Color(0xFF7FD8BE),
+    )
+    // White Space / anything else: plain.
+    else -> MapStyle(
+        paper = Color(0xFFFAFAFA), grid = Color(0x14000000), floor = Color(0xFFE2E2E2),
+        hatch = Color(0x55000000), ink = Color(0xFF1E1E1E), npc = Color(0xFF9E9E9E),
+        save = Color(0xFF424242), shop = Color(0xFF757575),
+    )
+}
+
+/** Deterministic wobble per grid vertex, so neighbouring edges meet at the same point. */
+private fun jitter(x: Int, y: Int, axis: Int): Float {
+    var h = x * 374761393 + y * 668265263 + axis * 1274126177
+    h = (h xor (h ushr 13)) * 1274126177
+    h = h xor (h ushr 16)
+    return ((h and 0xFFFF) / 65535f - 0.5f) * 0.22f // ±0.11 tile
+}
+
+/** Floor/wall geometry in tile units, built once per layout. */
+private class MapGeometry(val outline: Path, val walls: Path, val seenAny: Boolean)
+
+private fun buildGeometry(map: MapLayout): MapGeometry {
+    fun at(x: Int, y: Int): Char =
+        if (x < 0 || y < 0 || y >= map.h) '#' else map.rows.getOrNull(y)?.getOrNull(x) ?: '#'
+    fun vx(x: Int, y: Int) = x + jitter(x, y, 0)
+    fun vy(x: Int, y: Int) = y + jitter(x, y, 1)
+    val outline = Path()
+    val walls = Path()
+    var seenAny = false
+    for (y in 0 until map.h) {
+        for (x in 0 until map.w) {
+            val c = at(x, y)
+            if (c != ' ') seenAny = true
+            if (c == '#') walls.addRect(Rect(x.toFloat(), y.toFloat(), x + 1f, y + 1f))
+            if (c != '.') continue
+            // Ink edge on each side where walkable floor meets a seen wall or the map border.
+            if (at(x, y - 1) == '#') { outline.moveTo(vx(x, y), vy(x, y)); outline.lineTo(vx(x + 1, y), vy(x + 1, y)) }
+            if (at(x, y + 1) == '#') { outline.moveTo(vx(x, y + 1), vy(x, y + 1)); outline.lineTo(vx(x + 1, y + 1), vy(x + 1, y + 1)) }
+            if (at(x - 1, y) == '#') { outline.moveTo(vx(x, y), vy(x, y)); outline.lineTo(vx(x, y + 1), vy(x, y + 1)) }
+            if (at(x + 1, y) == '#') { outline.moveTo(vx(x + 1, y), vy(x + 1, y)); outline.lineTo(vx(x + 1, y + 1), vy(x + 1, y + 1)) }
+        }
+    }
+    return MapGeometry(outline, walls, seenAny)
+}
+
+@Composable
+internal fun MapPanel(s: GameState, map: MapLayout?) {
+    val style = styleFor(s.world)
+    val paper = Modifier.fillMaxSize().clipToBounds().background(style.paper)
+    if (map == null || map.id != s.mapId) {
+        Box(paper.padding(12.dp)) { Text("Mapping this area…", color = style.ink.copy(alpha = 0.6f), fontSize = 13.sp) }
+        return
+    }
+    val geometry = remember(map) { buildGeometry(map) }
+    if (!geometry.seenAny) {
+        Box(paper.padding(12.dp)) { Text("Walk around to map this area.", color = style.ink.copy(alpha = 0.6f), fontSize = 13.sp) }
+        return
+    }
+    // Floor as one pixel per tile, scaled up without smoothing: cheap.
+    val floorBitmap = remember(map, style) {
+        val bmp = Bitmap.createBitmap(map.w.coerceAtLeast(1), map.h.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val floor = style.floor.toArgb()
+        val pixels = IntArray(map.w * map.h)
+        for (y in 0 until map.h) {
+            val row = map.rows.getOrNull(y) ?: continue
+            for (x in 0 until minOf(map.w, row.length)) if (row[x] == '.') pixels[y * map.w + x] = floor
+        }
+        bmp.setPixels(pixels, 0, map.w, 0, 0, map.w, map.h)
+        bmp.asImageBitmap()
+    }
+    // View: screen = pan + zoom * base, where base is the whole map fitted into the box.
+    var zoom by remember(map.id) { mutableFloatStateOf(1f) }
+    var pan by remember(map.id) { mutableStateOf(Offset.Zero) }
+    /** Keep the player centred while zoomed in; a drag/pinch by the player ends it. */
+    var follow by remember(map.id) { mutableStateOf(true) }
+    var placed by remember(map.id) { mutableStateOf(false) }
+    var selected by remember(map.id) { mutableStateOf<Int?>(null) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val margin = with(density) { 10.dp.toPx() }
+    val minCell = with(density) { 4.dp.toPx() }
+    val textMeasurer = rememberTextMeasurer()
+    val baseStyle = LocalTextStyle.current
+    val player = s.player
+    val markers = s.markers
+    val currentMarkers by rememberUpdatedState(markers)
+    val currentPlayer by rememberUpdatedState(player)
+
+    fun view(w: Float, h: Float) = MapView.fit(map, w, h, margin)
+
+    // Big maps start zoomed in to a readable tile size, centred on the player.
+    LaunchedEffect(map.id, boxSize) {
+        if (placed || boxSize == IntSize.Zero) return@LaunchedEffect
+        val v = view(boxSize.width.toFloat(), boxSize.height.toFloat())
+        zoom = if (v.cell < minCell && player != null) (minCell / v.cell).coerceAtMost(MAX_ZOOM) else 1f
+        follow = true
+        placed = true
+    }
+    // Following: keep the player centred (only matters when zoomed in).
+    LaunchedEffect(follow, player, zoom, boxSize) {
+        val p = player ?: return@LaunchedEffect
+        if (!follow || boxSize == IntSize.Zero) return@LaunchedEffect
+        val w = boxSize.width.toFloat()
+        val h = boxSize.height.toFloat()
+        val v = view(w, h)
+        pan = v.clamp(Offset(w / 2, h / 2) - v.center(p.first, p.second) * zoom, zoom, w, h)
+    }
+
+    Box(paper.onSizeChanged { boxSize = it }) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(map.id) {
+                    // Pinch zoom + drag pan, the point under the fingers stays put.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            if (zoomChange != 1f || panChange != Offset.Zero) {
+                                val w = size.width.toFloat()
+                                val h = size.height.toFloat()
+                                val centroid = event.calculateCentroid(useCurrent = false)
+                                val newZoom = (zoom * zoomChange).coerceIn(1f, MAX_ZOOM)
+                                val anchor = (centroid - pan) / zoom
+                                pan = view(w, h).clamp(centroid - anchor * newZoom + panChange, newZoom, w, h)
+                                zoom = newZoom
+                                follow = false
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .pointerInput(map.id) {
+                    detectTapGestures(
+                        onDoubleTap = { tap ->
+                            // Toggle between the whole map and a close-up around the tap.
+                            val w = size.width.toFloat()
+                            val h = size.height.toFloat()
+                            val newZoom = if (zoom > 1.05f) 1f else DOUBLE_TAP_ZOOM
+                            val anchor = (tap - pan) / zoom
+                            pan = view(w, h).clamp(tap - anchor * newZoom, newZoom, w, h)
+                            zoom = newZoom
+                            follow = false
+                        },
+                        onTap = { tap ->
+                            // Nearest labelled marker within reach → name tag; the player → follow again.
+                            val v = view(size.width.toFloat(), size.height.toFloat())
+                            val reach = with(density) { 22.dp.toPx() }
+                            fun dist(x: Int, y: Int) = (pan + v.center(x, y) * zoom - tap).getDistance()
+                            val p = currentPlayer
+                            if (p != null && dist(p.first, p.second) < reach) {
+                                follow = true
+                                selected = null
+                                return@detectTapGestures
+                            }
+                            val hit = currentMarkers.filter { it.label.isNotEmpty() }
+                                .minByOrNull { dist(it.x, it.y) }
+                                ?.takeIf { dist(it.x, it.y) < reach }
+                            selected = if (hit != null && hit.id != selected) hit.id else null
+                        },
+                    )
+                },
+        ) {
+            drawPaperGrid(style)
+            val v = view(size.width, size.height)
+            withTransform({ translate(pan.x, pan.y); scale(zoom, zoom, pivot = Offset.Zero) }) {
+                withTransform({ translate(v.ox, v.oy); scale(v.cell, v.cell, pivot = Offset.Zero) }) {
+                    // Tile units from here on.
+                    drawImage(
+                        floorBitmap,
+                        srcOffset = IntOffset.Zero, srcSize = IntSize(map.w, map.h),
+                        dstOffset = IntOffset.Zero, dstSize = IntSize(map.w, map.h),
+                        filterQuality = FilterQuality.None,
+                    )
+                    val px = v.cell * zoom // screen px per tile
+                    drawHatching(geometry.walls, map, style, px)
+                    drawPath(
+                        geometry.outline, style.ink,
+                        style = Stroke(width = 2.2f * density.density / px, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                }
+            }
+            // Markers in screen space: they grow with zoom, within limits.
+            fun center(x: Int, y: Int) = pan + v.center(x, y) * zoom
+            val r = (v.cell * zoom).coerceIn(7.dp.toPx(), 16.dp.toPx())
+            for (m in markers.sortedBy { markerOrder(it.kind) }) drawMarker(m, center(m.x, m.y), r, style)
+            if (player != null) drawPlayer(center(player.first, player.second), r, s.playerDir, style)
+            markers.firstOrNull { it.id == selected }?.let { m ->
+                drawNameTag(textMeasurer, baseStyle, m.label, center(m.x, m.y) - Offset(0f, r * 0.9f), style)
+            }
+        }
+        MapLegend(markers, style, Modifier.align(Alignment.BottomStart).padding(6.dp))
+        Text(
+            "pinch to zoom · tap someone",
+            color = style.ink.copy(alpha = 0.45f), fontSize = 10.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+        )
+    }
+}
+
+private const val MAX_ZOOM = 6f
+private const val DOUBLE_TAP_ZOOM = 2.5f
+
+/** The whole map fitted into a box: origin (ox, oy) and px per tile at zoom 1. */
+private class MapView(val ox: Float, val oy: Float, val cell: Float, val mw: Float, val mh: Float) {
+    fun center(x: Int, y: Int) = Offset(ox + (x + 0.5f) * cell, oy + (y + 0.5f) * cell)
+
+    /** Keep the map on screen; an axis where the zoomed map is smaller than the box stays centred. */
+    fun clamp(p: Offset, z: Float, w: Float, h: Float): Offset {
+        fun axis(v: Float, box: Float, off: Float, len: Float, m: Float): Float =
+            if (len * z + 2 * m > box) v.coerceIn(box - m - (off + len) * z, m - off * z)
+            else (box - len * z) / 2 - off * z
+        return Offset(axis(p.x, w, ox, mw, 0f), axis(p.y, h, oy, mh, 0f))
+    }
+
+    companion object {
+        fun fit(map: MapLayout, w: Float, h: Float, margin: Float): MapView {
+            val cell = minOf((w - 2 * margin) / map.w, (h - 2 * margin) / map.h).coerceAtLeast(0.1f)
+            val mw = map.w * cell
+            val mh = map.h * cell
+            return MapView((w - mw) / 2f, (h - mh) / 2f, cell, mw, mh)
+        }
+    }
+}
+
+/** Ink bubble with the name, its bottom tip at [anchor]. */
+private fun DrawScope.drawNameTag(tm: TextMeasurer, base: TextStyle, label: String, anchor: Offset, style: MapStyle) {
+    val text = tm.measure(label, base.merge(TextStyle(color = style.paper, fontSize = 12.sp, fontWeight = FontWeight.Bold)))
+    val padX = 6.dp.toPx()
+    val padY = 3.dp.toPx()
+    val tip = 5.dp.toPx()
+    val w = text.size.width + 2 * padX
+    val h = text.size.height + 2 * padY
+    val left = (anchor.x - w / 2).coerceIn(2f, size.width - w - 2f)
+    val top = (anchor.y - tip - h).coerceAtLeast(2f)
+    drawRoundRect(style.ink, Offset(left, top), Size(w, h), CornerRadius(4.dp.toPx()))
+    drawPath(
+        Path().apply {
+            moveTo(anchor.x - tip, top + h - 1f); lineTo(anchor.x + tip, top + h - 1f); lineTo(anchor.x, top + h + tip); close()
+        },
+        style.ink,
+    )
+    drawText(text, topLeft = Offset(left + padX, top + padY))
+}
+
+private fun markerOrder(kind: String) = when (kind) { "obj" -> 0; "npc" -> 1; else -> 2 }
+
+/** Faint grid lines, like squared sketchbook paper. */
+private fun DrawScope.drawPaperGrid(style: MapStyle) {
+    val step = 14.dp.toPx()
+    var x = step
+    while (x < size.width) { drawLine(style.grid, Offset(x, 0f), Offset(x, size.height), 1f); x += step }
+    var y = step
+    while (y < size.height) { drawLine(style.grid, Offset(0f, y), Offset(size.width, y), 1f); y += step }
+}
+
+/** Diagonal pencil strokes over seen wall tiles (drawn in tile units). */
+private fun DrawScope.drawHatching(walls: Path, map: MapLayout, style: MapStyle, cell: Float) {
+    clipPath(walls) {
+        val spacing = (5.dp.toPx() / cell).coerceAtLeast(0.25f)
+        val stroke = 1.1f * density / cell
+        var d = -map.h.toFloat()
+        while (d < map.w) {
+            drawLine(style.hatch, Offset(d, map.h.toFloat()), Offset(d + map.h, 0f), stroke)
+            d += spacing
+        }
+    }
+}
+
+private fun DrawScope.drawMarker(m: Marker, c: Offset, r: Float, style: MapStyle) {
+    val outline = Stroke(width = r * 0.14f)
+    when (m.kind) {
+        "npc" -> {
+            drawCircle(style.npc, radius = r * 0.4f, center = c)
+            drawCircle(style.ink, radius = r * 0.4f, center = c, style = outline)
+        }
+        "obj" -> {
+            val h = r * 0.22f
+            drawRect(style.ink.copy(alpha = 0.55f), Offset(c.x - h, c.y - h), Size(2 * h, 2 * h), style = Stroke(width = r * 0.1f))
+        }
+        "save" -> {
+            val star = starPath(c, r * 0.62f, r * 0.27f)
+            drawPath(star, style.save)
+            drawPath(star, style.ink, style = outline)
+        }
+        "shop" -> {
+            val d = r * 0.42f
+            val diamond = Path().apply {
+                moveTo(c.x, c.y - d); lineTo(c.x + d, c.y); lineTo(c.x, c.y + d); lineTo(c.x - d, c.y); close()
+            }
+            drawPath(diamond, style.shop)
+            drawPath(diamond, style.ink, style = outline)
+        }
+    }
+}
+
+private fun starPath(c: Offset, outer: Float, inner: Float) = Path().apply {
+    for (i in 0 until 10) {
+        val rad = if (i % 2 == 0) outer else inner
+        val a = -PI / 2 + i * PI / 5
+        val p = Offset(c.x + (rad * cos(a)).toFloat(), c.y + (rad * sin(a)).toFloat())
+        if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+    }
+    close()
+}
+
+/** White disc with an ink ring and a notch showing which way the player faces. */
+private fun DrawScope.drawPlayer(c: Offset, r: Float, dir: Int, style: MapStyle) {
+    val angle = when (dir) { 4 -> 180f; 6 -> 0f; 8 -> -90f; else -> 90f }
+    drawCircle(style.ink.copy(alpha = 0.18f), radius = r * 0.95f, center = c)
+    rotate(angle, pivot = c) {
+        val tip = Path().apply {
+            moveTo(c.x + r * 0.95f, c.y); lineTo(c.x + r * 0.3f, c.y - r * 0.42f); lineTo(c.x + r * 0.3f, c.y + r * 0.42f); close()
+        }
+        drawPath(tip, style.ink)
+    }
+    drawCircle(Color.White, radius = r * 0.5f, center = c)
+    drawCircle(style.ink, radius = r * 0.5f, center = c, style = Stroke(width = r * 0.16f))
+}
+
+/** Tiny key for the marker kinds currently on the map. */
+@Composable
+private fun MapLegend(markers: List<Marker>, style: MapStyle, modifier: Modifier) {
+    val kinds = markers.map { it.kind }.toSet()
+    val entries = listOf("save" to "save", "shop" to "shop", "npc" to "people").filter { it.first in kinds }
+    if (entries.isEmpty()) return
+    Row(
+        modifier.background(style.paper.copy(alpha = 0.85f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for ((kind, label) in entries) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Canvas(Modifier.size(10.dp)) {
+                    drawMarker(Marker(0, 0, kind), center, size.minDimension, style)
+                }
+                Text(label, color = style.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
