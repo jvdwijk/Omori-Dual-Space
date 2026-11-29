@@ -24,8 +24,17 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
      at runtime (`addQuest('X')` + nearest enclosing `111 [0, switch, 0]`): e.g.
      FlowerPuzzle ← 190, BasilHouse ← 1559, Missing ← 981, Mixtape/FrontRow ← 1202,
      Aubergine ← none. The step text for a pending quest would need the nested switch logic
-     (or just show the name). **Ask the player** whether this goes against the game's
-     "MARI logs your quests" design.
+     (or just show the name).
+   - **Decision (player, 2026-11-29): make it a setting.**
+     - Setting **ON** ("show untracked quests"): show quests from their start switches right
+       away, before MARI logs them (pending ones marked as such).
+     - Setting **OFF**: only quests MARI has tracked, exactly like the game.
+     - **No journal yet → no QUESTS tab** while the setting is OFF. The player has no journal
+       and sees no quests in-game yet, so the tab shouldn't exist until the game would show
+       quests. To find out: what gates OMORI's own quest menu (journal item? a switch? the
+       menu entry's enable condition in `Omori Main Menu.js`).
+     - Where the setting lives: the game's OPTIONS menu (same pattern as FAST FORWARD, 11.14),
+       or a future companion-settings screen — decide when building.
 2. **Show the main objective** ("go to BASIL's house"). The main story **is** in the quest
    data: `BasilHouse` ("BASIL", 4 steps) and `Missing` ("BASIL", 18 steps), world 1, both via
    the same MARI tracker. So this largely merges with item 1: logged after talking to MARI,
