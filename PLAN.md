@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.2** (versionCode 33; jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.2.4** (versionCode 35; jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -139,7 +139,8 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
    - **First element BUILT in 0.0.11: clams.** Every clam counter is a `Window_Gold`
      (found live: `Scene_Menu`, `Scene_OmoMenuOptions`, `Scene_OmoriItemShop`, `Scene_Shop`
      `.createGoldWindow`, plus `Window_Message`'s `\$` sub-window). New OPTIONS entry
-     **"CLAMS: TOP SCREEN / 2ND SCREEN"** (`omoridsClams`, default TOP = like the game). On
+     **"CLAMS: TOP SCREEN / 2ND SCREEN"** (`omoridsClams`, default TOP = like the game; **default
+     2ND SCREEN since 0.2.5**, player's choice 2026-11-30 — a saved setting is kept). On
      2ND SCREEN: `Window_Gold.update` keeps `visible = false`; instances are tracked per
      scene, `state.clamsUp` = one is open (`openness > 0`, not closing) → the bottom screen's
      header shows the clam box (PARTY always shows clams). Verified on device with the
@@ -290,9 +291,33 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
     Test note: `XX_QUEST_TRACKER` entries name faces like `05_MARI_OW` that exist in neither
     `img/faces` nor an atlas; showing them raw hangs Window_Message (`updateLoading` waits on
     the face forever). The game's own event never does that; don't use them in tests.
+13. **Auto text (auto-advance dialogue)** (11.17: "yes, later").
+    **BUILT in 0.2.3 (versionCode 34), 2026-11-30.** OPTIONS → GENERAL **"AUTO TEXT: OFF / SLOW
+    / NORMAL / FAST"** (`omoridsAutoText`, default OFF, spacing 130). `Window_Message.isTriggered`
+    wrap (the same hook Olivia_SkipCutscene uses): while `pause` (page end or a `\!` wait) and no
+    sub-window is active, report a press after `clamp(45 + 1.6·len, 60, 480)` frames × rate
+    (1.5 / 1 / 0.6), len = `$gameMessage.allText()` length. Choices are never auto-answered.
+    Help text points to the backlog (Select). **Verified on device** (FAST set in memory):
+    4 lines played through with no input, ~3–4 s each; OPTIONS row fits.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.
+   - **BUILT in 0.2.3–0.2.4 (versionCode 34–35), 2026-11-30.** Source: Omori Bestiary.js +
+     `languages/en/Bestiary.yaml` (85 entries: name, `conditionalNames` by switches, `text`
+     with "- NAME" signed notes, `conditionalText` lines unlocked by switches, `background`
+     battleback, `listIndex` order, `character`). Seen = `$gameParty._defeatedEnemies`, which
+     the game fills when a foe *appears* in battle (die/appear/onBattleStart), not only on
+     defeat. `omorids.foes()` (cached by seen list + the relevant switches): only met foes, in
+     listIndex order; names via the game's own `Window_OmoBestiaryEnemyList.enemyName`;
+     conditional lines inserted like `onEnemyListOk`; art from
+     `$dataEnemies[id]._sideviewBattler` (YED: filename → `img/sv_actors/`, sizes, motion
+     `other` else `walk` → row, frames); bg `img/battlebacks1/<name>`. 0.2.4: the journal's
+     hard line breaks (made for its narrow window) joined within each note, blank lines
+     kept. App: tab **FOES** only while `state.foes` exists (item owned); list with the
+     game's hand + "n / 85 FILED", entry = battleback + animated battle sprite + name tag,
+     notes in a scrolling game window. **Verified on device** (slot 3 in memory, item given
+     in memory): 2 of 85 (LOST SPROUT MOLE, BOSS), both pictures and notes; tab hidden
+     without the item. The other 3 seen ids (950/940/945) have no journal entry.
 10. **Look & feel pass on the rest of the companion** (review 2026-11-29; game UI files checked
     in `img/system`, all `.rpgmvp`, same loader as the portraits):
     - **Window skins everywhere:** `Window_DreamWorld` (purple fill, white frame),

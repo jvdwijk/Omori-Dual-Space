@@ -507,7 +507,7 @@ private fun EnemyInfo(e: Enemy, modifier: Modifier) {
 
 /** The enemy's battle sprite (current motion row, which follows its emotion), animated. */
 @Composable
-private fun EnemySprite(art: EnemyArt?, modifier: Modifier) {
+internal fun EnemySprite(art: EnemyArt?, modifier: Modifier) {
     val img = rememberGameImage(art?.sheet)
     var frame by remember { mutableIntStateOf(0) }
     val frames = art?.frames ?: 1

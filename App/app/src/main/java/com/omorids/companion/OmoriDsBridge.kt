@@ -33,6 +33,8 @@ data class GameState(
     val clamsUp: Boolean = false,
     /** Last dialogue lines, oldest first (backlog on Select). */
     val backlog: List<BacklogLine> = emptyList(),
+    /** FOE FACTS! journal, only once the player owns it (item 128). */
+    val foes: FoeFacts? = null,
     val updates: Long = 0,
 )
 
@@ -52,6 +54,12 @@ data class MessageFace(val sheet: String, val index: Int)
 
 /** One dialogue line as the game showed it; [id] grows by one per line. */
 data class BacklogLine(val id: Int, val speaker: String, val text: String, val face: MessageFace?)
+
+/** One journal entry, as the game's FOE FACTS! shows it once the foe has been met. */
+data class Foe(val id: Int, val name: String, val text: String, val art: EnemyArt?, val bg: String?)
+
+/** [total] = all entries in the journal; [foes] = the ones met so far, in the journal's order. */
+data class FoeFacts(val total: Int, val foes: List<Foe>)
 
 data class QuestMenuText(val header: String, val open: String, val done: String)
 
@@ -198,6 +206,22 @@ class OmoriDsBridge(
             questLog = o.optBoolean("questLog"),
             questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },
             canTalk = o.optBoolean("canTalk"),
+            foes = o.optJSONObject("foes")?.let { f ->
+                FoeFacts(
+                    total = f.optInt("total"),
+                    foes = f.optJSONArray("foes").objects().map { e ->
+                        Foe(
+                            id = e.optInt("id"),
+                            name = e.optString("name"),
+                            text = e.optString("text"),
+                            art = e.optJSONObject("art")?.let { a ->
+                                EnemyArt(a.optString("sheet"), a.optInt("w"), a.optInt("h"), a.optInt("row"), a.optInt("frames", 1))
+                            },
+                            bg = e.optString("bg").takeIf { e.has("bg") && !e.isNull("bg") },
+                        )
+                    },
+                )
+            },
             backlog = o.optJSONArray("backlog").objects().map { l ->
                 BacklogLine(
                     id = l.optInt("id"),

@@ -139,7 +139,15 @@ omorids.OPTIONS = [
         labels: ["TOP SCREEN", "2ND SCREEN"],
         help: "Where the clam counter shows (menu, shops, messages).",
         spacing: 170, // labels are 112 px at the options font (28); hand cursor sits 35 px left
-        def: 0, // TOP SCREEN: same as the game
+        def: 1, // 2ND SCREEN (player's choice 2026-11-30)
+    },
+    {
+        key: "omoridsAutoText",
+        header: "AUTO TEXT:",
+        labels: ["OFF", "SLOW", "NORMAL", "FAST"],
+        help: "Dialogue moves on by itself. Missed a line? Press SELECT.",
+        spacing: 130, // "NORMAL" is ~80 px at the options font; hand cursor sits 35 px left
+        def: 0, // OFF: same as the game
     },
     {
         key: "omoridsBattleCommands",
@@ -746,6 +754,109 @@ nwcompat.patches.push({
     },
 });
 
+// 3d. Auto text (OPTIONS → AUTO TEXT). While a message waits for input (Window_Message.pause:
+//     end of a page, or a \! wait inside it), Window_Message.isTriggered reports a press after
+//     a delay that grows with the text length, so lines are readable. Same hook as the game's
+//     own Olivia_SkipCutscene. Choices and other sub-windows are never auto-answered (they
+//     don't go through isTriggered while active).
+omorids.AUTO_TEXT_RATE = [0, 1.5, 1, 0.6]; // OFF, SLOW, NORMAL, FAST (wait multiplier)
+omorids.autoTextRate = () => omorids.AUTO_TEXT_RATE[omorids.option("omoridsAutoText")] || 0;
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-auto-text",
+    patch: () => {
+        const W = Window_Message.prototype;
+        const isTriggered = W.isTriggered;
+        W.isTriggered = function () {
+            if (isTriggered.apply(this, arguments)) {
+                this._omoridsPauseAt = 0;
+                return true;
+            }
+            const rate = omorids.autoTextRate();
+            if (!rate || !this.pause || this.isAnySubWindowActive()) {
+                this._omoridsPauseAt = 0;
+                return false;
+            }
+            if (!this._omoridsPauseAt) this._omoridsPauseAt = Graphics.frameCount;
+            const len = String($gameMessage.allText() || "").length;
+            const wait = Math.min(480, Math.max(60, 45 + len * 1.6)) * rate; // frames
+            if (Graphics.frameCount - this._omoridsPauseAt >= wait) {
+                this._omoridsPauseAt = 0;
+                return true;
+            }
+            return false;
+        };
+    },
+});
+
+// 3f. FOE FACTS! (Omori Bestiary.js), only once the player owns item 128. Entries come from the
+//     game's language file (Bestiary.yaml → LanguageManager.getTextData('Bestiary',
+//     'Information')), listed in its listIndex order; only foes in $gameParty._defeatedEnemies
+//     (added when a foe appears in battle), exactly what the in-game journal reveals. Names use
+//     the game's own Window_OmoBestiaryEnemyList.enemyName (switch-based names); extra lines
+//     unlock by switches like Scene_OmoriBestiary.onEnemyListOk inserts them.
+omorids.foeCache = { sig: null, value: null };
+omorids.foes = () => {
+    if (!$dataItems[128] || !$gameParty.hasItem($dataItems[128])) return null;
+    const info = LanguageManager.getTextData("Bestiary", "Information") || {};
+    const seen = $gameParty._defeatedEnemies || [];
+    const switchIds = [];
+    for (const o of Object.values(info)) {
+        (o.conditionalNames || []).forEach((n) => (n.switches || []).forEach((a) => switchIds.push(a[0])));
+        (o.conditionalText || []).forEach((c) => (c.switchIds || []).forEach((id) => switchIds.push(id)));
+    }
+    const sig = seen.join(",") + "|" + switchIds.map((id) => ($gameSwitches.value(id) ? 1 : 0)).join("");
+    if (sig === omorids.foeCache.sig) return omorids.foeCache.value;
+    const entries = Object.entries(info).sort((a, b) => {
+        const ia = a[1].listIndex === undefined ? Number(a[0]) : a[1].listIndex;
+        const ib = b[1].listIndex === undefined ? Number(b[0]) : b[1].listIndex;
+        return ia - ib;
+    });
+    const nameOf = (o) => {
+        try { return Window_OmoBestiaryEnemyList.prototype.enemyName.call(null, o); } catch (e) { return o.name; }
+    };
+    const textOf = (o) => {
+        const lines = String(o.text || "").split(/[\r\n]/g);
+        for (const c of o.conditionalText || []) {
+            if ((c.switchIds || []).every((id) => $gameSwitches.value(id))) {
+                const at = c.line === null || c.line === undefined ? lines.length : c.line;
+                lines.splice(at, 0, ...String(c.text || "").split(/[\r\n]/g));
+            }
+        }
+        // The journal breaks lines for its narrow window; join lines within a note, keep the
+        // blank lines between notes (each ends with a "- NAME" signature line).
+        const paras = lines.join("\n").split(/\n\s*\n+/).map((p) => p.split("\n").map((l) => l.trim()).join(" ").trim());
+        return paras.filter((p) => p).join("\n\n");
+    };
+    const artOf = (id) => {
+        const sv = $dataEnemies[id] && $dataEnemies[id]._sideviewBattler;
+        if (!sv || !sv.filename) return null;
+        const motion = (sv.motions && (sv.motions.other || sv.motions.walk)) || null;
+        return {
+            sheet: "img/sv_actors/" + sv.filename,
+            w: sv.sizes[0], h: sv.sizes[1],
+            row: motion ? motion.index || 0 : 0,
+            frames: (motion && motion.frames) || sv.frames || 1,
+        };
+    };
+    const foes = [];
+    for (const [key, o] of entries) {
+        const id = Number(key);
+        if (!seen.includes(id)) continue;
+        foes.push({
+            id: id,
+            name: nameOf(o),
+            text: textOf(o),
+            art: artOf(id),
+            bg: o.background && o.background.name ? "img/battlebacks1/" + o.background.name : null,
+        });
+    }
+    omorids.foeCache.value = { total: entries.length, foes: foes };
+    omorids.foeCache.sig = sig;
+    return omorids.foeCache.value;
+};
+
 // 3e. Dialogue backlog (Select on the controller opens it on the 2nd screen; RPG Maker has none).
 //     Each message is recorded when Window_Message starts showing it, from the same text the
 //     game shows: speaker = the name box (\n<NAME>, which macros like \mar expand to), face =
@@ -1042,6 +1153,7 @@ nwcompat.patches.push({
                     state.quests = omorids.quests();
                     state.questMenu = omorids.questMenuText();
                     state.canTalk = omorids.canTalkToMari();
+                    state.foes = omorids.foes();
                     state.party = omorids.party();
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();

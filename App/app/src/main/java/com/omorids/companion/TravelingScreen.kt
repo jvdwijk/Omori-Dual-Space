@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class TravelTab(val label: String) { MAP("MAP"), QUESTS("QUESTS"), PARTY("PARTY") }
+enum class TravelTab(val label: String) { MAP("MAP"), QUESTS("QUESTS"), PARTY("PARTY"), FOES("FOES") }
 
 private val Bg = Color(0xFF0E0E10)
 private val Card = Color(0xFF1B1B1F)
@@ -72,7 +72,14 @@ fun TravelingScreen(
 ) {
     // QUESTS only exists once the game would show quests (player has seen MARI's quest log),
     // or when the "UNLOGGED QUESTS" option is SHOW.
-    val tabs = TravelTab.entries.filter { it != TravelTab.QUESTS || s.questLog }
+    val tabs = TravelTab.entries.filter {
+        when (it) {
+            TravelTab.QUESTS -> s.questLog
+            // FOE FACTS! only once the player owns the journal (item 128).
+            TravelTab.FOES -> s.foes != null
+            else -> true
+        }
+    }
     val tab = if (selected in tabs) selected else TravelTab.MAP
     // Swipe to the next/previous tab: finger moving left → next.
     fun swipe(dx: Float) {
@@ -119,6 +126,7 @@ fun TravelingScreen(
                     TravelTab.MAP -> GameWindow(Modifier.fillMaxSize(), padding = 7.dp) { MapPanel(s, map) }
                     TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
                     TravelTab.PARTY -> PartyPanel(s.party)
+                    TravelTab.FOES -> s.foes?.let { FoesPanel(it) }
                 }
             }
         }
