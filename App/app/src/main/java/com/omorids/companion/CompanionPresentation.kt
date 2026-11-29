@@ -121,7 +121,7 @@ private fun StatusScreen(s: GameState) {
     Box(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), contentAlignment = Alignment.Center) {
         GameWindow(padding = 24.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("OMORI-DS", color = skin.text, fontSize = 32.sp)
+                Text("OMORI DUAL SPACE", color = skin.text, fontSize = 30.sp)
                 Text(line, color = skin.dim, fontSize = 18.sp)
             }
         }

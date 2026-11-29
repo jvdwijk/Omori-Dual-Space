@@ -110,7 +110,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
             .padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Text("OMORI-DS", fontSize = 36.sp, color = Color.White)
+        Text("OMORI DUAL SPACE", fontSize = 34.sp, color = Color.White)
         Text("Uses your own copy of OMORI. Nothing from the game ships with this app.", color = Color.Gray)
 
         // At the top so it's on screen without scrolling once setup is done.

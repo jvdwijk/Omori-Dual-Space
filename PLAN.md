@@ -1,9 +1,14 @@
-# OMORI-DS — Research & Plan (2026-11-28)
+# Omori Dual Space (folder OMORI-DS) — Research & Plan (2026-11-28)
 
 A dual-screen companion for **OMORI** on the AYN Thor. Same family as BOICA,
 DS-Graveyard, Mistria-DS and TUNIC-DS.
 
-Status (2026-11-30): **native app working, 0.0.25.** Route B chosen: our own Kotlin app runs
+**Name (2026-11-30):** the app is **"Omori Dual Space"** (launcher label; "OMORI DUAL SPACE" on
+screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
+a new package id would install as a separate app and lose its settings.
+
+Status (2026-11-30): **native app working, 0.2.0** (versionCode 31; jumped from 0.0.25 at the
+player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
