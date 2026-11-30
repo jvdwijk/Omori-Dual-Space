@@ -401,8 +401,9 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
       Steam's `.steamappid` tag files are for Steam only.
     - **0.2.6 (versionCode 37):** manifest now has `android:appCategory="game"` +
       `android:isGame="true"` (the standard Android "this is a game" signals; checked in the
-      built APK with aapt2: appCategory=0 = CATEGORY_GAME, isGame=true). Unconfirmed whether
-      Cocoon reads them — player to check if the app now shows under Android Games.
+      built APK with aapt2: appCategory=0 = CATEGORY_GAME, isGame=true).
+      **Player-checked 2026-11-30: "works well enough" — step closed for now.** Revisit only
+      if scraping/matching needs more (e.g. a Cocoon-side override).
 
 ---
 
