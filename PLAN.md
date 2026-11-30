@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.7** (versionCode 38; jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.2.8** (versionCode 39; jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -315,6 +315,20 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
     **Verified on device** (slot 3 in memory, AUBREY's HEART lowered in memory): TOFU 17→22,
     consumed; full-HEART KEL → refused, not consumed. Gear swap with stat preview (same
     11.17 line) not built yet: separate step.
+15. **Gear swap with stat preview** (11.17, party & gear).
+    **BUILT in 0.2.8 (versionCode 39), 2026-11-30.** Same rules as OMORI's equip menu
+    (Omori Main Menu - Scene Equip.js): slots 0/1 named by `$dataSystem.equipTypes`; locked when
+    `!isEquipChangeOk(slot)` or `isEquipTypeLocked(etype)` (OMORI's SHINY KNIFE is locked);
+    choices = `$gameParty.equipItems()` with the slot's `etypeId` that the member `canEquip`,
+    plus REMOVE (the menu lists null); preview = `JsonEx.makeDeepCopy` + `forceChangeEquip`,
+    stats = the menu's `_params` [0,1,2,3,6,7,[100,8]] with its names (HEART/JUICE overrides),
+    green #69ff90 up / red #ff2b2b down; equip = `changeEquip` (swaps with the bag) +
+    `SoundManager.playEquip`, only while `canUseItems`. `state.gear` all the time; the preview
+    only on request (`omorids.previewEquip` → `state.equipPreview`, matched by actor/slot/key).
+    App: the member sheet on PARTY has SNACKS | GEAR; GEAR = slot boxes (current item),
+    choice rows (icon, name, description, count), preview grid + EQUIP. **Verified on device**
+    (slot 3 in memory, nothing saved): HECTOR off KEL (REMOVE → EQUIP) then onto HERO; a weapon
+    given in memory showed JUICE 25→35 and ATTACK 9→19 in green.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.

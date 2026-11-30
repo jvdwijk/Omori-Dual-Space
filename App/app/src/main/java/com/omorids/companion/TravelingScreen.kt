@@ -70,6 +70,7 @@ fun TravelingScreen(
     onTab: (TravelTab) -> Unit,
     onQuestLine: (String) -> Unit = {},
     onUseSnack: (Int, Int) -> Unit = { _, _ -> },
+    onGear: (GearAction) -> Unit = {},
 ) {
     // QUESTS only exists once the game would show quests (player has seen MARI's quest log),
     // or when the "UNLOGGED QUESTS" option is SHOW.
@@ -126,7 +127,7 @@ fun TravelingScreen(
                     // The sketchbook page sits inside a game window frame.
                     TravelTab.MAP -> GameWindow(Modifier.fillMaxSize(), padding = 7.dp) { MapPanel(s, map) }
                     TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
-                    TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack)
+                    TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack, s.gear, s.equipPreview, onGear)
                     TravelTab.FOES -> s.foes?.let { FoesPanel(it) }
                 }
             }

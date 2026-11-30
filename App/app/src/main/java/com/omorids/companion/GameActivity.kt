@@ -132,6 +132,11 @@ class GameActivity : ComponentActivity() {
             val js = if (i < 0) "omorids.tapBack()" else "omorids.tapCommand($i)"
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
+        // Gear on PARTY: preview a choice, or equip it (the game checks it is allowed now).
+        val onGear: (GearAction) -> Unit = { g ->
+            val fn = if (g.equip) "equip" else "previewEquip"
+            webView?.evaluateJavascript("window.omorids && omorids.$fn(${g.actorId}, ${g.slot}, ${org.json.JSONObject.quote(g.kind)}, ${g.id})", null)
+        }
         // A SNACK used from PARTY on the 2nd screen (the game checks it can be used now).
         val onUseSnack: (Int, Int) -> Unit = { item, actor ->
             webView?.evaluateJavascript("window.omorids && omorids.useSnack($item, $actor)", null)
@@ -140,7 +145,7 @@ class GameActivity : ComponentActivity() {
         val onQuestLine: (String) -> Unit = { id ->
             webView?.evaluateJavascript("window.omorids && omorids.playQuestLine(${org.json.JSONObject.quote(id)})", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear).also { it.show() }
     }
 
     private fun confirmQuit() {

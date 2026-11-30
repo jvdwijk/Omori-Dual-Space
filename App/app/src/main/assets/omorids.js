@@ -1144,6 +1144,76 @@ omorids.useSnack = (itemId, actorId) => {
     return report(true, targets.map((t, i) => ({ name: t.name(), hp: t.hp - before[i][0], mp: t.mp - before[i][1] })));
 };
 
+// 3h. Gear from the 2nd screen, the way OMORI's equip menu works (Omori Main Menu - Scene
+//     Equip.js): two slots (weapon, charm), named by $dataSystem.equipTypes; a slot can't change
+//     when !isEquipChangeOk(slot) or isEquipTypeLocked(etype) (the menu buzzes); choices = party
+//     items of that equip type the member canEquip, plus "remove" (the menu lists null too);
+//     preview = deep copy with forceChangeEquip, the menu's stats (HEART, JUICE, ATK, DEF, SPD,
+//     LUCK, HIT); equipping = changeEquip (swaps with the inventory) + the equip sound.
+omorids.EQUIP_PARAMS = [0, 1, 2, 3, 6, 7, [100, 8]]; // Window_OmoMenuEquipStatus._params
+omorids.gearItem = (it) => ({
+    kind: DataManager.isWeapon(it) ? "w" : "a",
+    id: it.id,
+    name: it.name,
+    icon: omorids.itemIcon(it),
+    text: omorids.cleanText(it.description),
+    count: $gameParty.numItems(it),
+});
+omorids.gear = () => $gameParty.members().map((a) => ({
+    actorId: a.actorId(),
+    slots: a.equipSlots().slice(0, 2).map((etype, slot) => {
+        const cur = a.equips()[slot];
+        const locked = !a.isEquipChangeOk(slot) || a.isEquipTypeLocked(etype);
+        return {
+            slot: slot,
+            label: String(($dataSystem.equipTypes && $dataSystem.equipTypes[etype]) || (slot === 0 ? "WEAPON" : "CHARM")).toUpperCase(),
+            current: cur ? omorids.gearItem(cur) : null,
+            locked: locked,
+            options: locked ? [] : $gameParty.equipItems()
+                .filter((it) => it.etypeId === etype && a.canEquip(it))
+                .map(omorids.gearItem),
+        };
+    }),
+}));
+omorids.equipItemOf = (kind, id) => (kind === "w" ? $dataWeapons[id] : kind === "a" ? $dataArmors[id] : null) || null;
+omorids.equipStats = (actor) => omorids.EQUIP_PARAMS.map((p) => {
+    const sub = Array.isArray(p) ? p[1] : null;
+    const id = Array.isArray(p) ? p[0] : p;
+    let name = String(TextManager.param(sub !== null ? sub : id));
+    if (name.toLowerCase() === "max hp") name = "HEART";
+    if (name.toLowerCase() === "max mp") name = "JUICE";
+    const value = id >= 200 ? actor.sparam(id - 200) : id >= 100 ? Math.round(actor.xparam(id - 100) * 100) : actor.param(id);
+    return { name: name.toUpperCase(), value: value };
+});
+omorids.equipPreview = null;
+omorids.previewEquip = (actorId, slot, kind, id) => {
+    const a = $gameActors.actor(actorId);
+    if (!a) return;
+    const temp = JsonEx.makeDeepCopy(a);
+    temp.forceChangeEquip(slot, omorids.equipItemOf(kind, id));
+    const now = omorids.equipStats(a), next = omorids.equipStats(temp);
+    omorids.equipPreview = {
+        actorId: actorId, slot: slot, key: kind + ":" + (id || 0),
+        stats: now.map((s, i) => ({ name: s.name, now: s.value, next: next[i].value })),
+    };
+};
+omorids.equip = (actorId, slot, kind, id) => {
+    const a = $gameActors.actor(actorId);
+    if (!a || !omorids.canUseItems() || !$gameParty.members().includes(a)) return false;
+    const etype = a.equipSlots()[slot];
+    const item = omorids.equipItemOf(kind, id);
+    if (!a.isEquipChangeOk(slot) || a.isEquipTypeLocked(etype) ||
+        (item && (!$gameParty.hasItem(item) || item.etypeId !== etype || !a.canEquip(item)))) {
+        SoundManager.playBuzzer();
+        return false;
+    }
+    SoundManager.playEquip();
+    a.changeEquip(slot, item);
+    $gamePlayer.refresh();
+    omorids.previewEquip(actorId, slot, kind, id);
+    return true;
+};
+
 omorids.party = () =>
     $gameParty.members().map((a) => ({
         actorId: a.actorId(),
@@ -1224,6 +1294,8 @@ nwcompat.patches.push({
                     state.snacks = omorids.snacks();
                     state.canUseItems = omorids.canUseItems();
                     state.lastUse = omorids.lastUse;
+                    state.gear = omorids.gear();
+                    state.equipPreview = omorids.equipPreview;
                     state.party = omorids.party();
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();

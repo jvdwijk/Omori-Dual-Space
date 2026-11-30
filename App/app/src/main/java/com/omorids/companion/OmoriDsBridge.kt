@@ -41,6 +41,10 @@ data class GameState(
     val canUseItems: Boolean = false,
     /** Result of the last snack used from the 2nd screen; [UseResult.seq] grows per use. */
     val lastUse: UseResult? = null,
+    /** Per party member: weapon / charm slots with what can go in them. */
+    val gear: List<MemberGear> = emptyList(),
+    /** Stat preview for the gear choice last asked for (omorids.previewEquip). */
+    val equipPreview: EquipPreview? = null,
     val updates: Long = 0,
 )
 
@@ -74,6 +78,19 @@ data class UseLine(val name: String, val hp: Int, val mp: Int)
 
 /** [ok] false = the game refused (buzzer): nothing to heal, not usable now, … */
 data class UseResult(val seq: Int, val item: String, val ok: Boolean, val results: List<UseLine>)
+
+/** A weapon (kind "w") or charm ("a") as the equip menu lists it. */
+data class GearItem(val kind: String, val id: Int, val name: String, val icon: ItemIcon?, val text: String, val count: Int)
+
+/** One equip slot; [locked] = the game won't let it change; [options] = items that fit. */
+data class GearSlot(val slot: Int, val label: String, val current: GearItem?, val locked: Boolean, val options: List<GearItem>)
+
+data class MemberGear(val actorId: Int, val slots: List<GearSlot>)
+
+data class StatChange(val name: String, val now: Int, val next: Int)
+
+/** [key] = "<kind>:<id>", "none:0" for removing the item. */
+data class EquipPreview(val actorId: Int, val slot: Int, val key: String, val stats: List<StatChange>)
 
 data class QuestMenuText(val header: String, val open: String, val done: String)
 
@@ -227,6 +244,25 @@ class OmoriDsBridge(
                 )
             },
             canUseItems = o.optBoolean("canUseItems"),
+            gear = o.optJSONArray("gear").objects().map { g ->
+                MemberGear(
+                    actorId = g.optInt("actorId"),
+                    slots = g.optJSONArray("slots").objects().map { sl ->
+                        GearSlot(
+                            slot = sl.optInt("slot"), label = sl.optString("label"),
+                            current = sl.optJSONObject("current")?.let(::parseGearItem),
+                            locked = sl.optBoolean("locked"),
+                            options = sl.optJSONArray("options").objects().map(::parseGearItem),
+                        )
+                    },
+                )
+            },
+            equipPreview = o.optJSONObject("equipPreview")?.let { e ->
+                EquipPreview(
+                    actorId = e.optInt("actorId"), slot = e.optInt("slot"), key = e.optString("key"),
+                    stats = e.optJSONArray("stats").objects().map { st -> StatChange(st.optString("name"), st.optInt("now"), st.optInt("next")) },
+                )
+            },
             lastUse = o.optJSONObject("lastUse")?.let { u ->
                 UseResult(
                     seq = u.optInt("seq"), item = u.optString("item"), ok = u.optBoolean("ok"),
@@ -284,6 +320,11 @@ class OmoriDsBridge(
 
     private fun parseIcon(o: JSONObject) = ItemIcon(
         o.optString("sheet"), o.optInt("index"), o.optInt("rows", 1).coerceAtLeast(1), o.optInt("cols", 1).coerceAtLeast(1),
+    )
+
+    private fun parseGearItem(o: JSONObject) = GearItem(
+        o.optString("kind"), o.optInt("id"), o.optString("name"), o.optJSONObject("icon")?.let(::parseIcon),
+        o.optString("text"), o.optInt("count"),
     )
 
     private fun parseBattle(b: JSONObject) = Battle(

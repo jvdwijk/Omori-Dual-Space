@@ -65,16 +65,22 @@ internal fun PartyPanel(
     canUseItems: Boolean = false,
     lastUse: UseResult? = null,
     onUseSnack: (itemId: Int, actorId: Int) -> Unit = { _, _ -> },
+    gear: List<MemberGear> = emptyList(),
+    equipPreview: EquipPreview? = null,
+    onGear: (GearAction) -> Unit = {},
 ) {
     if (party.isEmpty()) {
         Text("No party yet.", color = Muted, fontSize = 13.sp)
         return
     }
-    // Tap a member's portrait / HEART / JUICE → their snack sheet.
+    // Tap a member → their sheet (SNACKS / GEAR).
     var snackFor by rememberSaveable { mutableStateOf<Int?>(null) }
     val target = party.firstOrNull { it.actorId == snackFor }
     if (target != null) {
-        SnackSheet(target, snacks, canUseItems, lastUse, onUse = { onUseSnack(it, target.actorId) }) { snackFor = null }
+        SnackSheet(
+            target, snacks, canUseItems, lastUse, onUse = { onUseSnack(it, target.actorId) },
+            gear = gear.firstOrNull { it.actorId == target.actorId }, preview = equipPreview, onGear = onGear,
+        ) { snackFor = null }
         return
     }
     // Clams sit in the tab header on this tab (TravelingScreen).
@@ -91,8 +97,19 @@ internal fun PartyPanel(
  * top: what it healed, or that it had no effect.
  */
 @Composable
-private fun SnackSheet(m: Member, snacks: List<Snack>, canUse: Boolean, lastUse: UseResult?, onUse: (Int) -> Unit, onClose: () -> Unit) {
+private fun SnackSheet(
+    m: Member,
+    snacks: List<Snack>,
+    canUse: Boolean,
+    lastUse: UseResult?,
+    onUse: (Int) -> Unit,
+    gear: MemberGear?,
+    preview: EquipPreview?,
+    onGear: (GearAction) -> Unit,
+    onClose: () -> Unit,
+) {
     val skin = LocalSkin.current
+    var gearPage by rememberSaveable(m.actorId) { mutableStateOf(false) }
     // Only results of uses made while this sheet is open.
     val openedAt = androidx.compose.runtime.remember(m.actorId) { lastUse?.seq ?: 0 }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,12 +130,24 @@ private fun SnackSheet(m: Member, snacks: List<Snack>, canUse: Boolean, lastUse:
         }
         GameWindow(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("SNACKS FOR ${m.name}", color = skin.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for ((label, isGear) in listOf("SNACKS" to false, "GEAR" to true)) {
+                        val on = gearPage == isGear
+                        Text(
+                            label, color = if (on) skin.fill else skin.text, fontSize = 13.sp,
+                            modifier = Modifier.then(if (on) Modifier.background(skin.line) else Modifier)
+                                .clickable { gearPage = isGear }.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     Text(
                         "CLOSE", color = skin.fill, fontSize = 12.sp,
                         modifier = Modifier.background(skin.line).clickable(onClick = onClose).padding(horizontal = 8.dp, vertical = 2.dp),
                     )
+                }
+                if (gearPage) {
+                    GearPage(m.actorId, gear, preview, canUse, onGear, Modifier.weight(1f))
+                    return@Column
                 }
                 val result = lastUse?.takeIf { it.seq > openedAt }
                 when {
