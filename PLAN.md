@@ -392,6 +392,17 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
     (package name? a user-editable game entry? a per-app scrape override?). Changing our
     package id to the Steam one isn't possible (OMORI has no Android package), so the likely
     route is a manual match/override in Cocoon. Check Cocoon's docs/settings first.
+    - **Researched 2026-11-30 (Cocoon wiki + release notes):** Cocoon's "Android Games" smart
+      folder "automatically finds installed games, excludes non-game apps" (how it decides is
+      not documented). Android Games is a scraping platform (IGDB / LaunchBox / SteamGridDB),
+      matching on the **title**; package names are never mentioned. Manual route (wiki): Y →
+      Edit App → change name / artwork / "track them as games" / assign a platform; then Scrape
+      Game from the Edit menu, and "change the search title if Cocoon finds the wrong game".
+      Steam's `.steamappid` tag files are for Steam only.
+    - **0.2.6 (versionCode 37):** manifest now has `android:appCategory="game"` +
+      `android:isGame="true"` (the standard Android "this is a game" signals; checked in the
+      built APK with aapt2: appCategory=0 = CATEGORY_GAME, isGame=true). Unconfirmed whether
+      Cocoon reads them — player to check if the app now shows under Android Games.
 
 ---
 

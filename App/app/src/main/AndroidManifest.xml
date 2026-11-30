@@ -10,8 +10,13 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <!-- appCategory/isGame: mark the app as a game for launchers (e.g. Cocoon's "Android Games"
+         folder, which lists installed games and leaves out other apps). isGame is the
+         older flag (FLAG_IS_GAME), still read by some launchers. -->
     <application
         android:label="@string/app_name"
+        android:appCategory="game"
+        android:isGame="true"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
