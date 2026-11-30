@@ -180,10 +180,15 @@ class OmoriDsBridge(
     private val pad: ThorPad,
     private val onQuit: () -> Unit,
     private val onSpeed: (Double) -> Unit,
+    private val onRumble: (ms: Int, amplitude: Int) -> Unit = { _, _ -> },
 ) {
     /** The speed the game actually runs at (1 while a minigame / QTE forces it down). */
     @JavascriptInterface
     fun speedApplied(speed: Double) = onSpeed(speed)
+
+    /** One rumble pulse from the game (omorids.rumble): length in ms, strength 1–255. */
+    @JavascriptInterface
+    fun rumble(ms: Int, amplitude: Int) = onRumble(ms.coerceIn(20, 1000), amplitude.coerceIn(1, 255))
 
     private val _state = MutableStateFlow(GameState())
     val state: StateFlow<GameState> = _state

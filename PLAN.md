@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.8** (versionCode 39; jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.2.9** (versionCode 40; jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -329,6 +329,19 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
     choice rows (icon, name, description, count), preview grid + EQUIP. **Verified on device**
     (slot 3 in memory, nothing saved): HECTOR off KEL (REMOVE → EQUIP) then onto HERO; a weapon
     given in memory showed JUICE 25→35 and ATTACK 9→19 in green.
+16. **Rumble** (11.17: "Rumble: yes").
+    **BUILT in 0.2.9 (versionCode 40), 2026-11-30.** Hardware: the Thor's motor is Android's
+    default vibrator (dumpsys vibrator_manager: id 0, AMPLITUDE_CONTROL, prebaked CLICK/THUD/
+    HEAVY_CLICK); the "Odin Controller" input device has no vibrator of its own. OMORI has no
+    rumble code (only "vibrate" in a name filter). OPTIONS → **"RUMBLE: OFF / LIGHT / STRONG"**
+    (`omoridsRumble`, default LIGHT, scale 0.6 / 1). Triggers (`omorids.rumble(ms, amp)` →
+    `omoridsNative.rumble` → `VibrationEffect.createOneShot`, AudioAttributes USAGE_GAME,
+    VIBRATE permission): party member hit (`Game_Actor.performDamage`, 70 + 250·ratio ms,
+    110 + 145·ratio amp, ratio = hpDamage / mhp); screen shakes (`Game_Screen.startShake`,
+    duration·16.7 ms, 50 + 20·power amp) — skipped for 150 ms after a hit, because OMORI's
+    actor performDamage itself shakes (5,5,10); KO in battle (`performCollapse`, 320 ms, 255).
+    **Verified on device** (test battle from save 2): 15-HEART hit on AUBREY → 177 ms at 0.40,
+    shake (8,5,30) → 501 ms at 0.49, in dumpsys vibrator_manager for our uid; no double pulse.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.

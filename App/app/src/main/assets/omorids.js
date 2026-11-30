@@ -150,6 +150,14 @@ omorids.OPTIONS = [
         def: 0, // OFF: same as the game
     },
     {
+        key: "omoridsRumble",
+        header: "RUMBLE:",
+        labels: ["OFF", "LIGHT", "STRONG"],
+        help: "The handheld rumbles when the party is hit and when the screen shakes.",
+        spacing: 130,
+        def: 1, // LIGHT (player asked for rumble)
+    },
+    {
         key: "omoridsBattleCommands",
         header: "BATTLE BUTTONS:",
         labels: ["TOP SCREEN", "2ND SCREEN"],
@@ -786,6 +794,54 @@ nwcompat.patches.push({
                 return true;
             }
             return false;
+        };
+    },
+});
+
+// 3i. Rumble (OPTIONS → RUMBLE). The Thor's motor (Android's default vibrator) via
+//     omoridsNative.rumble(ms, amplitude 1–255). Triggers:
+//     - a party member hit in battle (Game_Actor.performDamage): stronger the more HEART lost;
+//     - any screen shake ($gameScreen.startShake: events, battle animations): by power and
+//       length. OMORI's actor performDamage also shakes (5,5,10) — skipped right after a hit so
+//       one hit is one pulse;
+//     - a party member knocked out in battle (Game_Actor.performCollapse): one strong pulse.
+omorids.RUMBLE_SCALE = [0, 0.6, 1]; // OFF, LIGHT, STRONG
+omorids.rumbleQuietUntil = 0;
+omorids.rumble = (ms, amp) => {
+    const scale = omorids.RUMBLE_SCALE[omorids.option("omoridsRumble")] || 0;
+    if (!scale || !window.omoridsNative || !omoridsNative.rumble) return;
+    const a = Math.round(Math.max(1, Math.min(255, amp * scale)));
+    omoridsNative.rumble(Math.round(Math.max(20, Math.min(1000, ms))), a);
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-rumble",
+    patch: () => {
+        const performDamage = Game_Actor.prototype.performDamage;
+        Game_Actor.prototype.performDamage = function () {
+            try {
+                const hp = this.result() ? this.result().hpDamage : 0;
+                const ratio = this.mhp > 0 ? Math.max(0, Math.min(1, hp / this.mhp)) : 0;
+                omorids.rumble(70 + ratio * 250, 110 + ratio * 145);
+                omorids.rumbleQuietUntil = Date.now() + 150;
+            } catch (e) {}
+            return performDamage.apply(this, arguments);
+        };
+        const performCollapse = Game_Actor.prototype.performCollapse;
+        Game_Actor.prototype.performCollapse = function () {
+            if ($gameParty.inBattle() && !this._playedCollapseSound) {
+                omorids.rumble(320, 255);
+                omorids.rumbleQuietUntil = Date.now() + 150;
+            }
+            return performCollapse.apply(this, arguments);
+        };
+        const startShake = Game_Screen.prototype.startShake;
+        Game_Screen.prototype.startShake = function (power, speed, duration) {
+            if (Date.now() > omorids.rumbleQuietUntil) {
+                omorids.rumble(Number(duration) * 16.7, 50 + Number(power) * 20);
+            }
+            return startShake.apply(this, arguments);
         };
     },
 });

@@ -61,6 +61,7 @@ class GameActivity : ComponentActivity() {
                     badge.visibility = if (speed > 1.0) View.VISIBLE else View.GONE
                 }
             },
+            onRumble = ::rumble,
         )
         GameAssets.init(gameDir)
         val nwcompat = NwCompatBridge(gameDir, filesDir.path, key, BuildConfig.VERSION_NAME)
@@ -146,6 +147,26 @@ class GameActivity : ComponentActivity() {
             webView?.evaluateJavascript("window.omorids && omorids.playQuestLine(${org.json.JSONObject.quote(id)})", null)
         }
         companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear).also { it.show() }
+    }
+
+    /**
+     * One pulse on the Thor's motor (Android's default vibrator: amplitude control, checked with
+     * dumpsys vibrator_manager). The Odin controller has no motor of its own. Game usage, so the
+     * system's media vibration intensity applies.
+     */
+    private val vibrator by lazy {
+        getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+    }
+    private val rumbleAttrs = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_GAME)
+        .build()
+
+    private fun rumble(ms: Int, amplitude: Int) {
+        val v = vibrator ?: return
+        if (!v.hasVibrator()) return
+        val amp = if (v.hasAmplitudeControl()) amplitude else android.os.VibrationEffect.DEFAULT_AMPLITUDE
+        @Suppress("DEPRECATION")
+        v.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), amp), rumbleAttrs)
     }
 
     private fun confirmQuit() {
