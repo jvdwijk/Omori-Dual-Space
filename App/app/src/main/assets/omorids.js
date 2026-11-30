@@ -1292,6 +1292,51 @@ omorids.party = () =>
             .map((id) => ({ name: $dataSkills[id].name, cost: a.skillMpCost($dataSkills[id]) })),
     }));
 
+// ── 3j. Faraway day card ─────────────────────────────────────────────────────
+// The save menu's chapter (var 23, "THREE DAYS LEFT...") is only written by the save common
+// event (CE3 "★ Picnic Save") right before saving, so it lags behind the story between saves.
+// Same decision tree as CE3, evaluated live (checked 2026-11-30 by dumping CE3):
+//   sw 222 → "???"; var 1101 = 1 → MOVING DAY; sw 1057 → ONE DAY LEFT (or "???" on maps
+//   356 / 380); sw 1222 → ONE DAY LEFT; sw 1112 → TWO DAYS LEFT; sw 995 → THREE DAYS LEFT;
+//   else PROLOGUE. Shown through XX_BLUE.Chapter_Names, like the save menu (translated).
+omorids.CHAPTER_KEYS = { "???": "unknown", "MOVING DAY": "moving_day", "ONE DAY LEFT...": "one_day_left",
+    "TWO DAYS LEFT...": "two_days_left", "THREE DAYS LEFT...": "three_days_left", "PROLOGUE": "prologue" };
+omorids.liveChapter = () => {
+    const sw = (id) => $gameSwitches.value(id);
+    if (sw(222)) return "???";
+    if ($gameVariables.value(1101) === 1) return "MOVING DAY";
+    if (sw(1057)) return [356, 380].includes($gameMap.mapId()) ? "???" : "ONE DAY LEFT...";
+    if (sw(1222)) return "ONE DAY LEFT...";
+    if (sw(1112)) return "TWO DAYS LEFT...";
+    if (sw(995)) return "THREE DAYS LEFT...";
+    return "PROLOGUE";
+};
+// Time of day. Faraway's maps carry it in their editor name ("PLAYER'S HOUSE (SUNSET)",
+// "HOBBEEZ (NIGHT)"); the streets don't (one map for day and sunset, under "FARAWAY TOWN
+// (DAY + SUNSET)"), so: own suffix → a parent's (NIGHT) → the game's own flags, the ones its
+// map events check: sw 464 "FA NIGHT", sw 159 "IS IT SUNSET".
+omorids.farawayPhase = () => {
+    let info = $dataMapInfos[$gameMap.mapId()];
+    for (let depth = 0; info && depth < 4; depth++) {
+        const m = /\((DAY|SUNSET|NIGHT)\)\s*$/.exec(info.name || "");
+        if (m) return m[1];
+        info = $dataMapInfos[info.parentId];
+    }
+    if ($gameSwitches.value(464)) return "NIGHT";
+    if ($gameSwitches.value(159)) return "SUNSET";
+    return "DAY";
+};
+omorids.farawayDay = () => {
+    if ($gameVariables.value(22) !== 2) return null;
+    try {
+        const raw = omorids.liveChapter();
+        const names = LanguageManager.getMessageData("XX_BLUE.Chapter_Names") || {};
+        return { chapter: names[omorids.CHAPTER_KEYS[raw]] || raw, phase: omorids.farawayPhase() };
+    } catch (e) {
+        return null;
+    }
+};
+
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -1353,6 +1398,7 @@ nwcompat.patches.push({
                     state.gear = omorids.gear();
                     state.equipPreview = omorids.equipPreview;
                     state.party = omorids.party();
+                    state.day = omorids.farawayDay();
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();
                 }

@@ -137,6 +137,8 @@ fun TravelingScreen(
         if (tab == TravelTab.MAP && objective != null) {
             ObjectiveStrip(objective, Modifier.clickable { onTab(TravelTab.QUESTS) })
         }
+        // Faraway: which day it is and the time of day, under the map.
+        if (tab == TravelTab.MAP) s.day?.let { DayCard(it) }
     }
     // Edge strips on top of everything (also over the map): drag from the side to switch tabs.
     // With gesture navigation the system back gesture owns both edges; systemGestureExclusion
@@ -149,6 +151,70 @@ fun TravelingScreen(
 
 private val EDGE_W = 28.dp
 private val EDGE_H = 200.dp
+
+// ── Faraway day card ────────────────────────────────────────────────────────
+
+private val PhaseDay = Color(0xFFF2D16B)
+private val PhaseSunset = Color(0xFFF28C4B)
+private val PhaseNight = Color(0xFF8FB3EE)
+
+/** "THREE DAYS LEFT..." (the save menu's own text, live) + DAY / SUNSET / NIGHT with a drawn sun or moon. */
+@Composable
+private fun DayCard(d: FarawayDay) {
+    val skin = LocalSkin.current
+    val color = when (d.phase) {
+        "SUNSET" -> PhaseSunset
+        "NIGHT" -> PhaseNight
+        else -> PhaseDay
+    }
+    GameWindow(Modifier.fillMaxWidth(), padding = 9.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PhaseIcon(d.phase, color, Modifier.size(34.dp))
+            Column {
+                Text(d.chapter, color = skin.text, fontSize = 18.sp, maxLines = 1)
+                Text(d.phase, color = color, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhaseIcon(phase: String, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val c = Offset(size.width / 2, size.height / 2)
+        val r = size.minDimension * 0.24f
+        val stroke = size.minDimension * 0.07f
+        fun rays(from: Int, to: Int, center: Offset) {
+            for (i in from..to) {
+                val a = Math.toRadians(i * 45.0)
+                val dx = kotlin.math.cos(a).toFloat()
+                val dy = -kotlin.math.sin(a).toFloat()
+                drawLine(color, center + Offset(dx, dy) * (r * 1.45f), center + Offset(dx, dy) * (r * 1.95f), stroke)
+            }
+        }
+        when (phase) {
+            "NIGHT" -> {
+                // Crescent: a disc with an offset disc cut away.
+                val moon = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r * 1.5f)) }
+                val cut = androidx.compose.ui.graphics.Path().apply {
+                    addOval(androidx.compose.ui.geometry.Rect(c + Offset(r * 0.9f, -r * 0.5f), r * 1.3f))
+                }
+                drawPath(androidx.compose.ui.graphics.Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, moon, cut), color)
+            }
+            "SUNSET" -> {
+                // Half a sun on the horizon.
+                val h = Offset(c.x, size.height * 0.68f)
+                drawArc(color, 180f, 180f, true, topLeft = h - Offset(r * 1.2f, r * 1.2f), size = androidx.compose.ui.geometry.Size(r * 2.4f, r * 2.4f))
+                rays(0, 4, h)
+                drawLine(color, Offset(0f, h.y + stroke), Offset(size.width, h.y + stroke), stroke)
+            }
+            else -> {
+                drawCircle(color, r * 1.1f, c)
+                rays(0, 7, c)
+            }
+        }
+    }
+}
 
 // ── Quests ──────────────────────────────────────────────────────────────────
 

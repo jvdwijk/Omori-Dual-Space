@@ -45,8 +45,13 @@ data class GameState(
     val gear: List<MemberGear> = emptyList(),
     /** Stat preview for the gear choice last asked for (omorids.previewEquip). */
     val equipPreview: EquipPreview? = null,
+    /** Faraway day card; null outside Faraway (omorids.farawayDay). */
+    val day: FarawayDay? = null,
     val updates: Long = 0,
 )
+
+/** chapter: the save menu's chapter text, live ("THREE DAYS LEFT..."). phase: DAY, SUNSET or NIGHT. */
+data class FarawayDay(val chapter: String, val phase: String)
 
 /** kind: "save", "shop", "npc" or "obj" (see omorids.markerKind). label: tap name tag, "" for none. */
 data class Marker(val x: Int, val y: Int, val kind: String, val label: String = "", val id: Int = 0)
@@ -268,6 +273,7 @@ class OmoriDsBridge(
                     stats = e.optJSONArray("stats").objects().map { st -> StatChange(st.optString("name"), st.optInt("now"), st.optInt("next")) },
                 )
             },
+            day = o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase")) },
             lastUse = o.optJSONObject("lastUse")?.let { u ->
                 UseResult(
                     seq = u.optInt("seq"), item = u.optString("item"), ok = u.optBoolean("ok"),

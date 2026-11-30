@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.9** (versionCode 40; jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.2.10** (versionCode 41; jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -342,6 +342,24 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
     actor performDamage itself shakes (5,5,10); KO in battle (`performCollapse`, 320 ms, 255).
     **Verified on device** (test battle from save 2): 15-HEART hit on AUBREY → 177 ms at 0.40,
     shake (8,5,30) → 501 ms at 0.49, in dumpsys vibrator_manager for our uid; no double pulse.
+17. **Faraway day card** (11.16 #5; scoped to the card by the player, errands skipped).
+    **BUILT in 0.2.10 (versionCode 41), 2026-11-30.** Shown under the MAP in Faraway (var 22 = 2):
+    the save menu's chapter text + DAY / SUNSET / NIGHT with a drawn sun / horizon / moon.
+    - **Day:** var 23 "Save Menu Chapter" is only written by CE3 "★ Picnic Save" just before a
+      save, so it lags. `omorids.liveChapter()` runs CE3's own tree live: sw 222 → ???, var 1101
+      = 1 → MOVING DAY, sw 1057 → ONE DAY LEFT (??? on maps 356/380), sw 1222 → ONE DAY LEFT,
+      sw 1112 → TWO DAYS LEFT, sw 995 → THREE DAYS LEFT, else PROLOGUE; text through
+      `XX_BLUE.Chapter_Names` (translated, like the save menu).
+    - **Time of day:** Faraway map editor names carry it ("PLAYER'S HOUSE (SUNSET)", "HOBBEEZ
+      (NIGHT)"); streets don't (children of "FARAWAY TOWN (DAY + SUNSET)"), so: own suffix →
+      parent's → sw 464 "FA NIGHT" → sw 159 "IS IT SUNSET" → DAY. Both switches are only used
+      in map events (scan of all 518 maps, decrypted in memory, nothing written).
+    - **Errands: not built.** Faraway has no quest log; errands exist only as ~140 "Q- … (Start)
+      / (End)" switches with dev labels, some pairs incomplete. Would need our own names per
+      errand; revisit once the player reaches Faraway.
+    - **Verified on device** (slot 3 in memory, flags set by hand, never saved): every chapter
+      branch, phase for maps 14/18/78/83/63/13/22 + street fallbacks, screenshots of all three
+      phases in the Faraway skin, card gone when var 22 = 1. Real Faraway play still unchecked.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.
