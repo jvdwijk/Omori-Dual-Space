@@ -132,11 +132,15 @@ class GameActivity : ComponentActivity() {
             val js = if (i < 0) "omorids.tapBack()" else "omorids.tapCommand($i)"
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
+        // A SNACK used from PARTY on the 2nd screen (the game checks it can be used now).
+        val onUseSnack: (Int, Int) -> Unit = { item, actor ->
+            webView?.evaluateJavascript("window.omorids && omorids.useSnack($item, $actor)", null)
+        }
         // Tap on a logged quest: MARI says her line for it on the top screen (when the player is free).
         val onQuestLine: (String) -> Unit = { id ->
             webView?.evaluateJavascript("window.omorids && omorids.playQuestLine(${org.json.JSONObject.quote(id)})", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack).also { it.show() }
     }
 
     private fun confirmQuit() {

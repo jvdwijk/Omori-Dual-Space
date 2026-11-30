@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.4** (versionCode 35; jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.2.7** (versionCode 38; jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -299,6 +299,22 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
     (1.5 / 1 / 0.6), len = `$gameMessage.allText()` length. Choices are never auto-answered.
     Help text points to the backlog (Select). **Verified on device** (FAST set in memory):
     4 lines played through with no input, ~3–4 s each; OPTIONS row fits.
+14. **SNACKs from the 2nd screen** (11.17: "using items from the bottom screen").
+    **BUILT in 0.2.7 (versionCode 38), 2026-11-30.** Same flow as OMORI's item menu
+    (Scene_OmoMenuItem → Scene_ItemBase): user = movable member with the best `pha`;
+    `Game_Action.setItemObject`; targets = the chosen member, or the whole party when
+    `isForAll`; refused with the buzzer when no target would change (`testApply`, e.g. full
+    HEART); `user.useItem` consumes it; `apply` × `numRepeats` + `applyGlobal`; the menu's heal
+    SE by animationId (212/114 heart, 213 juice). List = SNACK category
+    (`isConsumableItem`, not `HideInMenu`) that `user.canUse` (menu occasion); items the menu
+    special-cases (`Bestiary`, `AlbumGroup`, `NoTarget`, `BeforeApplyEval`) are left to the
+    game. Only while `canUseItems` (Scene_Map, no event, no message, no scene change).
+    `state.snacks` / `canUseItems` / `lastUse` {seq, item, ok, results [name, hp, mp deltas]}.
+    App: PARTY → tap a member → "SNACKS FOR <NAME>" sheet: portrait + live HEART/JUICE, snack
+    rows (icon, name, ALL tag, description, ×count), result line ("TOFU: AUBREY +5 HEART").
+    **Verified on device** (slot 3 in memory, AUBREY's HEART lowered in memory): TOFU 17→22,
+    consumed; full-HEART KEL → refused, not consumed. Gear swap with stat preview (same
+    11.17 line) not built yet: separate step.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.

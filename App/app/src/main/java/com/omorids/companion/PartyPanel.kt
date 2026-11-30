@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +16,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -52,21 +59,124 @@ private val Muted = Color(0xFF9A9A9A)
 private val PORTRAIT = 92.dp
 
 @Composable
-internal fun PartyPanel(party: List<Member>) {
+internal fun PartyPanel(
+    party: List<Member>,
+    snacks: List<Snack> = emptyList(),
+    canUseItems: Boolean = false,
+    lastUse: UseResult? = null,
+    onUseSnack: (itemId: Int, actorId: Int) -> Unit = { _, _ -> },
+) {
     if (party.isEmpty()) {
         Text("No party yet.", color = Muted, fontSize = 13.sp)
         return
     }
+    // Tap a member's portrait / HEART / JUICE → their snack sheet.
+    var snackFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    val target = party.firstOrNull { it.actorId == snackFor }
+    if (target != null) {
+        SnackSheet(target, snacks, canUseItems, lastUse, onUse = { onUseSnack(it, target.actorId) }) { snackFor = null }
+        return
+    }
     // Clams sit in the tab header on this tab (TravelingScreen).
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        for (m in party.take(4)) MemberColumn(m, Modifier.weight(1f).fillMaxHeight())
+        for (m in party.take(4)) MemberColumn(m, Modifier.weight(1f).fillMaxHeight()) { snackFor = m.actorId }
         repeat(4 - party.take(4).size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
+/**
+ * "Give <NAME> a snack": the member's portrait and HEART/JUICE (live), the SNACK list as the
+ * game's item menu shows it (icon, name, count, description), tap one to use it on them (or
+ * on everyone for "all" items) through the game's own item code. The game's answer shows on
+ * top: what it healed, or that it had no effect.
+ */
 @Composable
-private fun MemberColumn(m: Member, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(0.dp)) {
+private fun SnackSheet(m: Member, snacks: List<Snack>, canUse: Boolean, lastUse: UseResult?, onUse: (Int) -> Unit, onClose: () -> Unit) {
+    val skin = LocalSkin.current
+    // Only results of uses made while this sheet is open.
+    val openedAt = androidx.compose.runtime.remember(m.actorId) { lastUse?.seq ?: 0 }
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(150.dp)) {
+            FaceSprite(m.face, Modifier.fillMaxWidth().height(PORTRAIT))
+            Text(
+                m.name, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.fillMaxWidth().background(MenuLight).border(2.dp, MenuLine)
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+            Column(
+                Modifier.fillMaxWidth().background(MenuLight).border(2.dp, MenuLine).padding(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                StatBar(m.hp, m.mhp, HeartRed, HeartTrack) { HpIcon(Modifier.size(16.dp)) }
+                StatBar(m.mp, m.mmp, JuiceTeal, JuiceTrack) { MpIcon(Modifier.size(16.dp)) }
+            }
+        }
+        GameWindow(Modifier.weight(1f).fillMaxHeight(), padding = 8.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("SNACKS FOR ${m.name}", color = skin.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "CLOSE", color = skin.fill, fontSize = 12.sp,
+                        modifier = Modifier.background(skin.line).clickable(onClick = onClose).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                val result = lastUse?.takeIf { it.seq > openedAt }
+                when {
+                    result != null -> Text(useText(result), color = if (result.ok) Color(0xFFFFE08A) else skin.dim, fontSize = 12.sp)
+                    !canUse -> Text("Snacks can be used once you're free to walk.", color = skin.dim, fontSize = 12.sp)
+                }
+                if (snacks.isEmpty()) {
+                    Text("No snacks to use right now.", color = skin.dim, fontSize = 13.sp)
+                }
+                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(snacks.size, key = { snacks[it].id }) { i ->
+                        val s = snacks[i]
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .then(if (canUse) Modifier.clickable { onUse(s.id) } else Modifier)
+                                .background(MenuBlack).border(1.dp, skin.line.copy(alpha = 0.5f))
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (s.icon != null) ItemIconImage(s.icon, Modifier.size(22.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(s.name, color = Color.White, fontSize = 13.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    if (s.all) {
+                                        Text(" ALL", color = JuiceTeal, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (s.text.isNotBlank()) {
+                                    Text(s.text, color = Muted, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            Text("×${s.count}", color = Color.White, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "AUBREY +20 HEART · KEL +20 HEART", or why nothing happened. */
+private fun useText(r: UseResult): String {
+    if (!r.ok) return "${r.item}: no effect right now."
+    val parts = r.results.mapNotNull { l ->
+        val bits = buildList {
+            if (l.hp != 0) add("${if (l.hp > 0) "+" else ""}${l.hp} HEART")
+            if (l.mp != 0) add("${if (l.mp > 0) "+" else ""}${l.mp} JUICE")
+        }
+        if (bits.isEmpty()) null else "${l.name} ${bits.joinToString(" ")}"
+    }
+    return if (parts.isEmpty()) "Used ${r.item}." else "${r.item}: ${parts.joinToString(" · ")}"
+}
+
+@Composable
+private fun MemberColumn(m: Member, modifier: Modifier, onSnacks: () -> Unit) {
+    Column(modifier.clickable(onClick = onSnacks), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         // Portrait from the player's game files, sitting on the name box like in the menu.
         FaceSprite(m.face, Modifier.fillMaxWidth().height(PORTRAIT))
         // Name box

@@ -49,6 +49,7 @@ class CompanionPresentation(
     private val onCommand: (Int) -> Unit,
     private val onQuestLine: (String) -> Unit,
     private val backlogOpen: kotlinx.coroutines.flow.MutableStateFlow<Boolean>,
+    private val onUseSnack: (Int, Int) -> Unit,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +57,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack) }
         }
         setContentView(view)
     }
@@ -82,6 +83,7 @@ private fun CompanionScreen(
     onCommand: (Int) -> Unit,
     onQuestLine: (String) -> Unit,
     backlogFlow: kotlinx.coroutines.flow.MutableStateFlow<Boolean>,
+    onUseSnack: (Int, Int) -> Unit,
 ) {
     val s by stateFlow.collectAsState()
     val map by mapFlow.collectAsState()
@@ -104,7 +106,7 @@ private fun CompanionScreen(
             // Select opens the backlog over whatever the screen shows.
             backlogOpen -> BacklogScreen(s.backlog) { backlogFlow.value = false }
             battle != null -> BattleScreen(battle, onCommand)
-            s.player != null && s.mapId > 0 -> TravelingScreen(s, map, tab, { tab = it }, onQuestLine)
+            s.player != null && s.mapId > 0 -> TravelingScreen(s, map, tab, { tab = it }, onQuestLine, onUseSnack)
             else -> StatusScreen(s)
         }
     }

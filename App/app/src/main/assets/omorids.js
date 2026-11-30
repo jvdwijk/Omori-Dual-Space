@@ -1077,6 +1077,73 @@ omorids.itemIcon = (item) => {
     if (!d || !d.name) return null;
     return { sheet: "img/system/" + d.name, index: d.index || 0, rows: d.rows || 1, cols: d.columns || 1 };
 };
+
+// 3g. SNACKs from the 2nd screen, the way OMORI's item menu uses them (Scene_OmoMenuItem →
+//     Scene_ItemBase): user = the movable member with the best pharmacology (pha), a
+//     Game_Action with the item, applied to the chosen member (or everyone for "all" items),
+//     the item used up via user.useItem, the menu's heal sound per animation. Only the SNACK
+//     list (DataManager.isConsumableItem, not HideInMenu) and only items that work in the menu
+//     (user.canUse checks the occasion). Items the menu treats specially (Bestiary, AlbumGroup,
+//     NoTarget, BeforeApplyEval) stay in the game's own menu. Only on the map while the player
+//     is free, so it never interrupts a scene.
+omorids.canUseItems = () =>
+    SceneManager._scene instanceof Scene_Map && !SceneManager.isSceneChanging() &&
+    !$gameMessage.isBusy() && !$gameMap.isEventRunning();
+omorids.itemUser = () => {
+    const members = $gameParty.movableMembers();
+    let best = members[0], pha = 0;
+    for (const m of members) if (m.pha > pha) { pha = m.pha; best = m; }
+    return best;
+};
+omorids.isMenuSnack = (item) =>
+    !!item && DataManager.isItem(item) && DataManager.isConsumableItem(item) && !item.meta.HideInMenu &&
+    !item.meta.Bestiary && !item.meta.AlbumGroup && !item.meta.NoTarget && !item.meta.BeforeApplyEval;
+omorids.snacks = () => {
+    const user = omorids.itemUser();
+    if (!user) return [];
+    return $gameParty.items()
+        .filter((it) => omorids.isMenuSnack(it) && user.canUse(it))
+        .sort((a, b) => (a.meta.ListIndex === undefined ? a.id : Number(a.meta.ListIndex)) -
+            (b.meta.ListIndex === undefined ? b.id : Number(b.meta.ListIndex)))
+        .map((it) => {
+            const action = new Game_Action(user);
+            action.setItemObject(it);
+            return {
+                id: it.id,
+                name: it.name,
+                count: $gameParty.numItems(it),
+                text: omorids.cleanText(it.description),
+                icon: omorids.itemIcon(it),
+                all: action.isForAll(),
+            };
+        });
+};
+omorids.lastUse = null;
+omorids.useSnack = (itemId, actorId) => {
+    const item = $dataItems[itemId];
+    const report = (ok, results) => {
+        omorids.lastUse = { seq: (omorids.lastUse ? omorids.lastUse.seq : 0) + 1, item: item ? item.name : "", ok: ok, results: results || [] };
+        return ok;
+    };
+    if (!omorids.canUseItems() || !omorids.isMenuSnack(item) || !$gameParty.hasItem(item)) return report(false);
+    const user = omorids.itemUser();
+    if (!user || !user.canUse(item)) { SoundManager.playBuzzer(); return report(false); }
+    const action = new Game_Action(user);
+    action.setItemObject(item);
+    const targets = action.isForAll() ? $gameParty.members() : [$gameActors.actor(actorId)].filter((a) => a && $gameParty.members().includes(a));
+    // Scene_ItemBase.isItemEffectsValid: some target would actually be affected.
+    if (!targets.length || !targets.some((t) => action.testApply(t))) { SoundManager.playBuzzer(); return report(false); }
+    const before = targets.map((t) => [t.hp, t.mp]);
+    user.useItem(item);
+    for (const t of targets) for (let i = 0; i < action.numRepeats(); i++) action.apply(t);
+    action.applyGlobal();
+    if (item.animationId === 212 || item.animationId === 114) AudioManager.playSe({ name: "BA_Heart_Heal", volume: 90, pitch: 100, pan: 0 });
+    else if (item.animationId === 213) AudioManager.playSe({ name: "BA_heal_juice", volume: 90, pitch: 100, pan: 0 });
+    else SoundManager.playUseItem();
+    $gamePlayer.refresh();
+    return report(true, targets.map((t, i) => ({ name: t.name(), hp: t.hp - before[i][0], mp: t.mp - before[i][1] })));
+};
+
 omorids.party = () =>
     $gameParty.members().map((a) => ({
         actorId: a.actorId(),
@@ -1154,6 +1221,9 @@ nwcompat.patches.push({
                     state.questMenu = omorids.questMenuText();
                     state.canTalk = omorids.canTalkToMari();
                     state.foes = omorids.foes();
+                    state.snacks = omorids.snacks();
+                    state.canUseItems = omorids.canUseItems();
+                    state.lastUse = omorids.lastUse;
                     state.party = omorids.party();
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();

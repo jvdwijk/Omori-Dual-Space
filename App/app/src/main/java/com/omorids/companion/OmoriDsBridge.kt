@@ -35,6 +35,12 @@ data class GameState(
     val backlog: List<BacklogLine> = emptyList(),
     /** FOE FACTS! journal, only once the player owns it (item 128). */
     val foes: FoeFacts? = null,
+    /** SNACKs usable from the menu right now, in the game's list order. */
+    val snacks: List<Snack> = emptyList(),
+    /** A snack can be used now (on the map, nothing else running). */
+    val canUseItems: Boolean = false,
+    /** Result of the last snack used from the 2nd screen; [UseResult.seq] grows per use. */
+    val lastUse: UseResult? = null,
     val updates: Long = 0,
 )
 
@@ -60,6 +66,14 @@ data class Foe(val id: Int, val name: String, val text: String, val art: EnemyAr
 
 /** [total] = all entries in the journal; [foes] = the ones met so far, in the journal's order. */
 data class FoeFacts(val total: Int, val foes: List<Foe>)
+
+/** A SNACK as the game's item menu lists it; [all] = works on the whole party. */
+data class Snack(val id: Int, val name: String, val count: Int, val text: String, val icon: ItemIcon?, val all: Boolean)
+
+data class UseLine(val name: String, val hp: Int, val mp: Int)
+
+/** [ok] false = the game refused (buzzer): nothing to heal, not usable now, … */
+data class UseResult(val seq: Int, val item: String, val ok: Boolean, val results: List<UseLine>)
 
 data class QuestMenuText(val header: String, val open: String, val done: String)
 
@@ -206,6 +220,19 @@ class OmoriDsBridge(
             questLog = o.optBoolean("questLog"),
             questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },
             canTalk = o.optBoolean("canTalk"),
+            snacks = o.optJSONArray("snacks").objects().map { n ->
+                Snack(
+                    id = n.optInt("id"), name = n.optString("name"), count = n.optInt("count"),
+                    text = n.optString("text"), icon = n.optJSONObject("icon")?.let(::parseIcon), all = n.optBoolean("all"),
+                )
+            },
+            canUseItems = o.optBoolean("canUseItems"),
+            lastUse = o.optJSONObject("lastUse")?.let { u ->
+                UseResult(
+                    seq = u.optInt("seq"), item = u.optString("item"), ok = u.optBoolean("ok"),
+                    results = u.optJSONArray("results").objects().map { r -> UseLine(r.optString("name"), r.optInt("hp"), r.optInt("mp")) },
+                )
+            },
             foes = o.optJSONObject("foes")?.let { f ->
                 FoeFacts(
                     total = f.optInt("total"),
