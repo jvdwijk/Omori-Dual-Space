@@ -7,10 +7,76 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.10** (versionCode 41; jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.2.11** (versionCode 42; jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
+
+## Next round: player feedback 2026-12-01 (investigated, not built yet)
+
+Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
+the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
+
+**Quick fixes (one build, ~1 h):**
+- **A. CLOCK & BATTERY default → OFF.** One value in `omorids.OPTIONS` (`def: 0`). Only
+  affects players who never touched it (the value is stored once OPTIONS is closed).
+- **B. Remove the "…" on the battle page** (BattleScreen `CommandPage`, `else ->` branch):
+  show nothing while the game isn't asking for a command.
+- **C. Loading text instead of "…"** (CompanionPresentation `StatusScreen`, `else ->`):
+  "Loading…" for anything that isn't title / save menu (boot, map loading, scene changes).
+- **D. Backlog ":NAME" bug: found and reproduced.** OMORI often puts the speaker macro at the
+  END of a line (`"...silly!\aub"` → `\n<AUBREY>`). `cleanText` turns any name box into
+  "NAME: " and `recordMessage` only strips it when the text *starts* with it, so the name stays
+  glued to the end ("…silly!AUBREY:"). 2,333 of 13,263 English lines are shaped like this
+  (checked by running every line through the same logic). Probably only seen sometimes
+  because most lines reach Window_Message with the codes moved up front by the game's message
+  plugin, some paths don't. Fix: remove every name box from the text (the speaker is stored
+  separately); recheck all 13k lines → 0 left.
+- **E. Energy bar floats on the top screen: cause found.** `Scene_Battle.showPartyCommand`
+  (Omori Battle System.js) slides the bar to y = H − 140 so it sits above FIGHT/RUN;
+  `hidePartyCommand` / the intro place it at H − 56 (bottom). Our FIGHT/RUN window is
+  invisible but still triggers the slide. Fix: when BATTLE BUTTONS = 2ND SCREEN, after
+  `showPartyCommand` start a move of the bar back to H − 56 (same Object_Movement call the game
+  uses). Optional setting **"ENERGY BAR (TOP): SHOW / HIDE"**: hide must not use the sprite's
+  `visible` (our 2nd-screen bar follows it) → use opacity, keep `visible` as the game sets it.
+
+**Small features (~2–3 h together):**
+- **F. Transition travel ↔ battle on the 2nd screen.** `CompanionScreen` switches with a plain
+  `when`; wrap the context (status / traveling / battle / backlog) in `AnimatedContent`
+  (fade + slight slide/scale, ~250 ms).
+- **G. Battle buttons only work where you can see them (player leans to option 1).** The
+  controller drives the game's hidden command window, so A works while MATCHUPS / CHART / the
+  backlog is open. Option 1: the app tells the game whether the BATTLE page is on screen
+  (`omorids.setCompanionBattleVisible(bool)` from GameActivity whenever tab/backlog changes);
+  `commandsOnSecondScreen()` becomes `option == 2ND && visible`, so the existing update patch
+  shows the window on the top screen again (and hides it when you come back). Transition: fade
+  the window's `openness`/opacity in instead of popping. Alternative noted: A on another page
+  jumps back to BATTLE (option 2) — easier, but the press is "lost".
+- **H. Turn card position.** Now pinned to the top of the BATTLE page, buttons centred in the
+  space below → a gap between them. Try two layouts on device and pick by screenshot:
+  (1) card + buttons as one group, centred; (2) card higher, buttons right under it.
+
+**Bigger features:**
+- **I. Ultimate attack on the 2nd screen (~2 h).** RELEASE ENERGY = common event 912: picture
+  3 `release_energy[5x7]` (img/pictures, 3200×3360 → 640×480 cells, 5×7), frames
+  0–20, 24–27 at 5 game frames each, then 28–34 at 6 each (~2.8 s), sound BA_release_energy.
+  Plan: hook `Game_Screen.showPicture`; when the name matches a known full-screen battle
+  animation, push `{name, seq}` to the app, which plays the same frame list over the battle
+  page (read from the player's folder at runtime, like faces; never shipped). Same mechanism
+  could later cover STRESS OUT (CE913 `release_stress[5x5]`), opt-in per animation.
+- **J. Cutscene mode on the 2nd screen (roadmap, ~3 h).** Signal found: OMORI's dialogue files
+  are named by kind. Story scenes use `NN_cutscenes_*` (e.g. `01_cutscenes_neighbors`,
+  `02_cutscenes_lostball`), NPC chatter `*_npc_dialogue_*`, flavour `*_flavor_text`, plus
+  `party_dialogue`, `hide_and_seek`, `breaktime_chatter`. Every line goes through the
+  `ShowMessage <file>.<key>` plugin command → record the current file. Cutscene = an event is
+  running and its lines come from a `cutscenes` file; ends when no event runs for ~1 s.
+  (`<Enable Skip>` labels were checked too: only 11 of 517 maps, not usable.) In cutscene mode
+  the 2nd screen shows a quiet title screen (our "OMORI DUAL SPACE" window, or the game's own
+  logo read from the player's folder — to check which file the title screen uses).
+- **K. Open the backlog by itself in long story dialogue** (builds on J): option
+  "STORY DIALOGUE (2ND SCREEN): LOGO / BACKLOG", so story scenes show the running dialogue
+  instead of the logo. NPC lines (1–2 lines, non-cutscene files) never trigger it. Closing it
+  by hand during a scene keeps it closed until the scene ends.
 
 ## Pick up here next session (player feedback 2026-11-29, end of day)
 
@@ -360,6 +426,20 @@ must **add info** the game doesn't show, or **declutter** the top screen. A mirr
     - **Verified on device** (slot 3 in memory, flags set by hand, never saved): every chapter
       branch, phase for maps 14/18/78/83/63/13/22 + street fallbacks, screenshots of all three
       phases in the Faraway skin, card gone when var 22 = 1. Real Faraway play still unchecked.
+18. **Sidebar styles + clock & battery** (11.16 options #1, 11.17 "sidebar styles: yes";
+    App/platform "clock/battery in the sidebar").
+    **BUILT in 0.2.11 (versionCode 42), 2026-11-30**, all in omorids.js 1c (DOM layers behind /
+    beside the game canvas; page is 833×469 CSS px, game 625 px wide → 104 px per sidebar).
+    - OPTIONS **"SIDEBARS: BLUR / WORLD / BLACK"** (`omoridsSidebars`, default BLUR = the old
+      ambient fill; its per-frame copy stops when not BLUR). WORLD = our own CSS patterns, no
+      game art, by var 22: Headspace pastel sky + chalk dots (dimmed), Faraway olive hatching,
+      Black Space (3–5) faint grid + vignette. White Space has no world value of its own → pastel.
+    - OPTIONS **"CLOCK & BATTERY: OFF / ON"** (`omoridsClock`, default ON): time + drawn
+      battery (green while charging, red ≤ 15 %) top of the left sidebar, in OMORI_GAME2.
+      WebView has no Battery Status API → `omoridsNative.sidebarInfo()` (BatteryManager
+      capacity / isCharging + `DateFormat.is24HourFormat`). Hidden when there are no sidebars.
+    - **Verified on device:** screenshots of BLUR, WORLD in all three worlds, BLACK; clock
+      "11:49" (device is 12 h) + 88 %; OPTIONS list (12 entries) scrolls without overlap.
 9. **FOE FACTS! journal tab (later).** Item **128 "FOE FACTS!"**, note `<Bestiary>`. Hidden until
    `hasItem($dataItems[128])`. To find out: the bestiary plugin's data (which foes are seen,
    the text per foe), then show it on the second screen with `img/enemies` art.

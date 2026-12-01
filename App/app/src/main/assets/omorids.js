@@ -158,6 +158,22 @@ omorids.OPTIONS = [
         def: 1, // LIGHT (player asked for rumble)
     },
     {
+        key: "omoridsSidebars",
+        header: "SIDEBARS:",
+        labels: ["BLUR", "WORLD", "BLACK"],
+        help: "The bars beside the game: blurred game, a pattern per world, or black.",
+        spacing: 130,
+        def: 0, // BLUR: what it was before this option existed
+    },
+    {
+        key: "omoridsClock",
+        header: "CLOCK & BATTERY:",
+        labels: ["OFF", "ON"],
+        help: "Time and battery in the left sidebar.",
+        spacing: 100,
+        def: 1, // ON: the player asked for it
+    },
+    {
         key: "omoridsBattleCommands",
         header: "BATTLE BUTTONS:",
         labels: ["TOP SCREEN", "2ND SCREEN"],
@@ -251,10 +267,89 @@ nwcompat.patches.push({
         });
         document.body.insertBefore(bg, document.body.firstChild);
         const ctx = bg.getContext("2d");
+
+        // SIDEBARS option: BLUR (the canvas above) / WORLD (our own CSS patterns, no game art,
+        // chosen by var 22 like the 2nd screen's skins: ≤ 1 Headspace, 2 Faraway, ≥ 3 Black
+        // Space) / BLACK (nothing; the page is black).
+        const world = document.createElement("div");
+        Object.assign(world.style, { position: "fixed", left: "0", top: "0", width: "100vw", height: "100vh", zIndex: "0", pointerEvents: "none", display: "none" });
+        bg.after(world);
+        const PATTERNS = {
+            // Pastel sky with chalk dots, dimmed so the game stays the brightest thing on screen.
+            dream: {
+                background: "radial-gradient(circle, rgba(255,255,255,0.55) 1px, transparent 1.6px) 0 0 / 16px 16px," +
+                    "radial-gradient(circle, rgba(255,255,255,0.35) 1px, transparent 1.6px) 8px 8px / 16px 16px," +
+                    "linear-gradient(180deg, #b8a6e3 0%, #efb3cf 48%, #a6dccb 100%)",
+                filter: "brightness(0.62) saturate(0.9)",
+            },
+            // Faraway: olive newsprint hatching, like its olive-and-cream windows.
+            faraway: {
+                background: "repeating-linear-gradient(45deg, rgba(240,232,200,0.10) 0 1px, transparent 1px 7px)," +
+                    "repeating-linear-gradient(-45deg, rgba(20,18,8,0.18) 0 1px, transparent 1px 11px)," +
+                    "linear-gradient(180deg, #4a4626 0%, #34311a 100%)",
+                filter: "none",
+            },
+            // Black Space: black with a faint hand-ruled grid and a vignette.
+            black: {
+                background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.85) 100%)," +
+                    "repeating-linear-gradient(0deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 23px)," +
+                    "repeating-linear-gradient(90deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 23px), #050505",
+                filter: "none",
+            },
+        };
+        let shownWorld = null;
+        omorids.updateSidebars = () => {
+            const mode = omorids.option("omoridsSidebars");
+            bg.style.display = mode === 0 ? "" : "none";
+            world.style.display = mode === 1 ? "" : "none";
+            if (mode !== 1) return;
+            const v = typeof $gameVariables !== "undefined" && $gameVariables ? $gameVariables.value(22) : 0;
+            const key = v === 2 ? "faraway" : v >= 3 && v <= 5 ? "black" : "dream";
+            if (key === shownWorld) return;
+            shownWorld = key;
+            world.style.background = PATTERNS[key].background;
+            world.style.filter = PATTERNS[key].filter;
+        };
+
+        // CLOCK & BATTERY option: time + a drawn battery, centred in the left sidebar, in the
+        // game's own font. Battery and the 12/24 h choice come from Android (sidebarInfo).
+        const clock = document.createElement("div");
+        Object.assign(clock.style, {
+            position: "fixed", left: "0", top: "3vh", width: "calc((100vw - 133.333vh) / 2)", zIndex: "4",
+            pointerEvents: "none", textAlign: "center", color: "rgba(255,255,255,0.85)",
+            fontFamily: "OMORI_GAME2, GameFont, sans-serif", textShadow: "0 1px 3px rgba(0,0,0,0.9)",
+            lineHeight: "1", display: "none",
+        });
+        clock.innerHTML =
+            '<div data-t style="font-size:5.2vh"></div>' +
+            '<div style="margin-top:1.2vh;display:inline-flex;align-items:center;gap:1vh;font-size:3.4vh">' +
+            '<span style="position:relative;display:inline-block;width:4.6vh;height:2.3vh;border:0.32vh solid rgba(255,255,255,0.85);border-radius:0.4vh;box-shadow:0 1px 3px rgba(0,0,0,0.8)">' +
+            '<span data-f style="position:absolute;left:0.3vh;top:0.3vh;bottom:0.3vh;width:0;border-radius:0.15vh"></span>' +
+            '<span style="position:absolute;right:-0.95vh;top:0.45vh;width:0.5vh;height:0.8vh;background:rgba(255,255,255,0.85);border-radius:0 0.2vh 0.2vh 0"></span>' +
+            '</span><span data-p></span></div>';
+        document.body.appendChild(clock);
+        const tEl = clock.querySelector("[data-t]"), fEl = clock.querySelector("[data-f]"), pEl = clock.querySelector("[data-p]");
+        omorids.updateClock = () => {
+            const on = omorids.option("omoridsClock") === 1 && innerWidth / innerHeight > 1.5; // only when there are sidebars
+            clock.style.display = on ? "" : "none";
+            if (!on) return;
+            let info = {};
+            try { info = JSON.parse(omoridsNative.sidebarInfo()); } catch (e) {}
+            const d = new Date();
+            const m = String(d.getMinutes()).padStart(2, "0");
+            tEl.textContent = info.h24 ? d.getHours() + ":" + m : ((d.getHours() + 11) % 12 + 1) + ":" + m;
+            const pct = info.pct >= 0 ? Math.min(100, info.pct) : null;
+            pEl.textContent = pct === null ? "" : pct + "%";
+            fEl.style.width = pct === null ? "0" : "calc((100% - 0.6vh) * " + pct / 100 + ")";
+            fEl.style.background = info.charging ? "#7fd67f" : pct !== null && pct <= 15 ? "#ff5a4f" : "rgba(255,255,255,0.85)";
+        };
+        setInterval(() => { try { omorids.updateSidebars(); omorids.updateClock(); } catch (e) {} }, 1000);
+
         let frame = 0;
         const renderScene = SceneManager.renderScene;
         SceneManager.renderScene = function () {
             renderScene.apply(this, arguments);
+            if (bg.style.display === "none") return; // BLUR off: no copying
             if (++frame % 4 !== 0) return; // ~15–30 updates/s is plenty for a blur
             const src = Graphics._canvas;
             if (!src || !src.width) return;

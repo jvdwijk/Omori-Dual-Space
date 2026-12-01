@@ -186,7 +186,12 @@ class OmoriDsBridge(
     private val onQuit: () -> Unit,
     private val onSpeed: (Double) -> Unit,
     private val onRumble: (ms: Int, amplitude: Int) -> Unit = { _, _ -> },
+    private val sidebarInfo: () -> String = { "{}" },
 ) {
+    /** Battery + clock format for the sidebar clock (WebView has no Battery Status API). */
+    @JavascriptInterface
+    fun sidebarInfo(): String = sidebarInfo.invoke()
+
     /** The speed the game actually runs at (1 while a minigame / QTE forces it down). */
     @JavascriptInterface
     fun speedApplied(speed: Double) = onSpeed(speed)

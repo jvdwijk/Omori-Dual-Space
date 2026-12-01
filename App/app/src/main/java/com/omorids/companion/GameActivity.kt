@@ -62,6 +62,7 @@ class GameActivity : ComponentActivity() {
                 }
             },
             onRumble = ::rumble,
+            sidebarInfo = ::sidebarInfo,
         )
         GameAssets.init(gameDir)
         val nwcompat = NwCompatBridge(gameDir, filesDir.path, key, BuildConfig.VERSION_NAME)
@@ -167,6 +168,15 @@ class GameActivity : ComponentActivity() {
         val amp = if (v.hasAmplitudeControl()) amplitude else android.os.VibrationEffect.DEFAULT_AMPLITUDE
         @Suppress("DEPRECATION")
         v.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), amp), rumbleAttrs)
+    }
+
+    /** Sidebar clock (omorids.js 1c): battery % + charging, and the system's 12/24 h choice. */
+    private fun sidebarInfo(): String {
+        val bm = getSystemService(android.os.BatteryManager::class.java)
+        val pct = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        val charging = bm?.isCharging ?: false
+        val h24 = android.text.format.DateFormat.is24HourFormat(this)
+        return org.json.JSONObject().put("pct", pct).put("charging", charging).put("h24", h24).toString()
     }
 
     private fun confirmQuit() {
