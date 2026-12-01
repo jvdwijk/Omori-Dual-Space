@@ -7,12 +7,12 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.6** (versionCode 49; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.8** (versionCode 51; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (A–I + P built, J–O planned)
+## Next round: player feedback 2026-12-01 (A–J + P built, K–O planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -102,7 +102,21 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   animation, push `{name, seq}` to the app, which plays the same frame list over the battle
   page (read from the player's folder at runtime, like faces; never shipped). Same mechanism
   could later cover STRESS OUT (CE913 `release_stress[5x5]`), opt-in per animation.
-- **J. Cutscene mode on the 2nd screen (roadmap, ~3 h).** Signal found: OMORI's dialogue files
+- **J. Cutscene mode on the 2nd screen. BUILT in 0.3.7–0.3.8 (versionCode 50–51), 2026-12-02.**
+  omorids.js 3l wraps `Game_Interpreter.commandShowLanguageMessage` (what the ShowMessage plugin
+  command runs): a line from a file matching /cutscene/ said by the main map interpreter or a
+  child of it (parallel events don't count) starts a story scene; it lasts while that event
+  runs + 1.5 s grace (map changes mid-scene). 31 such files exist: `01_cutscenes_neighbors` …
+  `29_cutscenes_basilsplea` + `xx_cutscenes_ems`. New option **"STORY SCENES (2ND SCREEN): LOGO /
+  NORMAL"** (`omoridsStoryScenes`, default LOGO). App: context STORY (after battle/backlog,
+  before travel), slow fade (700 / 500 ms), `StoryScreen` = black + the game's title logo put
+  together like Omori Title Screen.js: OMO_TITLE_BS lettering, OMO_BULB_BS at (120, −2) as the
+  second O, hanging on OMO_STRING_BS from the top of the screen (all from the atlas).
+  **Verified on device** (slot 3 in memory, test lines through the main interpreter): story line
+  → logo (screenshot), 0.5 s after it ends still logo, 2.1 s → map back (screenshot); NPC line
+  (`dreamworld_npc_dialogue_playground`) → stays normal; MARI talk → normal. Not yet seen in a
+  real story scene.
+  Original plan: Signal found: OMORI's dialogue files
   are named by kind. Story scenes use `NN_cutscenes_*` (e.g. `01_cutscenes_neighbors`,
   `02_cutscenes_lostball`), NPC chatter `*_npc_dialogue_*`, flavour `*_flavor_text`, plus
   `party_dialogue`, `hide_and_seek`, `breaktime_chatter`. Every line goes through the

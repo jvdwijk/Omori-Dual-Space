@@ -182,6 +182,14 @@ omorids.OPTIONS = [
         def: 1, // 2ND SCREEN: the player asked for it
     },
     {
+        key: "omoridsStoryScenes",
+        header: "STORY SCENES (2ND SCREEN):",
+        labels: ["LOGO", "NORMAL"],
+        help: "During story scenes the 2nd screen goes quiet and shows the logo.",
+        spacing: 130,
+        def: 0, // LOGO (player's idea 2026-12-01)
+    },
+    {
         key: "omoridsEnergyBarTop",
         header: "ENERGY BAR (TOP SCREEN):",
         labels: ["SHOW", "HIDE"],
@@ -1509,6 +1517,59 @@ nwcompat.patches.push({
     },
 });
 
+// ── 3l. Story scenes: a quiet 2nd screen ─────────────────────────────────────
+// OMORI's dialogue files are named by kind: story scenes come from "NN_cutscenes_*" files
+// ("01_cutscenes_neighbors", "02_cutscenes_lostball"…), NPC chatter from "*_npc_dialogue_*",
+// flavour from "*_flavor_text" etc. Every line goes through the ShowMessage plugin command
+// (Text_Language_Processor.js → Game_Interpreter.commandShowLanguageMessage). A story scene =
+// the main map event (or a common event it calls; parallel events don't count) has said a line
+// from a cutscenes file; it lasts while that event runs, plus a short grace so a map change
+// in the middle of a scene doesn't flash the normal screen.
+omorids.STORY_FILE = /cutscene/i;
+omorids.STORY_GRACE_MS = 1500;
+omorids.storyRun = false;
+omorids.storyEndedAt = 0;
+omorids.inMainEvent = (interp) => {
+    let i = typeof $gameMap !== "undefined" && $gameMap ? $gameMap._interpreter : null;
+    for (let depth = 0; i && depth < 20; depth++) {
+        if (i === interp) return true;
+        i = i._childInterpreter;
+    }
+    return false;
+};
+omorids.storyScene = () => {
+    if (typeof $gameMap === "undefined" || !$gameMap) return false;
+    if ($gameMap.isEventRunning()) {
+        if (omorids.storyRun) { omorids.storyEndedAt = 0; return true; }
+        return false;
+    }
+    if (omorids.storyRun) { omorids.storyRun = false; omorids.storyEndedAt = performance.now(); }
+    return omorids.storyEndedAt > 0 && performance.now() - omorids.storyEndedAt < omorids.STORY_GRACE_MS;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-story-scenes",
+    patch: () => {
+        const show = Game_Interpreter.prototype.commandShowLanguageMessage;
+        if (!show) return;
+        Game_Interpreter.prototype.commandShowLanguageMessage = function (code) {
+            try {
+                const file = String(code || "").split(".")[0];
+                if (omorids.STORY_FILE.test(file) && omorids.inMainEvent(this)) omorids.storyRun = true;
+            } catch (e) {}
+            return show.apply(this, arguments);
+        };
+        // A loaded save or a new game never starts inside a scene.
+        const load = DataManager.loadGame;
+        DataManager.loadGame = function () {
+            omorids.storyRun = false;
+            omorids.storyEndedAt = 0;
+            return load.apply(this, arguments);
+        };
+    },
+});
+
 // ── 3j. Faraway day card ─────────────────────────────────────────────────────
 // The save menu's chapter (var 23, "THREE DAYS LEFT...") is only written by the save common
 // event (CE3 "★ Picnic Save") right before saving, so it lags behind the story between saves.
@@ -1616,6 +1677,7 @@ nwcompat.patches.push({
                     state.equipPreview = omorids.equipPreview;
                     state.party = omorids.party();
                     state.day = omorids.farawayDay();
+                    state.storyScene = omorids.option("omoridsStoryScenes") === 0 && omorids.storyScene();
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();
                 }

@@ -109,6 +109,7 @@ private fun CompanionScreen(
     val context = when {
         backlogOpen -> Ctx.BACKLOG
         battle != null -> Ctx.BATTLE
+        s.storyScene -> Ctx.STORY
         s.player != null && s.mapId > 0 -> Ctx.TRAVEL
         else -> Ctx.STATUS
     }
@@ -142,6 +143,9 @@ private fun CompanionScreen(
                 // intro; everything else cross-fades.
                 if (targetState == Ctx.BATTLE && initialState == Ctx.TRAVEL) {
                     (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.92f)) togetherWith fadeOut(tween(180))
+                } else if (targetState == Ctx.STORY || initialState == Ctx.STORY) {
+                    // Story scenes: a slow, quiet fade both ways.
+                    fadeIn(tween(700)) togetherWith fadeOut(tween(500))
                 } else {
                     fadeIn(tween(220)) togetherWith fadeOut(tween(180))
                 }
@@ -153,6 +157,7 @@ private fun CompanionScreen(
                 Ctx.BACKLOG -> BacklogScreen(s.backlog) { backlogFlow.value = false }
                 Ctx.BATTLE -> lastBattle?.let { BattleScreen(it, onCommand) { page -> battlePage = page } }
                 Ctx.TRAVEL -> TravelingScreen(lastTravel, map, tab, { tab = it }, onQuestLine, onUseSnack, onGear)
+                Ctx.STORY -> StoryScreen()
                 Ctx.STATUS -> StatusScreen(s)
             }
         }
@@ -190,7 +195,49 @@ private fun BattlePictureOverlay(p: BattlePicture) {
     }
 }
 
-private enum class Ctx { STATUS, TRAVEL, BATTLE, BACKLOG }
+private enum class Ctx { STATUS, TRAVEL, STORY, BATTLE, BACKLOG }
+
+/**
+ * During story scenes: nothing but OMORI's title logo on black, so the 2nd screen doesn't pull
+ * the eye away from the scene. Put together like the game's title screen (Omori Title
+ * Screen.js createTitleText): the lettering OMO_TITLE_BS has a gap for the second O, which is
+ * the light bulb OMO_BULB_BS at (120, −2) of the logo, hanging on OMO_STRING_BS from above —
+ * here from the top of the screen. All from the game's atlas in the player's folder; our name
+ * in text if they can't be loaded.
+ */
+@Composable
+private fun StoryScreen() {
+    val title = rememberGameImage("img/pictures/OMO_TITLE_BS")
+    val bulb = rememberGameImage("img/pictures/OMO_BULB_BS")
+    val string = rememberGameImage("img/pictures/OMO_STRING_BS")
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        if (title == null || bulb == null) {
+            Text("OMORI DUAL SPACE", color = Color(0x99FFFFFF), fontSize = 26.sp)
+            return@Box
+        }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val s = size.width * 0.62f / title.width
+            val x0 = (size.width - title.width * s) / 2
+            val y0 = (size.height - title.height * s) / 2
+            val bx = x0 + 120 * s
+            val by = y0 - 2 * s
+            fun draw(img: androidx.compose.ui.graphics.ImageBitmap, x: Float, y: Float, w: Float, h: Float) = drawImage(
+                img,
+                srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
+                dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()),
+                dstSize = androidx.compose.ui.unit.IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)),
+                alpha = 0.85f,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+            )
+            // The string: from the top of the screen down to where it meets the bulb (the game
+            // stretches it to 300 px with its bottom at y 18 of the logo).
+            if (string != null) draw(string, bx, 0f, string.width * s, y0 + 18 * s)
+            draw(bulb, bx, by, bulb.width * s, bulb.height * s)
+            draw(title, x0, y0, title.width * s, title.height * s)
+        }
+    }
+}
 
 private const val GAME_FONT_SCALE = 1.35f
 
