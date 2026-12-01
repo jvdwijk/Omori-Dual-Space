@@ -7,12 +7,12 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.3** (versionCode 46; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.5** (versionCode 48; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (A–G built, H–N planned)
+## Next round: player feedback 2026-12-01 (A–H + P built, I–O planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -75,7 +75,12 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   shows the window on the top screen again (and hides it when you come back). Transition: fade
   the window's `openness`/opacity in instead of popping. Alternative noted: A on another page
   jumps back to BATTLE (option 2) — easier, but the press is "lost".
-- **H. Turn card position.** Now pinned to the top of the BATTLE page, buttons centred in the
+- **H. Turn card position. BUILT in 0.3.5 (versionCode 48), 2026-12-02:** the player picked
+  layout 1 from device screenshots of three (old / centred block / card on top): card + buttons
+  as one centred block; the area under the card has a fixed height (two ATTACK rows + BACK) so
+  the card doesn't move when the buttons turn into "Pick a target…" (checked by screenshot).
+  FIGHT/RUN (no card) stays centred. Original note:
+  Was pinned to the top of the BATTLE page, buttons centred in the
   space below → a gap between them. Try two layouts on device and pick by screenshot:
   (1) card + buttons as one group, centred; (2) card higher, buttons right under it.
 
@@ -126,7 +131,10 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   pause), keep the 60-frame minimum. Checked 2026-12-02: a real A press does reset the timer
   (each pause starts its own count; `_omoridsPauseAt` cleared on a press).
 - **P. CHART zoomed in more** (player, 2026-12-02): too much blue space around HERO's chart
-  on the battle CHART page.
+  on the battle CHART page. **BUILT in 0.3.4–0.3.5:** the cause was the picture itself
+  (emotions_guide is a 640×480 overlay; the paper sits in a wide transparent border). Cropped
+  to the non-transparent pixels (found at runtime, so translated/modded charts fit too), then
+  drawn at 90 % of a full fit (player: a full fit looked off, keep some window colour).
 
 ## Pick up here next session (player feedback 2026-11-29, end of day)
 

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -151,11 +153,25 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit) {
     // Whose command this is: only while choosing for a member (not at FIGHT/RUN).
     val acting = b.party.firstOrNull { it.actorId == b.actingActorId }?.takeIf { c != null || back != null }
     val width = Modifier.widthIn(max = 480.dp).padding(horizontal = 16.dp)
-    // The turn card is pinned to the top, so it stays put while the part below changes
-    // (buttons ↔ "pick a target" text); that part is centred in the space left.
+    // Card + buttons as one centred block (player's pick from screenshots, 2026-12-02). The card
+    // stays put while the part below changes (buttons ↔ "pick a target" text): that part gets a
+    // fixed height (two ATTACK-sized rows + BACK), content at its top. Without a card (FIGHT /
+    // RUN), the buttons are simply centred.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val gridW = minOf(maxWidth, 480.dp) - 32.dp
+    val buttonH = (gridW - GAP * 2) / 2 * (55f / 178f)
+    val below = buttonH * 2 + GAP * 2 + 12.dp + 56.dp
+    val fixed = acting != null
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        acting?.let { TurnCard(it, b.enemies, width.padding(top = 8.dp)) }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (acting != null) {
+            Spacer(Modifier.weight(1f))
+            TurnCard(acting, b.enemies, width)
+            Spacer(Modifier.height(16.dp))
+        }
+        Box(
+            if (fixed) Modifier.height(below).fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = if (fixed) Alignment.TopCenter else Alignment.Center,
+        ) {
         Column(
             Modifier.verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -178,6 +194,8 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit) {
             if (back != null) BackButton { onCommand(-1) }
         }
         }
+        if (fixed) Spacer(Modifier.weight(1f))
+    }
     }
 }
 
@@ -388,20 +406,43 @@ private const val EKG_W = 290
 private const val EKG_H = 28
 private const val EKG_SPACE = 40
 
-/** HERO's chart, the game's own picture (img/pictures/emotions_guide, 640×480). */
+/**
+ * HERO's chart, the game's own picture (img/pictures/emotions_guide, 640×480). The paper sits in
+ * a wide transparent border (it's a full-screen overlay in the game), so it's cropped to the
+ * non-transparent part, found once from the pixels (also fits a translated / modded chart).
+ */
 @Composable
 private fun ChartPanel() {
     val img = rememberGameImage("img/pictures/emotions_guide")
+    val crop = remember(img) { img?.let(::opaqueBounds) }
     GameWindow(Modifier.fillMaxSize(), padding = 8.dp) {
-        if (img != null) {
-            Image(
-                img, "Emotion chart",
-                contentScale = ContentScale.Fit,
-                filterQuality = FilterQuality.Medium,
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (img != null && crop != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val (sx, sy, sw, sh) = crop
+                // 90 % of a full fit: a little window colour around the paper (player, 2026-12-02).
+                val scale = minOf(size.width / sw, size.height / sh) * 0.9f
+                val dw = sw * scale
+                val dh = sh * scale
+                blit(img, sx, sy, sw, sh, (size.width - dw) / 2, (size.height - dh) / 2, dw, dh, FilterQuality.Medium)
+            }
         }
     }
+}
+
+/** [x, y, w, h] of the pixels that aren't (nearly) transparent; the whole image if none. */
+private fun opaqueBounds(img: ImageBitmap): List<Int> {
+    val px = img.toPixelMap()
+    var minX = img.width; var minY = img.height; var maxX = -1; var maxY = -1
+    for (y in 0 until img.height) for (x in 0 until img.width) {
+        if (px[x, y].alpha > 0.06f) {
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+        }
+    }
+    if (maxX < 0) return listOf(0, 0, img.width, img.height)
+    return listOf(minX, minY, maxX - minX + 1, maxY - minY + 1)
 }
 
 // ── Matchups ────────────────────────────────────────────────────────────────
