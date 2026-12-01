@@ -171,7 +171,7 @@ omorids.OPTIONS = [
         labels: ["OFF", "ON"],
         help: "Time and battery in the left sidebar.",
         spacing: 100,
-        def: 1, // ON: the player asked for it
+        def: 0, // OFF (player's choice 2026-12-01)
     },
     {
         key: "omoridsBattleCommands",
@@ -180,6 +180,14 @@ omorids.OPTIONS = [
         help: "Where FIGHT, RUN, ATTACK, SKILL, SNACK and TOY show.",
         spacing: 170, // labels are 112 px at the options font (28); hand cursor sits 35 px left
         def: 1, // 2ND SCREEN: the player asked for it
+    },
+    {
+        key: "omoridsEnergyBarTop",
+        header: "ENERGY BAR (TOP SCREEN):",
+        labels: ["SHOW", "HIDE"],
+        help: "Hide the battle energy bar up top. The 2nd screen still shows it.",
+        spacing: 100,
+        def: 0, // SHOW: same as the game
     },
 ];
 /** Current index of one of our options (always valid). */
@@ -702,7 +710,9 @@ omorids.markers = () => {
 //     name box "MARI", variables, actor names), then the remaining codes are stripped.
 //     \c[n]…\c[0] highlights become \u0002…\u0003 for bold; a name box becomes "NAME: ".
 omorids.textWindow = null;
-omorids.cleanText = (t) => {
+// keepNames false: name boxes are dropped instead (the backlog stores the speaker apart; OMORI
+// often puts the speaker macro at the END of a line, e.g. "...silly!\aub").
+omorids.cleanText = (t, keepNames = true) => {
     let s = String(t || "");
     try {
         omorids.textWindow = omorids.textWindow || Object.create(Window_Base.prototype);
@@ -710,7 +720,7 @@ omorids.cleanText = (t) => {
     } catch (e) {}
     return s
         .replace(/<brl?>/gi, " ")
-        .replace(/\x1bn<([^>]*)>/gi, "$1: ")
+        .replace(/\x1bn<([^>]*)>/gi, keepNames ? "$1: " : " ")
         .replace(/\x1bc\[0\]/gi, "\u0003")
         .replace(/\x1bc\[\d+\]/gi, "\u0002")
         .replace(/\x1b[a-z]+(\[[^\]]*\]|<[^>]*>)?/gi, "")
@@ -1026,8 +1036,8 @@ omorids.recordMessage = () => {
     } catch (e) {}
     const name = converted.match(/\x1bn<([^>]*)>/i);
     const speaker = name ? omorids.cleanText(name[1]) : "";
-    let text = omorids.cleanText(raw);
-    if (speaker && text.startsWith(speaker + ": ")) text = text.slice(speaker.length + 2);
+    // Every name box removed, wherever it sits (2,333 of 13,263 lines have it at the end).
+    const text = omorids.cleanText(raw, false);
     if (!text) return;
     const last = omorids.backlog[omorids.backlog.length - 1];
     if (last && last.text === text && last.speaker === speaker) return;
@@ -1115,6 +1125,27 @@ nwcompat.patches.push({
                 else if (this._omoridsShown !== undefined) this.visible = this._omoridsShown;
             };
         }
+        // Energy bar: Scene_Battle.showPartyCommand slides it up to H − 140 to sit above
+        // FIGHT/RUN. With those buttons on the 2nd screen it floated there, so send it straight
+        // back to where the game introduces it (H − 56, hidePartyCommand's spot). startMove is
+        // unique per object, so this replaces the game's slide.
+        const showParty = Scene_Battle.prototype.showPartyCommand;
+        Scene_Battle.prototype.showPartyCommand = function () {
+            showParty.apply(this, arguments);
+            if (!omorids.commandsOnSecondScreen() || !this._stressBar || !this.move) return;
+            const bar = this._stressBar;
+            this.move.startMove({
+                obj: bar, properties: ["y"], from: { y: bar.y }, to: { y: Graphics.height - 56 },
+                durations: { y: 15 }, easing: Object_Movement.easeOutCirc,
+            });
+        };
+        // ENERGY BAR (TOP SCREEN): HIDE. `renderable` only, so the game's own visible / opacity
+        // stay as it sets them (the 2nd screen's bar follows `visible`).
+        const barUpdate = Sprite_StressBar.prototype.update;
+        Sprite_StressBar.prototype.update = function () {
+            barUpdate.apply(this, arguments);
+            this.renderable = omorids.option("omoridsEnergyBarTop") === 0;
+        };
     },
 });
 /** The command window waiting for input: ATTACK/SKILL/… or FIGHT/RUN, else null. */

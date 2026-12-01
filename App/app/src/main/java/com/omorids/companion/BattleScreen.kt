@@ -170,7 +170,8 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit) {
                     },
                     color = skin.text, fontSize = 16.sp,
                 )
-                else -> Text("…", color = skin.dim, fontSize = 28.sp)
+                // While the game isn't asking for anything (attacks playing out): nothing.
+                else -> {}
             }
             if (back != null) BackButton { onCommand(-1) }
         }

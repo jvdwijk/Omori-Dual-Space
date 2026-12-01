@@ -125,7 +125,7 @@ private fun StatusScreen(s: GameState) {
         s.updates == 0L -> "Waiting for OMORI…"
         s.scene == "Scene_OmoriTitleScreen" -> "Load a save to begin."
         s.scene == "Scene_OmoriFile" -> "Choosing a save…"
-        else -> "…"
+        else -> "Loading…"
     }
     Box(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), contentAlignment = Alignment.Center) {
         GameWindow(padding = 24.dp) {

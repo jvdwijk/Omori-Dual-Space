@@ -7,15 +7,22 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.2.11** (versionCode 42; jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.0** (versionCode 43; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (investigated, not built yet)
+## Next round: player feedback 2026-12-01 (A–E built, F–K planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
+
+**A–E BUILT in 0.3.0 (versionCode 43), 2026-12-02.** Verified on device: clock option default
+0; all 13,263 English lines through the new backlog logic → 0 of 9,390 speaker lines keep the
+name ("…silly!" clean); test battle (save 2 in memory, switch 41 off by hand, never saved):
+bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN): HIDE" →
+`renderable` false, top bar gone, 2nd-screen bar still shown. E's hide is a new option
+`omoridsEnergyBarTop` (SHOW default).
 
 **Quick fixes (one build, ~1 h):**
 - **A. CLOCK & BATTERY default → OFF.** One value in `omorids.OPTIONS` (`def: 0`). Only
@@ -77,6 +84,24 @@ the session scratchpad, never into a repo) and live checks over CDP. In the sugg
   "STORY DIALOGUE (2ND SCREEN): LOGO / BACKLOG", so story scenes show the running dialogue
   instead of the logo. NPC lines (1–2 lines, non-cutscene files) never trigger it. Closing it
   by hand during a scene keeps it closed until the scene ends.
+
+**Extra feedback 2026-12-02 (logged, discuss when we get there):**
+- **L. No map in White Space.** It should feel eerie; the MAP panel takes that away. White
+  Space maps by editor name: 87 WHITESPACE, 308 / 388 WHITE SPACE (check for more, e.g. via
+  map names or a region/world signal — var 22 has no White Space value of its own). Removing
+  the map there is small (hide the MAP content by map id). Later idea (player): a soft white
+  static effect in its place — to be discussed.
+- **M. Tap the enemy to attack.** The player taps ATTACK on the 2nd screen, but still picks
+  the target with the controller. Research needed: the game has no mouse targeting either
+  (DisableMouse.js). Likely route: target picking is `Scene_Battle._enemyWindow`
+  (Window_BattleEnemy) → `select(i)` + `processOk()`, same as our command taps; the 2nd screen
+  would show the enemies (we already draw their sprites on MATCHUPS) as tap targets while
+  `back === "target"`. Open questions: layout, actor targets (snacks on friends), how it feels.
+- **N. Opening screen + setup for new players (later).** Today's MainActivity is three steps
+  (storage access, game folder, decryption key). Goal: as close to one tap as possible. Ideas
+  to research: auto-find the game folder (DroidDeck / common paths), read the key from the
+  player's Steam/DroidDeck install with root when available, clear fallbacks without root, a
+  friendlier first screen in the game's style.
 
 ## Pick up here next session (player feedback 2026-11-29, end of day)
 
