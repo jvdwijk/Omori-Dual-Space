@@ -59,6 +59,7 @@ class CompanionPresentation(
     private val onUseSnack: (Int, Int) -> Unit,
     private val onGear: (GearAction) -> Unit,
     private val onBattleVisible: (Boolean) -> Unit,
+    private val picture: StateFlow<BattlePicture?>,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +67,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture) }
         }
         setContentView(view)
     }
@@ -95,8 +96,10 @@ private fun CompanionScreen(
     onUseSnack: (Int, Int) -> Unit,
     onGear: (GearAction) -> Unit,
     onBattleVisible: (Boolean) -> Unit,
+    pictureFlow: StateFlow<BattlePicture?>,
 ) {
     val s by stateFlow.collectAsState()
+    val picture by pictureFlow.collectAsState()
     val map by mapFlow.collectAsState()
     val backlogOpen by backlogFlow.collectAsState()
     // Kept across battles, so you come back to the panel you left.
@@ -153,7 +156,37 @@ private fun CompanionScreen(
                 Ctx.STATUS -> StatusScreen(s)
             }
         }
+        // A big battle animation (RELEASE ENERGY…) plays here too, over the battle screen.
+        val p = picture
+        if (p != null && context == Ctx.BATTLE) BattlePictureOverlay(p)
     }
+    }
+}
+
+/**
+ * The game's current frame of a full-screen battle picture, from the player's own
+ * img/pictures, at the game's opacity, over a dimmed battle screen. Fit to the width (4:3).
+ */
+@Composable
+private fun BattlePictureOverlay(p: BattlePicture) {
+    val img = rememberGameImage(p.path)
+    val a = (p.opacity / 255f).coerceIn(0f, 1f)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        drawRect(Color.Black, alpha = a * 0.85f)
+        val sheet = img ?: return@Canvas
+        if (p.w <= 0 || p.h <= 0 || p.x + p.w > sheet.width || p.y + p.h > sheet.height) return@Canvas
+        val scale = minOf(size.width / p.w, size.height / p.h)
+        val dw = (p.w * scale).toInt()
+        val dh = (p.h * scale).toInt()
+        drawImage(
+            sheet,
+            srcOffset = androidx.compose.ui.unit.IntOffset(p.x, p.y),
+            srcSize = androidx.compose.ui.unit.IntSize(p.w, p.h),
+            dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - dw) / 2).toInt(), ((size.height - dh) / 2).toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(dw, dh),
+            alpha = a,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+        )
     }
 }
 

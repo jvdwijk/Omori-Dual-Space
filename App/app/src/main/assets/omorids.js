@@ -1461,6 +1461,54 @@ omorids.party = () =>
             .map((id) => ({ name: $dataSkills[id].name, cost: a.skillMpCost($dataSkills[id]) })),
     }));
 
+// ── 3k. Big battle animations on the 2nd screen ──────────────────────────────
+// RELEASE ENERGY (common event 912) and similar moments are a full-screen picture with custom
+// frames (Custom Picture Controls.js: setupPictureCustomFrames + setPictureAnimation, stepped
+// in Game_Picture.update; opacity faded by Move Picture). We mirror what the game shows: while
+// a battle has a picture whose current frame is screen-sized (≥ 600×440 of the 640×480 game),
+// its name, frame rect and opacity go to the app each game frame they change (so it stays in
+// step at any speed); the app draws the same crop from the player's own img/pictures.
+omorids.battlePicture = () => {
+    if (!$gameParty.inBattle()) return null;
+    const max = $gameScreen.maxPictures();
+    for (let id = max; id >= 1; id--) { // topmost first
+        const p = $gameScreen.picture(id);
+        if (!p || !p._frameData || !p.name()) continue;
+        const f = p.customFrame();
+        if (!f || f.width < 600 || f.height < 440) continue;
+        return { id: id, name: p.name(), x: f.x, y: f.y, w: f.width, h: f.height, opacity: Math.round(p.opacity()) };
+    }
+    return null;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-battle-picture",
+    patch: () => {
+        if (!window.omoridsNative || !omoridsNative.battlePicture) return;
+        let last = "";
+        const send = (json) => {
+            if (json === last) return;
+            last = json;
+            omoridsNative.battlePicture(json);
+        };
+        const update = Scene_Battle.prototype.update;
+        Scene_Battle.prototype.update = function () {
+            update.apply(this, arguments);
+            try {
+                const p = omorids.battlePicture();
+                send(p ? JSON.stringify(p) : "");
+            } catch (e) {}
+        };
+        // Leaving the battle (won, fled, game over): clear it.
+        const terminate = Scene_Battle.prototype.terminate;
+        Scene_Battle.prototype.terminate = function () {
+            send("");
+            return terminate.apply(this, arguments);
+        };
+    },
+});
+
 // ── 3j. Faraway day card ─────────────────────────────────────────────────────
 // The save menu's chapter (var 23, "THREE DAYS LEFT...") is only written by the save common
 // event (CE3 "★ Picnic Save") right before saving, so it lags behind the story between saves.

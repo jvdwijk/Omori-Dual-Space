@@ -152,7 +152,7 @@ class GameActivity : ComponentActivity() {
         val onBattleVisible: (Boolean) -> Unit = { v ->
             webView?.evaluateJavascript("window.omorids && omorids.setCompanionBattleVisible && omorids.setCompanionBattleVisible($v)", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture).also { it.show() }
     }
 
     /**

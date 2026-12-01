@@ -7,12 +7,12 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.5** (versionCode 48; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.6** (versionCode 49; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (A–H + P built, I–O planned)
+## Next round: player feedback 2026-12-01 (A–I + P built, J–O planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -85,7 +85,17 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   (1) card + buttons as one group, centred; (2) card higher, buttons right under it.
 
 **Bigger features:**
-- **I. Ultimate attack on the 2nd screen (~2 h).** RELEASE ENERGY = common event 912: picture
+- **I. Ultimate attack on the 2nd screen. BUILT in 0.3.6 (versionCode 49), 2026-12-02**, as a
+  mirror instead of a re-timed copy: omorids.js 3k finds, during a battle, the topmost
+  picture whose current custom frame is screen-sized (≥ 600×440), and sends name + frame rect +
+  opacity to `omoridsNative.battlePicture` on every game frame it changes (cleared on
+  Scene_Battle.terminate). `CompanionScreen` draws that crop from the player's img/pictures over
+  the battle screen (black scrim at 85 % × the game's opacity), fit to the panel. Stays in step
+  at any game speed; covers other full-screen frame animations built the same way too.
+  **Verified on device:** CE912 run in a test interpreter during a test battle (memory only):
+  frames 2560,0 → 640,960 → 1920,1440 → 2560,2400, opacity 175 → 255 → 196 → gone; screenshots
+  show OMORI, then the four friends, over the dimmed battle page, back to the page after.
+  Original plan: RELEASE ENERGY = common event 912: picture
   3 `release_energy[5x7]` (img/pictures, 3200×3360 → 640×480 cells, 5×7), frames
   0–20, 24–27 at 5 game frames each, then 28–34 at 6 each (~2.8 s), sound BA_release_energy.
   Plan: hook `Game_Screen.showPicture`; when the name matches a known full-screen battle

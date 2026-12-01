@@ -53,6 +53,9 @@ data class GameState(
 /** chapter: the save menu's chapter text, live ("THREE DAYS LEFT..."). phase: DAY, SUNSET or NIGHT. */
 data class FarawayDay(val chapter: String, val phase: String)
 
+/** One frame of a full-screen battle picture: image path, source rect, opacity 0–255. */
+data class BattlePicture(val path: String, val x: Int, val y: Int, val w: Int, val h: Int, val opacity: Int)
+
 /** kind: "save", "shop", "npc" or "obj" (see omorids.markerKind). label: tap name tag, "" for none. */
 data class Marker(val x: Int, val y: Int, val kind: String, val label: String = "", val id: Int = 0)
 
@@ -188,6 +191,22 @@ class OmoriDsBridge(
     private val onRumble: (ms: Int, amplitude: Int) -> Unit = { _, _ -> },
     private val sidebarInfo: () -> String = { "{}" },
 ) {
+    private val _picture = MutableStateFlow<BattlePicture?>(null)
+    /** A big battle animation the game is showing right now (omorids.js 3k), or null. */
+    val picture: StateFlow<BattlePicture?> = _picture
+
+    /** Called on every change (≤ once per game frame): JSON, or "" when there's none. */
+    @JavascriptInterface
+    fun battlePicture(json: String) {
+        _picture.value = if (json.isBlank()) null else try {
+            val o = JSONObject(json)
+            BattlePicture(
+                "img/pictures/" + o.getString("name"),
+                o.optInt("x"), o.optInt("y"), o.optInt("w"), o.optInt("h"), o.optInt("opacity", 255),
+            )
+        } catch (e: Exception) { null }
+    }
+
     /** Battery + clock format for the sidebar clock (WebView has no Battery Status API). */
     @JavascriptInterface
     fun sidebarInfo(): String = sidebarInfo.invoke()
