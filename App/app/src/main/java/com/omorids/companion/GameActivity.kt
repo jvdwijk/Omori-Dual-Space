@@ -147,7 +147,12 @@ class GameActivity : ComponentActivity() {
         val onQuestLine: (String) -> Unit = { id ->
             webView?.evaluateJavascript("window.omorids && omorids.playQuestLine(${org.json.JSONObject.quote(id)})", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear).also { it.show() }
+        // Is the companion's BATTLE page on screen? If not, the game shows its own battle
+        // buttons on the top screen again (omorids.js 3b3).
+        val onBattleVisible: (Boolean) -> Unit = { v ->
+            webView?.evaluateJavascript("window.omorids && omorids.setCompanionBattleVisible && omorids.setCompanionBattleVisible($v)", null)
+        }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible).also { it.show() }
     }
 
     /**

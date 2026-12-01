@@ -7,6 +7,13 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +58,7 @@ class CompanionPresentation(
     private val backlogOpen: kotlinx.coroutines.flow.MutableStateFlow<Boolean>,
     private val onUseSnack: (Int, Int) -> Unit,
     private val onGear: (GearAction) -> Unit,
+    private val onBattleVisible: (Boolean) -> Unit,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,7 +66,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible) }
         }
         setContentView(view)
     }
@@ -86,6 +94,7 @@ private fun CompanionScreen(
     backlogFlow: kotlinx.coroutines.flow.MutableStateFlow<Boolean>,
     onUseSnack: (Int, Int) -> Unit,
     onGear: (GearAction) -> Unit,
+    onBattleVisible: (Boolean) -> Unit,
 ) {
     val s by stateFlow.collectAsState()
     val map by mapFlow.collectAsState()
@@ -94,6 +103,25 @@ private fun CompanionScreen(
     var tab by remember { mutableStateOf(TravelTab.MAP) }
     // Context switch: the screen follows what the player is doing.
     val battle = s.battle
+    val context = when {
+        backlogOpen -> Ctx.BACKLOG
+        battle != null -> Ctx.BATTLE
+        s.player != null && s.mapId > 0 -> Ctx.TRAVEL
+        else -> Ctx.STATUS
+    }
+    // The last data of each context, so a screen animating away keeps drawing what it showed
+    // (a battle that just ended has no battle data any more).
+    var lastBattle by remember { mutableStateOf(battle) }
+    if (battle != null) lastBattle = battle
+    var lastTravel by remember { mutableStateOf(s) }
+    if (context == Ctx.TRAVEL) lastTravel = s
+    // Battle buttons are on this screen only while its BATTLE page is showing (omorids.js 3b3).
+    var battlePage by remember { mutableStateOf(true) }
+    val buttonsHere = context == Ctx.BATTLE && battlePage
+    LaunchedEffect(buttonsHere, context) {
+        // Outside battles nothing reads it; report true so the default is restored.
+        onBattleVisible(buttonsHere || context != Ctx.BATTLE && context != Ctx.BACKLOG)
+    }
     // The game's own font (OMORI_GAME2.ttf from the player's game folder) for everything here.
     val font = GameAssets.font ?: FontFamily.Default
     // OMORI_GAME2 draws much smaller than Roboto at the same size: scale all text up with it.
@@ -104,16 +132,32 @@ private fun CompanionScreen(
         LocalSkin provides Skin.forWorld(s.world),
     ) {
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = font)) {
-        when {
-            // Select opens the backlog over whatever the screen shows.
-            backlogOpen -> BacklogScreen(s.backlog) { backlogFlow.value = false }
-            battle != null -> BattleScreen(battle, onCommand)
-            s.player != null && s.mapId > 0 -> TravelingScreen(s, map, tab, { tab = it }, onQuestLine, onUseSnack, onGear)
-            else -> StatusScreen(s)
+        AnimatedContent(
+            targetState = context,
+            transitionSpec = {
+                // Into a battle: the battle screen grows in a little, like the game's battle
+                // intro; everything else cross-fades.
+                if (targetState == Ctx.BATTLE && initialState == Ctx.TRAVEL) {
+                    (fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.92f)) togetherWith fadeOut(tween(180))
+                } else {
+                    fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                }
+            },
+            label = "context",
+        ) { c ->
+            when (c) {
+                // Select opens the backlog over whatever the screen shows.
+                Ctx.BACKLOG -> BacklogScreen(s.backlog) { backlogFlow.value = false }
+                Ctx.BATTLE -> lastBattle?.let { BattleScreen(it, onCommand) { page -> battlePage = page } }
+                Ctx.TRAVEL -> TravelingScreen(lastTravel, map, tab, { tab = it }, onQuestLine, onUseSnack, onGear)
+                Ctx.STATUS -> StatusScreen(s)
+            }
         }
     }
     }
 }
+
+private enum class Ctx { STATUS, TRAVEL, BATTLE, BACKLOG }
 
 private const val GAME_FONT_SCALE = 1.35f
 

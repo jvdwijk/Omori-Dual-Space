@@ -87,10 +87,12 @@ private enum class BattleTab(val label: String) { MATCHUPS("MATCHUPS"), BATTLE("
  * right (HERO's emotion chart, only once the player owns it, item 136).
  */
 @Composable
-fun BattleScreen(b: Battle, onCommand: (Int) -> Unit = {}) {
+fun BattleScreen(b: Battle, onCommand: (Int) -> Unit = {}, onBattlePage: (Boolean) -> Unit = {}) {
     val tabs = BattleTab.entries.filter { it != BattleTab.CHART || b.emotionChart }
     var selected by rememberSaveable { mutableStateOf(BattleTab.BATTLE) }
     val tab = if (selected in tabs) selected else BattleTab.BATTLE
+    // The game shows its own buttons up top while the BATTLE page isn't on screen.
+    LaunchedEffect(tab) { onBattlePage(tab == BattleTab.BATTLE) }
     val skin = LocalSkin.current
     Column(
         Modifier

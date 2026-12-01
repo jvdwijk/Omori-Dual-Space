@@ -1105,7 +1105,18 @@ nwcompat.patches.push({
 //      but invisible; the companion draws the buttons. The game shows/hides the windows
 //      itself (startActorCommandSelection / startPartyCommandSelection), so we remember those
 //      calls and apply them only when the option is TOP SCREEN.
-omorids.commandsOnSecondScreen = () => omorids.option("omoridsBattleCommands") === 1;
+// The buttons are on the 2nd screen only while its BATTLE page is actually showing; on MATCHUPS,
+// CHART or the backlog the game's own windows come back up top, so A never presses a button
+// the player can't see (player's choice 2026-12-01). The app reports the page.
+omorids.companionBattleVisible = true;
+omorids.companionSwitchFrame = -999;
+omorids.setCompanionBattleVisible = (v) => {
+    v = !!v;
+    if (v === omorids.companionBattleVisible) return;
+    omorids.companionBattleVisible = v;
+    omorids.companionSwitchFrame = Graphics.frameCount;
+};
+omorids.commandsOnSecondScreen = () => omorids.option("omoridsBattleCommands") === 1 && omorids.companionBattleVisible;
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -1121,23 +1132,55 @@ nwcompat.patches.push({
             const update = p.update;
             p.update = function () {
                 update.apply(this, arguments);
-                if (omorids.commandsOnSecondScreen()) this.visible = false;
-                else if (this._omoridsShown !== undefined) this.visible = this._omoridsShown;
+                let want;
+                if (omorids.commandsOnSecondScreen()) want = 0;
+                else if (this._omoridsShown !== undefined) want = this._omoridsShown ? 1 : 0;
+                else return; // never touched by the game's show/hide yet: leave it alone
+                // Just after the 2nd screen's page changed: fade (~6 frames) instead of popping.
+                // Otherwise snap, like the game's own instant show/hide.
+                const fading = Graphics.frameCount - omorids.companionSwitchFrame < 20;
+                const a = this._omoridsAlpha === undefined ? want : this._omoridsAlpha;
+                this._omoridsAlpha = fading ? (want > a ? Math.min(want, a + 0.17) : Math.max(want, a - 0.17)) : want;
+                this.alpha = this._omoridsAlpha;
+                this.visible = this._omoridsAlpha > 0;
             };
         }
         // Energy bar: Scene_Battle.showPartyCommand slides it up to H − 140 to sit above
         // FIGHT/RUN. With those buttons on the 2nd screen it floated there, so send it straight
         // back to where the game introduces it (H − 56, hidePartyCommand's spot). startMove is
         // unique per object, so this replaces the game's slide.
+        // When the buttons come back up top (2nd screen left its BATTLE page), the bar goes back
+        // above them (H − 140), and down again when they leave.
+        const moveBar = (scene, y) => {
+            const bar = scene._stressBar;
+            // Always start a move, even to where it already is: startMove is unique per object,
+            // so this is also what cancels the game's own slide started just before.
+            if (!bar || !scene.move) return;
+            scene.move.startMove({
+                obj: bar, properties: ["y"], from: { y: bar.y }, to: { y: y },
+                durations: { y: 15 }, easing: Object_Movement.easeOutCirc,
+            });
+        };
         const showParty = Scene_Battle.prototype.showPartyCommand;
         Scene_Battle.prototype.showPartyCommand = function () {
             showParty.apply(this, arguments);
-            if (!omorids.commandsOnSecondScreen() || !this._stressBar || !this.move) return;
-            const bar = this._stressBar;
-            this.move.startMove({
-                obj: bar, properties: ["y"], from: { y: bar.y }, to: { y: Graphics.height - 56 },
-                durations: { y: 15 }, easing: Object_Movement.easeOutCirc,
-            });
+            this._omoridsPartyUp = true;
+            this._omoridsSecond = omorids.commandsOnSecondScreen();
+            if (this._omoridsSecond) moveBar(this, Graphics.height - 56);
+        };
+        const hideParty = Scene_Battle.prototype.hidePartyCommand;
+        Scene_Battle.prototype.hidePartyCommand = function () {
+            this._omoridsPartyUp = false;
+            return hideParty.apply(this, arguments);
+        };
+        const battleUpdate = Scene_Battle.prototype.update;
+        Scene_Battle.prototype.update = function () {
+            battleUpdate.apply(this, arguments);
+            if (!this._omoridsPartyUp) return;
+            const second = omorids.commandsOnSecondScreen();
+            if (second === this._omoridsSecond) return;
+            this._omoridsSecond = second;
+            moveBar(this, Graphics.height - (second ? 56 : 140));
         };
         // ENERGY BAR (TOP SCREEN): HIDE. `renderable` only, so the game's own visible / opacity
         // stay as it sets them (the 2nd screen's bar follows `visible`).

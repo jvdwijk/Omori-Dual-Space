@@ -7,12 +7,12 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.0** (versionCode 43; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.3** (versionCode 46; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (A–E built, F–K planned)
+## Next round: player feedback 2026-12-01 (A–G built, H–N planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -23,6 +23,22 @@ name ("…silly!" clean); test battle (save 2 in memory, switch 41 off by hand, 
 bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN): HIDE" →
 `renderable` false, top bar gone, 2nd-screen bar still shown. E's hide is a new option
 `omoridsEnergyBarTop` (SHOW default).
+
+**F + G BUILT in 0.3.1–0.3.3 (versionCode 44–46), 2026-12-02.**
+- F: `CompanionScreen` switches context (STATUS / TRAVEL / BATTLE / BACKLOG) through
+  `AnimatedContent`: travel → battle fades + grows in from 0.92 (260 ms), the rest cross-fades.
+  The leaving screen keeps its last data (lastBattle / lastTravel). Not caught on screenshots
+  (the switch lands ~2 s into the battle start, the animation is 260 ms): check by eye.
+- G: the app reports whether its BATTLE page is on screen (`BattleScreen` tab + backlog →
+  `omorids.setCompanionBattleVisible`). Off → `commandsOnSecondScreen()` is false: the game's
+  FIGHT/RUN or ATTACK… windows show up top again (alpha fade ~6 frames right after a switch,
+  instant otherwise) and the energy bar goes back above them (H − 140); on → hidden again,
+  bar back to H − 56. Bug found + fixed on the way (0.3.3): skipping the bar move when it was
+  already at H − 56 left the game's slide to H − 140 running at battle start.
+- **Verified on device** (test battle, save 2 in memory, never saved): battle start bar 424;
+  swipe to MATCHUPS → FIGHT/RUN up top, bar 340 (screenshot: game's own layout); back → hidden,
+  bar 424; SELECT backlog → up top, close → hidden; on MATCHUPS, A → FIGHT runs and ATTACK /
+  SKILL / SNACK / TOY show up top (screenshot).
 
 **Quick fixes (one build, ~1 h):**
 - **A. CLOCK & BATTERY default → OFF.** One value in `omorids.OPTIONS` (`def: 0`). Only
@@ -102,6 +118,15 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   to research: auto-find the game folder (DroidDeck / common paths), read the key from the
   player's Steam/DroidDeck install with root when available, clear fallbacks without root, a
   friendlier first screen in the game's style.
+
+- **O. Auto text waits too long at mid-line stops.** The wait is computed from the WHOLE
+  message length (`$gameMessage.allText()`), also at OMORI's `\!` stops inside a line, so a
+  long line with several stops waits the full time at each one. Fix: base the wait on the text
+  shown since the last stop (Window_Message's `_textState.index` at pause time vs the previous
+  pause), keep the 60-frame minimum. Checked 2026-12-02: a real A press does reset the timer
+  (each pause starts its own count; `_omoridsPauseAt` cleared on a press).
+- **P. CHART zoomed in more** (player, 2026-12-02): too much blue space around HERO's chart
+  on the battle CHART page.
 
 ## Pick up here next session (player feedback 2026-11-29, end of day)
 
