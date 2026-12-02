@@ -70,6 +70,7 @@ object SteamAccount {
         prefs = p
         filesDir = context.applicationContext.filesDir
         AchievementList.filesDir = filesDir
+        AchievementList.assets = context.applicationContext.assets
         val login = loadLogin()
         _state.value = State(account = login?.first, onSteam = p.getStringSet("onSteam", emptySet())!!.toSet())
     }

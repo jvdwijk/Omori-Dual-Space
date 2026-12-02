@@ -1529,8 +1529,29 @@ world 0 (unset, e.g. on the title screen) is labelled Dream World.
 - **Verified on the Thor (0.4.12):** button fits, panel opens with 84 / 66 from the cache, icons
   load, hidden one shows ???, close returns to the menu. Not yet: the quiet re-unlock (needs an
   in-play unlock), controller navigation by hand, Y reveal by hand.
-- Next (agreed): 2nd-screen unlock card (icon, name, rumble, Steam status) and the selected
-  deed shown large on the 2nd screen while DEEDS is open.
+- 0.4.13: the four title commands centred on the game (player: the +16 cursor offset looked
+  off-centre).
+- **2nd screen, 0.4.14–0.4.15 (versionCode 79–80):** `DeedViews.kt`. (1) While DEEDS is open,
+  `state.deed` (omorids.deedView: selected item, ??? for a locked secret unless Y) → Ctx.DEEDS:
+  the icon at 192 dp + name, description, status in a game window. (2) A new unlock (the
+  unlockAchievement wrapper, only when nwcompat's popup actually showed) sets
+  `omorids.deedUnlock {seq, at, name, desc, icon, steam: 0 goes to Steam / 1 already there /
+  2 not signed in}` + a rumble (180 ms); the poller sends it for 8 s only, and a card drops in
+  from the top over any screen for 5.5 s. Icons via `rememberDeedIcon` (AchievementList cache,
+  FilterQuality.None).
+- **Verified on the Thor (0.4.15):** DEEDS open → the 2nd screen shows the selected deed large;
+  a pretend unlock (display data only, nothing unlocked, nothing sent) → the card drops in, fits
+  the width, leaves by itself. Not yet: a real unlock in play (card + rumble + popup choice).
+- **Feedback round, 0.4.16 (versionCode 81):** (1) Not signed in / no DroidDeck: DEEDS uses
+  nwcompat's own list (vendor `node/achievements.js`, MIT, copied to assets as
+  `omorids/nwcompat-achievements.js` by copyNwcompat; parsed in AchievementList, names in "…"
+  or '…' — 2 entries use single quotes). 84 with names, descriptions, icons; no secret flags,
+  so every locked one counts as secret; unlocked = this app's nwcompat.json; status "UNLOCKED
+  (SIGN IN TO SEND TO STEAM)". Unlocks still record locally and go to Steam on the first sync
+  after signing in. (2) Sorted: unlocked first, then locked, game order within each.
+  (3) The reveal key is the Thor's X (RPG Maker "shift"): hint says "X: SHOW SECRETS".
+  Verified: sort 66 then 18; offline list 84/84 with icons + descriptions (cache moved aside
+  and put back); header shows X.
 
 **Status: achievements do NOT reach Steam in the native app.** Verified in
 `vendor/nwcompat/node/greenworks.js`: `activateAchievement` only sets

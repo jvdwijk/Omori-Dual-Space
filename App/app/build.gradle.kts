@@ -15,6 +15,13 @@ val copyNwcompat by tasks.registering(Sync::class) {
     from(nwcompatDir.resolve("dist")) {
         include("bundle.js")
     }
+    // nwcompat's own achievement list (names, descriptions, icon links): the DEEDS list when
+    // the player isn't signed in to Steam (AchievementList.kt).
+    from(nwcompatDir.resolve("node")) {
+        include("achievements.js")
+        into("omorids")
+        rename { "nwcompat-achievements.js" }
+    }
     from(nwcompatDir.resolve("nwcompat-loader-main.js")) {
         into("js")
         rename { "main.js" }
@@ -35,8 +42,8 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 78
-        versionName = "0.4.13"
+        versionCode = 81
+        versionName = "0.4.16"
     }
 
     buildTypes {

@@ -53,6 +53,10 @@ data class GameState(
     val storyKind: Int = 0,
     /** What to show for it, after the CUTSCENES / LONG DIALOGUE options: 0 normal, 1 logo, 2 dialogue. */
     val storyView: Int = 0,
+    /** The deed selected in the title's DEEDS panel while it's open (omorids.js 3n), else null. */
+    val deed: Deed? = null,
+    /** The last deed the game unlocked; a new [DeedUnlock.seq] = show the card. */
+    val deedUnlock: DeedUnlock? = null,
     val updates: Long = 0,
 )
 
@@ -372,7 +376,13 @@ class OmoriDsBridge(
             whiteSpace = o.optBoolean("whiteSpace"),
             storyKind = o.optInt("storyKind"),
             storyView = o.optInt("storyView"),
-            day = o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase")) },
+            deed = o.optJSONObject("deed")?.let { d ->
+                Deed(d.optString("name"), d.optString("desc"), d.optString("icon"), d.optString("status"), d.optBoolean("unlocked"))
+            },
+            deedUnlock = o.optJSONObject("deedUnlock")?.let { u ->
+                DeedUnlock(u.optInt("seq"), u.optString("name"), u.optString("desc"), u.optString("icon"), u.optInt("steam"))
+            },
+            day =o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase")) },
             lastUse = o.optJSONObject("lastUse")?.let { u ->
                 UseResult(
                     seq = u.optInt("seq"), item = u.optString("item"), ok = u.optBoolean("ok"),

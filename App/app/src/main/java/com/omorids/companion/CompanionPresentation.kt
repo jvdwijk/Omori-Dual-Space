@@ -121,6 +121,7 @@ private fun CompanionScreen(
         backlogOpen -> Ctx.BACKLOG
         battle != null -> Ctx.BATTLE
         storyShow != 0 -> Ctx.STORY
+        s.deed != null -> Ctx.DEEDS
         s.player != null && s.mapId > 0 -> Ctx.TRAVEL
         else -> Ctx.STATUS
     }
@@ -130,6 +131,8 @@ private fun CompanionScreen(
     if (battle != null) lastBattle = battle
     var lastTravel by remember { mutableStateOf(s) }
     if (context == Ctx.TRAVEL) lastTravel = s
+    var lastDeed by remember { mutableStateOf(s.deed) }
+    if (s.deed != null) lastDeed = s.deed
     // Battle buttons are on this screen only while its BATTLE page is showing (omorids.js 3b3).
     var battlePage by remember { mutableStateOf(true) }
     val buttonsHere = context == Ctx.BATTLE && battlePage
@@ -175,9 +178,13 @@ private fun CompanionScreen(
                 ) { dialogue ->
                     if (dialogue) BacklogScreen(s.backlog) { storyClosed = true } else StoryScreen()
                 }
+                Ctx.DEEDS -> lastDeed?.let { DeedScreen(it) }
                 Ctx.STATUS -> StatusScreen(s)
             }
         }
+        // A deed just unlocked: a card over whatever shows (the game sends it for 8 s only).
+        val u = s.deedUnlock
+        if (u != null) androidx.compose.runtime.key(u.seq) { DeedUnlockCard(u) }
         // A big battle animation (RELEASE ENERGY…) plays here too, over the battle screen.
         val p = picture
         if (p != null && context == Ctx.BATTLE) BattlePictureOverlay(p)
@@ -215,7 +222,7 @@ private fun BattlePictureOverlay(p: BattlePicture) {
     }
 }
 
-private enum class Ctx { STATUS, TRAVEL, STORY, BATTLE, BACKLOG }
+private enum class Ctx { STATUS, TRAVEL, STORY, BATTLE, BACKLOG, DEEDS }
 
 /**
  * During story scenes: nothing but OMORI's title logo on black, so the 2nd screen doesn't pull

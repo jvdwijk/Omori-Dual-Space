@@ -52,10 +52,41 @@ object AchievementList {
             out.put("cachedAt", o.optLong("time"))
         }
         if (list.length() == 0) {
-            // No Steam list yet (not signed in): only what was unlocked here, by id.
-            for (id in local.sorted()) list.put(JSONObject().put("id", id).put("name", id).put("desc", "").put("hidden", false).put("here", true).put("steamAt", 0L))
+            // No Steam list (never signed in): nwcompat's own list (names, descriptions, icons;
+            // no secret flags, so every locked one counts as a secret), unlocks from this app.
+            val known = HashSet<String>()
+            for (n in nwcompatList()) {
+                known += n.id
+                list.put(JSONObject().put("id", n.id).put("name", n.name).put("desc", n.desc)
+                    .put("hidden", true).put("icon", n.icon).put("iconGray", "").put("steamAt", 0L).put("here", n.id in local))
+            }
+            for (id in local.sorted()) if (id !in known) list.put(JSONObject().put("id", id).put("name", id).put("desc", "").put("hidden", false).put("here", true).put("steamAt", 0L))
+            out.put("offline", true)
         }
-        return out.put("list", list).toString()
+        // Unlocked first, then locked (player, 2026-12-02); game order within each group.
+        val items = List(list.length()) { list.getJSONObject(it) }
+        val sorted = items.sortedBy { if (it.optLong("steamAt") > 0 || it.optBoolean("here")) 0 else 1 }
+        return out.put("list", JSONArray(sorted)).toString()
+    }
+
+    @Volatile var assets: android.content.res.AssetManager? = null
+    private class NwItem(val id: String, val name: String, val desc: String, val icon: String)
+    private var nwCache: List<NwItem>? = null
+
+    /** OMORI's entries in nwcompat's achievements.js (MIT, shipped as omorids/nwcompat-achievements.js). */
+    private fun nwcompatList(): List<NwItem> {
+        nwCache?.let { return it }
+        val text = runCatching { assets?.open("omorids/nwcompat-achievements.js")?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() ?: return emptyList()
+        val block = text.substringAfter("omori:", "").let { b ->
+            // up to the next top-level game entry ("    name: {" at 4 spaces), if any
+            Regex("""\n {4}\w+: \{""").find(b)?.let { b.substring(0, it.range.first) } ?: b
+        }
+        // name/description in "..." or '...' (two OMORI entries use single quotes)
+        val item = Regex("""(\w+): \{\s*name: (["'])((?:(?!\2)[^\\]|\\.)*)\2,\s*description: (["'])((?:(?!\4)[^\\]|\\.)*)\4,\s*img: "[^"]*/([0-9a-f]{40}\.jpg)"""")
+        val unescape = { s: String -> s.replace("\\\"", "\"").replace("\\'", "'").replace("\\\\", "\\") }
+        val out = item.findAll(block).map { m -> NwItem(m.groupValues[1], unescape(m.groupValues[3]), unescape(m.groupValues[5]), m.groupValues[6]) }.toList()
+        nwCache = out
+        return out
     }
 
     /** Ids unlocked on the Steam account (from the cached list), for the re-show setting. */

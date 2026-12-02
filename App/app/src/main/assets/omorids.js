@@ -1888,6 +1888,9 @@ nwcompat.patches.push({
                     battle: inBattle ? omorids.battleState() : null,
                     backlog: omorids.backlog.slice(-30),
                 };
+                // Deeds (3n): the panel's selection while DEEDS is open; a fresh unlock for 8 s.
+                if (omorids.deedView) state.deed = omorids.deedView();
+                if (omorids.deedUnlock && Date.now() - omorids.deedUnlock.at < 8000) state.deedUnlock = omorids.deedUnlock;
                 // Traveling data, whenever a map is loaded (also behind the pause menu).
                 if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
                     omorids.pushMapIfChanged();
@@ -1934,7 +1937,7 @@ nwcompat.patches.push({
 //        NEW ONLY, an id the Steam account already has is recorded silently (no popup).
 //     b) Title screen: a 4th command, DEEDS, opens a panel over the title (like
 //        OPTIONS does): count, a grid of icons, and the selected one's name + description.
-//        Hidden ones (82 of 84 in OMORI) stay "???" until unlocked; Y (shift) reveals them.
+//        Hidden ones (82 of 84 in OMORI) stay "???" until unlocked; the Thor's X (RPG Maker "shift") reveals them.
 omorids.achievements = () => {
     try {
         const lang = (typeof LanguageManager !== "undefined" && LanguageManager._language) || "en";
@@ -1965,7 +1968,21 @@ nwcompat.patches.push({
                     return;
                 }
             }
-            return unlock.call(this, id, callback, errorcallback);
+            const wasNew = !!saved && saved[id] !== true;
+            const r = unlock.call(this, id, callback, errorcallback);
+            // A popup showed (new in this app): the 2nd screen gets a card too, with a buzz.
+            if (wasNew && saved[id] === true) {
+                const data = omorids.achievements();
+                const item = data.list.find((a) => a.id === id) || { name: id, desc: "", icon: "" };
+                omorids.deedUnlock = {
+                    seq: (omorids.deedUnlock ? omorids.deedUnlock.seq : 0) + 1,
+                    at: Date.now(),
+                    name: item.name, desc: item.desc, icon: item.icon || "",
+                    steam: !data.signedIn ? 2 : item.steamAt > 0 ? 1 : 0,
+                };
+                omorids.rumble(180, 200);
+            }
+            return r;
         };
 
         if (typeof Scene_OmoriTitleScreen === "undefined") return;
@@ -1984,7 +2001,7 @@ nwcompat.patches.push({
             const done = data.list.filter(isUnlocked).length;
             this.drawText("DEEDS", 8, -4, 300);
             this.contents.fontSize = 20;
-            const hint = data.list.length === 0 ? "" : reveal ? "Y: HIDE SECRETS" : "Y: SHOW SECRETS";
+            const hint = data.list.length === 0 ? "" : reveal ? "X: HIDE SECRETS" : "X: SHOW SECRETS";
             this.drawText(hint, 0, -2, this.contents.width - 120, "right");
             this.contents.fontSize = 26;
             this.drawText(data.list.length ? done + " / " + data.list.length : "", 0, -4, this.contents.width - 8, "right");
@@ -2112,7 +2129,7 @@ nwcompat.patches.push({
                 const d = new Date(a.steamAt * 1000);
                 status = "UNLOCKED " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
             } else if (a.here) {
-                status = "UNLOCKED (GOING TO STEAM)";
+                status = this._offline ? "UNLOCKED (SIGN IN TO SEND TO STEAM)" : "UNLOCKED (GOING TO STEAM)";
             }
             this.drawText(status, 0, -6, this.contents.width - 4, "right");
             this.contents.fontSize = 20;
@@ -2128,6 +2145,30 @@ nwcompat.patches.push({
             }
             if (line) lines.push(line);
             lines.slice(0, 3).forEach((l, i) => this.drawText(l, tx, 24 + i * 24, maxW));
+        };
+
+        /** The selected deed while the DEEDS panel is open, for the 2nd screen; else null. */
+        omorids.deedView = () => {
+            const s = SceneManager._scene;
+            if (!s || !s._achPanel || s._achPanel._target !== 0 || !s._achGrid) return null;
+            const a = s._achGrid.item();
+            if (!a) return null;
+            const on = isUnlocked(a);
+            const secret = a.hidden && !on && !s._achGrid.reveal;
+            let status = "LOCKED";
+            if (a.steamAt > 0) {
+                const d = new Date(a.steamAt * 1000);
+                status = "UNLOCKED " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+            } else if (a.here) {
+                status = s._achData && s._achData.offline ? "UNLOCKED (SIGN IN TO SEND TO STEAM)" : "UNLOCKED (GOING TO STEAM)";
+            }
+            return {
+                name: secret ? "???" : a.name,
+                desc: secret ? "Hidden achievement." : a.desc,
+                icon: on ? a.icon : (a.iconGray || a.icon),
+                status: status,
+                unlocked: on,
+            };
         };
 
         // --- title command ---
@@ -2195,6 +2236,7 @@ nwcompat.patches.push({
             this._achGrid.reveal = false;
             this._achHeader.setData(this._achData, false);
             this._achGrid.setData(this._achData);
+            this._achInfo._offline = !!this._achData.offline;
             if (!this._achData.list.length) this._achInfo.setItem(null);
             this.omoridsSlideCommands(Graphics.height);
             this._achPanel._target = 0;
