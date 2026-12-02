@@ -82,6 +82,11 @@ class GameWebView(
                 return null
             }
 
+            // Steam achievement icons, cached on the device (AchievementList.icon).
+            if (path.startsWith("omorids-ach/")) {
+                val f = AchievementList.icon(path.removePrefix("omorids-ach/")) ?: return null
+                return WebResourceResponse("image/jpeg", null, FileInputStream(f))
+            }
             val stream = when {
                 path in assetFiles -> assets.open(path)
                 else -> {

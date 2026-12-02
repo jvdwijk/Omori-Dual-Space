@@ -226,6 +226,7 @@ class OmoriDsBridge(
     private val onSpeed: (Double) -> Unit,
     private val onRumble: (ms: Int, amplitude: Int) -> Unit = { _, _ -> },
     private val sidebarInfo: () -> String = { "{}" },
+    private val achievements: (String) -> String = { "{\"list\":[]}" },
 ) {
     private val _picture = MutableStateFlow<BattlePicture?>(null)
     /** A big battle animation the game is showing right now (omorids.js 3k), or null. */
@@ -273,6 +274,10 @@ class OmoriDsBridge(
             },
         )
     }
+
+    /** OMORI's achievement list + unlock state for the ACHIEVEMENTS screen (AchievementList). */
+    @JavascriptInterface
+    fun achievements(lang: String): String = achievements.invoke(lang)
 
     /** Battery + clock format for the sidebar clock (WebView has no Battery Status API). */
     @JavascriptInterface

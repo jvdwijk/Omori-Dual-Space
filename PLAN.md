@@ -1504,7 +1504,33 @@ world 0 (unset, e.g. on the title screen) is labelled Dream World.
 - **Sign-in VERIFIED (0.4.6, 2026-12-02):** QR sign-in → "up to date (66 of 84)"; force-stop +
   relaunch → still signed in; Send now → silent logOn, no QR, same answer. Prefs file holds only
   `login` (encrypted, no plain JWT) + `onSteam`. Small wording bug: the first sync right after
-  the QR also says "Signed in without a QR code". Still open: a real new unlock.
+  the QR also says "Signed in without a QR code" (fixed in 0.4.7). Still open: a real new unlock.
+
+**DEEDS (achievement list) + quiet re-unlocks, 0.4.7–0.4.12 (versionCode 72–77), 2026-12-02.**
+- Steam's schema (from ClientGetUserStatsResponse, binary KeyValues) has everything: per bit
+  `name`, `display.name/desc` (english, japanese, koreana, schinese), `display.hidden`,
+  `display.icon` / `icon_gray` (jpg names on Steam's public CDN
+  `cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/1150690/<name>`, no CORS
+  header). 84 achievements in stats 1–3 (32/32/20 bits); stat 4 = INT ACHIEVEMENTS_COUNT.
+  **82 of 84 are hidden.** SteamAccount caches it as `files/steam_achievements.json` (schema
+  tree + unlock times) on every read; nothing ships with the app.
+- `AchievementList.kt`: list JSON for the game (`omoridsNative.achievements(lang)`), Steam
+  language from the game's; icons fetched once into `files/ach_icons/`, served to the WebView at
+  `http://game/omorids-ach/<name>` (GameWebView). Load them with a plain `Image`, not
+  `Bitmap.load` (that asks for the encrypted `.rpgmvp` version).
+- omorids.js 3n: (a) `Game_System.unlockAchievement` wrapper: with OPTIONS → ACHIEVEMENT
+  POPUPS: NEW ONLY (default; player asked for the setting), an id already on the Steam account is
+  recorded in nwcompat.json silently (no popup); ALWAYS = nwcompat's popup as before.
+  (b) Title: 4th command **DEEDS** (player's word; "ACHIEVEMENTS" didn't fit 640 px), gap 44.
+  Panel slides in over the title like OPTIONS: header "DEEDS  66 / 84" + "Y: SHOW SECRETS",
+  8×3 icon grid (own selection frame: the window cursor sat off-centre in OMORI's skin), info box
+  with the big icon, name, description, "UNLOCKED <date>" / "LOCKED" / "UNLOCKED (GOING TO
+  STEAM)". Hidden + locked = "???" until Y. B closes; commands slide back.
+- **Verified on the Thor (0.4.12):** button fits, panel opens with 84 / 66 from the cache, icons
+  load, hidden one shows ???, close returns to the menu. Not yet: the quiet re-unlock (needs an
+  in-play unlock), controller navigation by hand, Y reveal by hand.
+- Next (agreed): 2nd-screen unlock card (icon, name, rumble, Steam status) and the selected
+  deed shown large on the 2nd screen while DEEDS is open.
 
 **Status: achievements do NOT reach Steam in the native app.** Verified in
 `vendor/nwcompat/node/greenworks.js`: `activateAchievement` only sets

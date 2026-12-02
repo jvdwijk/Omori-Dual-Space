@@ -68,6 +68,8 @@ object SteamAccount {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences("omorids_steam", Context.MODE_PRIVATE)
         prefs = p
+        filesDir = context.applicationContext.filesDir
+        AchievementList.filesDir = filesDir
         val login = loadLogin()
         _state.value = State(account = login?.first, onSteam = p.getStringSet("onSteam", emptySet())!!.toSet())
     }
@@ -175,6 +177,7 @@ object SteamAccount {
                             if (r.eresult != EResult.OK.code()) { finish(error = "Steam didn't send OMORI's achievements (result ${r.eresult})."); return }
                             val names = schemaNames(r)
                             val unlocked = unlockedNames(r, names)
+                            cacheSchema(r)
                             if (phase == 2) {
                                 val confirmed = ids.filter { it in unlocked }.toSet()
                                 saveOnSteam(confirmed)
@@ -272,6 +275,29 @@ object SteamAccount {
             update { it.copy(error = "${e.javaClass.simpleName}: ${e.message}") }
         } finally {
             update { it.copy(running = false, qrUrl = null, step = "") }
+        }
+    }
+
+    private var filesDir: java.io.File? = null
+
+    /**
+     * Keeps Steam's achievement schema (as a JSON tree) and the account's unlock times in the
+     * app's private storage, for the achievements list (works offline afterwards).
+     */
+    private fun cacheSchema(r: CMsgClientGetUserStatsResponse) {
+        val dir = filesDir ?: return
+        runCatching {
+            val kv = KeyValue()
+            if (r.hasSchema()) kv.tryReadAsBinary(ByteArrayInputStream(r.schema.toByteArray()))
+            fun toJson(k: KeyValue): Any = if (k.children.isEmpty()) (k.value ?: "") else JSONObject().apply { k.children.forEach { c -> put(c.name ?: "", toJson(c)) } }
+            val unlocks = JSONObject()
+            for (block in r.achievementBlocksList) {
+                val o = JSONObject()
+                block.unlockTimeList.forEachIndexed { b, t -> if (t != 0) o.put(b.toString(), t.toLong() and 0xFFFFFFFFL) }
+                unlocks.put(block.achievementId.toString(), o)
+            }
+            val out = JSONObject().put("time", System.currentTimeMillis()).put("schema", toJson(kv)).put("unlocks", unlocks)
+            java.io.File(dir, "steam_achievements.json").writeText(out.toString(1))
         }
     }
 

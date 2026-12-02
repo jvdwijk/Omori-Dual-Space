@@ -63,7 +63,9 @@ class GameActivity : ComponentActivity() {
             },
             onRumble = ::rumble,
             sidebarInfo = ::sidebarInfo,
+            achievements = { lang -> AchievementList.json(gameDir, lang) },
         )
+        SteamAccount.init(this)
         GameAssets.init(gameDir)
         val nwcompat = NwCompatBridge(gameDir, filesDir.path, key, BuildConfig.VERSION_NAME)
         val view = GameWebView(this, gameDir, nwcompat, omorids)
