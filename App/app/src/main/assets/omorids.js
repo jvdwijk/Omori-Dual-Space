@@ -57,9 +57,19 @@ nwcompat.patches.push({
         const STEP = 1 / 60;
         let last = 0;
         let acc = 0;
+        let lastWall = 0;
         // Must be in place before SceneManager.initGraphics binds `this.update` to the
         // ticker (that happens in SceneManager.run, right after the onload patches).
         SceneManager.update = function () {
+            // OMORI counts playtime with Date.now() (GTP_OmoriFixes Playtime_Manager), so time
+            // spent suspended (Home, sleep) would count as played. No update for over 2 s =
+            // away: move its start point along. Wall clock, as performance.now() can stop in sleep.
+            const wall = Date.now();
+            const away = lastWall ? wall - lastWall : 0;
+            lastWall = wall;
+            if (away > 2000 && typeof Playtime_Manager !== "undefined" && Playtime_Manager.accumulator > 0) {
+                Playtime_Manager.accumulator = Math.min(wall, Playtime_Manager.accumulator + away);
+            }
             const now = performance.now();
             let dt = last ? (now - last) / 1000 : STEP;
             last = now;
@@ -1877,6 +1887,7 @@ nwcompat.patches.push({
                     omoridsNative.setAtlas(JSON.stringify(out));
                     atlasSent = true;
                 }
+                if (document.hidden) return; // suspended: nothing to show
                 const scene = SceneManager._scene ? SceneManager._scene.constructor.name : null;
                 const inBattle = typeof $gameParty !== "undefined" && $gameParty ? $gameParty.inBattle() : false;
                 const state = {

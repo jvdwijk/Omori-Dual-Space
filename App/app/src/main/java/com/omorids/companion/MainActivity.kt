@@ -52,6 +52,11 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Opened from the launcher while the game is suspended: straight back into it.
+        if (GameActivity.resumable) {
+            launchGame()
+            return
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 SetupScreen(
@@ -422,8 +427,8 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
                 Text("Saves", fontSize = 22.sp, color = Color.White)
                 Text(
                     (if (localSlots.isEmpty()) "No saves yet. " else "On this device: " + SaveBackup.describe(localSlots.map { "file$it.rpgsave" }) + ". ") +
-                        "OMORI has no Steam Cloud, so back them up to a folder (Downloads, a USB stick, a Drive folder). " +
-                        "The files also work in OMORI on a PC: put them in its www/save folder.",
+                        "OMORI has no Steam Cloud, so back them up to a folder, for example Documents/OMORI. " +
+                        "On a PC, OMORI keeps its saves in www/save (loading these there isn't tested yet).",
                     color = Color.Gray,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

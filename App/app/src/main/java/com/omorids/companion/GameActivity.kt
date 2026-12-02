@@ -29,13 +29,16 @@ class GameActivity : ComponentActivity() {
     private val backlogOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     companion object {
+        @Volatile private var current: GameActivity? = null
         /** The game is open (the setup screen won't restore saves under it). */
-        @Volatile var running = false
+        val running get() = current != null
+        /** A suspended game the player can go back to (not one that is closing). */
+        val resumable get() = current?.isFinishing == false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        running = true
+        current = this
         pad.onSelect = { backlogOpen.value = !backlogOpen.value }
         val prefs = Prefs(this)
         val gameDir = prefs.gameDir
@@ -122,7 +125,8 @@ class GameActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        running = false
+        // A game still closing must not clear the flag of a newly started one.
+        if (current === this) current = null
         webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.4.3** (versionCode 68; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.4.18** (versionCode 83; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -1606,6 +1606,28 @@ auto-synced folder (Syncthing/Drive) later on top of backup/restore.
 - **Verified on the Thor:** backup to Documents/OMORI → 7 files, sha256 identical; restore of the
   same backup (newest subfolder auto-picked) → saves identical, config/nwcompat untouched, safety
   copy made. Not yet: a save from here loading in the PC game (expected: same RPG Maker files).
+- **0.4.18:** restore refusal tested with the game running behind the setup screen ("Close the
+  game first, then restore."). Saves text no longer suggests Downloads or claims PC use works.
+
+### 11.20 Suspend and resume (2026-12-02, 0.4.18 / versionCode 83)
+
+Measured on 0.4.17: Home already froze the game (frame count stopped, WebAudio suspended, same
+page), but (1) reopening from the launcher put the setup screen on top of the running game,
+(2) playtime kept counting: GTP_OmoriFixes' `Playtime_Manager` uses Date.now(), so a night
+suspended would have added hours to the save.
+- `MainActivity.onCreate`: `GameActivity.resumable` → straight back into the game (singleTask).
+  The setup screen is reachable again after quitting the game.
+- `GameActivity.current` replaces the static `running` flag (a closing game can't clear a new one's).
+- omorids.js 1a: more than 2 s without a game update (wall clock) = away →
+  `Playtime_Manager.accumulator` moves along. The 250 ms state poller skips while `document.hidden`.
+- **Verified on the Thor:** Home 20 s → launcher → same session, sound running, 2nd screen back,
+  D-pad moves OMORI, playtime skips the time away; background CPU 0–0.6 %; Quit → launcher → setup
+  screen; save files identical before/after.
+- **Sleep/wake VERIFIED (2026-12-02, player + CDP):** power button, 4 min 42 s paused, plugged in: same session, audio running,
+  2nd screen back; 310 s of clock time, 28 s on screen, playtime +28 s (01:37:08 to 01:37:36).
+- **Not tested:** a long sleep (hours) on battery.
+- **Limit:** if Android ends the app in the background, the game restarts from the last save. No
+  hidden save is made (player's decision, 11.16).
 
 ### 11.10 Battle screen v1 + roadmap items (2026-11-29, app 0.2.2 / versionCode 6)
 
@@ -1779,7 +1801,7 @@ the second screen, Steam achievement/save sync.
 5. **Rumble** (Thor has a motor): on hits, QTEs, the battle "double damage" sound cue.
 
 **App / platform:**
-- Suspend on close/sleep and instant resume (WebView pause/resume; never a hidden save).
+- Suspend on close/sleep and instant resume (WebView pause/resume; never a hidden save): built 0.4.18, see 11.20.
 - One-tap game import from DroidDeck + save import/export (setup screen).
 - ~~Screenshot button (game canvas → Pictures)~~ (scrapped by the player 2026-12-02), clock/battery in the sidebar (built 0.2.11).
 
