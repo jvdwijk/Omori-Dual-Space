@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.9** (versionCode 52; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.10** (versionCode 53; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -125,6 +125,27 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   (`<Enable Skip>` labels were checked too: only 11 of 517 maps, not usable.) In cutscene mode
   the 2nd screen shows a quiet title screen (our "OMORI DUAL SPACE" window, or the game's own
   logo read from the player's folder — to check which file the title screen uses).
+- **K2. Cutscenes vs long dialogue. BUILT in 0.3.10 (versionCode 53), 2026-12-02** (player: the
+  setting for cutscenes, default logo; long non-cutscene conversations → the dialogue screen).
+  Research over all 9,925 event pages with dialogue (maps + common events, decrypted locally):
+  390 use cutscenes files; of the other 9,535, 7,871 have 1–2 lines. Long non-cutscene talk:
+  party_dialogue (to 41 lines), MARI/quests, side quests, Faraway day dialogue, minigames, and
+  the photo memories `basils_finalmemories` (autorun, 10–34 lines; the player's "cookies on the
+  picnic blanket" scene is one of these, not a cutscene file). ~178 cutscene-file pages are 1–2
+  lines (e.g. inspecting PLAYER'S HOME).
+  Rules (omorids.js 3l, counted per run of the main map event = lines actually shown; a new
+  event on `$gameMap._interpreter.setup` resets): CUTSCENE = a cutscenes-file line, at once when
+  the event started by itself (trigger 1–3 or no map event), from the 3rd line when started
+  with A; LONG DIALOGUE = otherwise from the 3rd line. + 1.5 s grace. Options: **"CUTSCENES
+  (2ND SCREEN): LOGO / DIALOGUE / NORMAL"** (same key/indices as before) and new **"LONG
+  DIALOGUE (2ND SCREEN): DIALOGUE / NORMAL"** (`omoridsLongDialogue`, default DIALOGUE). App:
+  state.storyKind (0/1/2) + storyView (0 normal / 1 logo / 2 dialogue); CLOSE on the dialogue
+  → cutscene falls back to the logo, long dialogue to the normal screen, until the next one.
+  **Verified on device** (slot 3 in memory, lines through the main interpreter): self-started
+  cutscene line → logo at once; 3 NPC lines → normal at lines 1–2, dialogue at line 3
+  (screenshots); 2 NPC lines → normal; 1 cutscene line from an action-button event (ev 5) →
+  normal; grace 2 at +1.0 s, 0 at +1.8 s. Note: the dialogue screen is the backlog, so lines of
+  earlier conversations sit above the current one.
 - **K. BUILT in 0.3.9 (versionCode 52), 2026-12-02:** the J option became **"STORY SCENES (2ND
   SCREEN): LOGO / BACKLOG / NORMAL"** (indices 0/1/2; spacing 150). BACKLOG = during a story
   scene the 2nd screen shows the backlog (running dialogue, newest at the bottom, the line on

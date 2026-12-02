@@ -106,10 +106,16 @@ private fun CompanionScreen(
     var tab by remember { mutableStateOf(TravelTab.MAP) }
     // Context switch: the screen follows what the player is doing.
     val battle = s.battle
+    // Story scenes (omorids.js 3l): the running dialogue, closed by hand → a cutscene falls back
+    // to the logo, a long conversation to the normal screen, until the next scene/conversation.
+    var storyClosed by remember { mutableStateOf(false) }
+    val storyActive = s.storyKind != 0
+    LaunchedEffect(storyActive) { if (storyActive) storyClosed = false }
+    val storyShow = if (s.storyView == 2 && storyClosed) (if (s.storyKind == 1) 1 else 0) else s.storyView
     val context = when {
         backlogOpen -> Ctx.BACKLOG
         battle != null -> Ctx.BATTLE
-        s.storyScene -> Ctx.STORY
+        storyShow != 0 -> Ctx.STORY
         s.player != null && s.mapId > 0 -> Ctx.TRAVEL
         else -> Ctx.STATUS
     }
@@ -119,10 +125,6 @@ private fun CompanionScreen(
     if (battle != null) lastBattle = battle
     var lastTravel by remember { mutableStateOf(s) }
     if (context == Ctx.TRAVEL) lastTravel = s
-    // STORY SCENES = BACKLOG: the running dialogue during a scene. Closed by hand → the quiet
-    // logo for the rest of that scene; the next scene opens it again.
-    var storyBacklogClosed by remember { mutableStateOf(false) }
-    LaunchedEffect(s.storyScene) { if (s.storyScene) storyBacklogClosed = false }
     // Battle buttons are on this screen only while its BATTLE page is showing (omorids.js 3b3).
     var battlePage by remember { mutableStateOf(true) }
     val buttonsHere = context == Ctx.BATTLE && battlePage
@@ -162,11 +164,11 @@ private fun CompanionScreen(
                 Ctx.BATTLE -> lastBattle?.let { BattleScreen(it, onCommand) { page -> battlePage = page } }
                 Ctx.TRAVEL -> TravelingScreen(lastTravel, map, tab, { tab = it }, onQuestLine, onUseSnack, onGear)
                 Ctx.STORY -> androidx.compose.animation.Crossfade(
-                    targetState = s.storyMode == 1 && !storyBacklogClosed,
+                    targetState = storyShow == 2,
                     animationSpec = tween(400),
                     label = "story",
                 ) { dialogue ->
-                    if (dialogue) BacklogScreen(s.backlog) { storyBacklogClosed = true } else StoryScreen()
+                    if (dialogue) BacklogScreen(s.backlog) { storyClosed = true } else StoryScreen()
                 }
                 Ctx.STATUS -> StatusScreen(s)
             }

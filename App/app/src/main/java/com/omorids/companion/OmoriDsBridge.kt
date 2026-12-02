@@ -47,10 +47,10 @@ data class GameState(
     val equipPreview: EquipPreview? = null,
     /** Faraway day card; null outside Faraway (omorids.farawayDay). */
     val day: FarawayDay? = null,
-    /** A story scene is playing (omorids.js 3l; false when STORY SCENES = NORMAL). */
-    val storyScene: Boolean = false,
-    /** STORY SCENES option: 0 LOGO, 1 BACKLOG, 2 NORMAL. */
-    val storyMode: Int = 0,
+    /** omorids.js 3l: 0 none, 1 cutscene, 2 long dialogue. */
+    val storyKind: Int = 0,
+    /** What to show for it, after the CUTSCENES / LONG DIALOGUE options: 0 normal, 1 logo, 2 dialogue. */
+    val storyView: Int = 0,
     val updates: Long = 0,
 )
 
@@ -301,8 +301,8 @@ class OmoriDsBridge(
                     stats = e.optJSONArray("stats").objects().map { st -> StatChange(st.optString("name"), st.optInt("now"), st.optInt("next")) },
                 )
             },
-            storyScene = o.optBoolean("storyScene"),
-            storyMode = o.optInt("storyMode"),
+            storyKind = o.optInt("storyKind"),
+            storyView = o.optInt("storyView"),
             day = o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase")) },
             lastUse = o.optJSONObject("lastUse")?.let { u ->
                 UseResult(

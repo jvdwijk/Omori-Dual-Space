@@ -183,11 +183,19 @@ omorids.OPTIONS = [
     },
     {
         key: "omoridsStoryScenes",
-        header: "STORY SCENES (2ND SCREEN):",
-        labels: ["LOGO", "BACKLOG", "NORMAL"],
-        help: "Story scenes: a quiet logo, the running dialogue, or the usual screen.",
-        spacing: 150, // "BACKLOG" is ~95 px at the options font; hand cursor sits 35 px left
+        header: "CUTSCENES (2ND SCREEN):",
+        labels: ["LOGO", "DIALOGUE", "NORMAL"],
+        help: "Cutscenes: a quiet logo, the running dialogue, or the usual screen.",
+        spacing: 170, // "DIALOGUE" is ~110 px at the options font; hand cursor sits 35 px left
         def: 0, // LOGO (player's idea 2026-12-01)
+    },
+    {
+        key: "omoridsLongDialogue",
+        header: "LONG DIALOGUE (2ND SCREEN):",
+        labels: ["DIALOGUE", "NORMAL"],
+        help: "Conversations of 3+ lines show the running dialogue on the 2nd screen.",
+        spacing: 170,
+        def: 0, // DIALOGUE (player's choice 2026-12-02)
     },
     {
         key: "omoridsEnergyBarTop",
@@ -1521,13 +1529,23 @@ nwcompat.patches.push({
 // OMORI's dialogue files are named by kind: story scenes come from "NN_cutscenes_*" files
 // ("01_cutscenes_neighbors", "02_cutscenes_lostball"…), NPC chatter from "*_npc_dialogue_*",
 // flavour from "*_flavor_text" etc. Every line goes through the ShowMessage plugin command
-// (Text_Language_Processor.js → Game_Interpreter.commandShowLanguageMessage). A story scene =
-// the main map event (or a common event it calls; parallel events don't count) has said a line
-// from a cutscenes file; it lasts while that event runs, plus a short grace so a map change
-// in the middle of a scene doesn't flash the normal screen.
+// (Text_Language_Processor.js → Game_Interpreter.commandShowLanguageMessage). Only lines from
+// the main map event (or a common event it calls) count; parallel events don't. Per run of the
+// main event (reset when it starts a new event) we count the lines it actually showed:
+//   - CUTSCENE: a line from a cutscenes file (31 files, 01_cutscenes_neighbors …
+//     29_cutscenes_basilsplea). Straight away when the event started by itself / by touch
+//     (autorun, player/event touch, common events); from the 3rd line when the player started
+//     it with A (some cutscene files have one-liners, e.g. inspecting a door).
+//   - LONG DIALOGUE: any other dialogue, from its 3rd line (party banter, MARI, side quests,
+//     the photo memories `basils_finalmemories`…). 7,871 of 9,535 non-cutscene event pages
+//     have 1–2 lines: those stay on the normal screen.
+// It lasts while that event runs, plus a short grace so a map change mid-scene doesn't flash.
 omorids.STORY_FILE = /cutscene/i;
 omorids.STORY_GRACE_MS = 1500;
-omorids.storyRun = false;
+omorids.LONG_LINES = 3;
+omorids.run = { lines: 0, cut: 0, selfStarted: true };
+omorids.storyKindNow = 0; // 0 none, 1 cutscene, 2 long dialogue (of the running event)
+omorids.storyLastKind = 0;
 omorids.storyEndedAt = 0;
 omorids.inMainEvent = (interp) => {
     let i = typeof $gameMap !== "undefined" && $gameMap ? $gameMap._interpreter : null;
@@ -1537,33 +1555,68 @@ omorids.inMainEvent = (interp) => {
     }
     return false;
 };
-omorids.storyScene = () => {
-    if (typeof $gameMap === "undefined" || !$gameMap) return false;
+omorids.classifyRun = () => {
+    const r = omorids.run;
+    if (r.cut > 0 && (r.selfStarted || r.lines >= omorids.LONG_LINES)) return 1;
+    if (r.lines >= omorids.LONG_LINES) return 2;
+    return 0;
+};
+/** 0 none, 1 cutscene, 2 long dialogue — while the event runs, then for the grace period. */
+omorids.storyKind = () => {
+    if (typeof $gameMap === "undefined" || !$gameMap) return 0;
     if ($gameMap.isEventRunning()) {
-        if (omorids.storyRun) { omorids.storyEndedAt = 0; return true; }
-        return false;
+        const k = omorids.classifyRun();
+        if (k) { omorids.storyLastKind = k; omorids.storyEndedAt = 0; }
+        return k;
     }
-    if (omorids.storyRun) { omorids.storyRun = false; omorids.storyEndedAt = performance.now(); }
-    return omorids.storyEndedAt > 0 && performance.now() - omorids.storyEndedAt < omorids.STORY_GRACE_MS;
+    if (omorids.storyLastKind && !omorids.storyEndedAt) omorids.storyEndedAt = performance.now();
+    if (omorids.storyEndedAt && performance.now() - omorids.storyEndedAt < omorids.STORY_GRACE_MS) return omorids.storyLastKind;
+    omorids.storyLastKind = 0;
+    omorids.storyEndedAt = 0;
+    return 0;
+};
+/** What the 2nd screen shows for it, after the options: 0 normal, 1 logo, 2 dialogue. */
+omorids.storyView = (kind) => {
+    if (kind === 1) return [1, 2, 0][omorids.option("omoridsStoryScenes")];
+    if (kind === 2) return omorids.option("omoridsLongDialogue") === 0 ? 2 : 0;
+    return 0;
 };
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
     name: "omorids-story-scenes",
     patch: () => {
+        // A new event on the main interpreter = a new run. Started by itself = not action button:
+        // map event trigger 1–3 (touch / autorun) or no map event (autorun/reserved common event).
+        const setup = Game_Interpreter.prototype.setup;
+        Game_Interpreter.prototype.setup = function (list, eventId) {
+            if (typeof $gameMap !== "undefined" && $gameMap && this === $gameMap._interpreter) {
+                let self = true;
+                try {
+                    const ev = eventId > 0 ? $gameMap.event(eventId) : null;
+                    const page = ev && ev.page && ev.page();
+                    if (page) self = page.trigger !== 0;
+                } catch (e) {}
+                omorids.run = { lines: 0, cut: 0, selfStarted: self };
+            }
+            return setup.apply(this, arguments);
+        };
         const show = Game_Interpreter.prototype.commandShowLanguageMessage;
         if (!show) return;
         Game_Interpreter.prototype.commandShowLanguageMessage = function (code) {
             try {
-                const file = String(code || "").split(".")[0];
-                if (omorids.STORY_FILE.test(file) && omorids.inMainEvent(this)) omorids.storyRun = true;
+                if (omorids.inMainEvent(this)) {
+                    omorids.run.lines++;
+                    if (omorids.STORY_FILE.test(String(code || "").split(".")[0])) omorids.run.cut++;
+                }
             } catch (e) {}
             return show.apply(this, arguments);
         };
         // A loaded save or a new game never starts inside a scene.
         const load = DataManager.loadGame;
         DataManager.loadGame = function () {
-            omorids.storyRun = false;
+            omorids.run = { lines: 0, cut: 0, selfStarted: true };
+            omorids.storyLastKind = 0;
             omorids.storyEndedAt = 0;
             return load.apply(this, arguments);
         };
@@ -1677,9 +1730,10 @@ nwcompat.patches.push({
                     state.equipPreview = omorids.equipPreview;
                     state.party = omorids.party();
                     state.day = omorids.farawayDay();
-                    // 0 LOGO, 1 BACKLOG (2 NORMAL never sends a scene).
-                    state.storyMode = omorids.option("omoridsStoryScenes");
-                    state.storyScene = state.storyMode !== 2 && omorids.storyScene();
+                    // Story scenes (3l): kind 0 none / 1 cutscene / 2 long dialogue; view after
+                    // the options: 0 normal / 1 logo / 2 dialogue.
+                    state.storyKind = omorids.storyKind();
+                    state.storyView = omorids.storyView(state.storyKind);
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();
                 }
