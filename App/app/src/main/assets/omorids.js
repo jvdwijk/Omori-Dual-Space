@@ -184,9 +184,9 @@ omorids.OPTIONS = [
     {
         key: "omoridsStoryScenes",
         header: "STORY SCENES (2ND SCREEN):",
-        labels: ["LOGO", "NORMAL"],
-        help: "During story scenes the 2nd screen goes quiet and shows the logo.",
-        spacing: 130,
+        labels: ["LOGO", "BACKLOG", "NORMAL"],
+        help: "Story scenes: a quiet logo, the running dialogue, or the usual screen.",
+        spacing: 150, // "BACKLOG" is ~95 px at the options font; hand cursor sits 35 px left
         def: 0, // LOGO (player's idea 2026-12-01)
     },
     {
@@ -1677,7 +1677,9 @@ nwcompat.patches.push({
                     state.equipPreview = omorids.equipPreview;
                     state.party = omorids.party();
                     state.day = omorids.farawayDay();
-                    state.storyScene = omorids.option("omoridsStoryScenes") === 0 && omorids.storyScene();
+                    // 0 LOGO, 1 BACKLOG (2 NORMAL never sends a scene).
+                    state.storyMode = omorids.option("omoridsStoryScenes");
+                    state.storyScene = state.storyMode !== 2 && omorids.storyScene();
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();
                 }

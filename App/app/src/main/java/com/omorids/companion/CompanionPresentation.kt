@@ -119,6 +119,10 @@ private fun CompanionScreen(
     if (battle != null) lastBattle = battle
     var lastTravel by remember { mutableStateOf(s) }
     if (context == Ctx.TRAVEL) lastTravel = s
+    // STORY SCENES = BACKLOG: the running dialogue during a scene. Closed by hand → the quiet
+    // logo for the rest of that scene; the next scene opens it again.
+    var storyBacklogClosed by remember { mutableStateOf(false) }
+    LaunchedEffect(s.storyScene) { if (s.storyScene) storyBacklogClosed = false }
     // Battle buttons are on this screen only while its BATTLE page is showing (omorids.js 3b3).
     var battlePage by remember { mutableStateOf(true) }
     val buttonsHere = context == Ctx.BATTLE && battlePage
@@ -157,7 +161,13 @@ private fun CompanionScreen(
                 Ctx.BACKLOG -> BacklogScreen(s.backlog) { backlogFlow.value = false }
                 Ctx.BATTLE -> lastBattle?.let { BattleScreen(it, onCommand) { page -> battlePage = page } }
                 Ctx.TRAVEL -> TravelingScreen(lastTravel, map, tab, { tab = it }, onQuestLine, onUseSnack, onGear)
-                Ctx.STORY -> StoryScreen()
+                Ctx.STORY -> androidx.compose.animation.Crossfade(
+                    targetState = s.storyMode == 1 && !storyBacklogClosed,
+                    animationSpec = tween(400),
+                    label = "story",
+                ) { dialogue ->
+                    if (dialogue) BacklogScreen(s.backlog) { storyBacklogClosed = true } else StoryScreen()
+                }
                 Ctx.STATUS -> StatusScreen(s)
             }
         }

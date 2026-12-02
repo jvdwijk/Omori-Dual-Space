@@ -49,6 +49,8 @@ data class GameState(
     val day: FarawayDay? = null,
     /** A story scene is playing (omorids.js 3l; false when STORY SCENES = NORMAL). */
     val storyScene: Boolean = false,
+    /** STORY SCENES option: 0 LOGO, 1 BACKLOG, 2 NORMAL. */
+    val storyMode: Int = 0,
     val updates: Long = 0,
 )
 
@@ -300,6 +302,7 @@ class OmoriDsBridge(
                 )
             },
             storyScene = o.optBoolean("storyScene"),
+            storyMode = o.optInt("storyMode"),
             day = o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase")) },
             lastUse = o.optJSONObject("lastUse")?.let { u ->
                 UseResult(

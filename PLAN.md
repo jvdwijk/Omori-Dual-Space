@@ -7,12 +7,12 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.8** (versionCode 51; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.9** (versionCode 52; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (A–J + P built, K–O planned)
+## Next round: player feedback 2026-12-01 (A–K + P built, L–O planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -125,7 +125,14 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   (`<Enable Skip>` labels were checked too: only 11 of 517 maps, not usable.) In cutscene mode
   the 2nd screen shows a quiet title screen (our "OMORI DUAL SPACE" window, or the game's own
   logo read from the player's folder — to check which file the title screen uses).
-- **K. Open the backlog by itself in long story dialogue** (builds on J): option
+- **K. BUILT in 0.3.9 (versionCode 52), 2026-12-02:** the J option became **"STORY SCENES (2ND
+  SCREEN): LOGO / BACKLOG / NORMAL"** (indices 0/1/2; spacing 150). BACKLOG = during a story
+  scene the 2nd screen shows the backlog (running dialogue, newest at the bottom, the line on
+  screen included); its CLOSE → the logo for the rest of that scene, reset when the next scene
+  starts (`storyBacklogClosed`, reset on scene start so the fade-out never flips). Cross-fade
+  400 ms between the two. **Verified on device** (slot 3 in memory, two-line test scene):
+  line 1 shown, line 2 added under it (screenshots), CLOSE → logo, scene end → map.
+  Original plan: **Open the backlog by itself in long story dialogue** (builds on J): option
   "STORY DIALOGUE (2ND SCREEN): LOGO / BACKLOG", so story scenes show the running dialogue
   instead of the logo. NPC lines (1–2 lines, non-cutscene files) never trigger it. Closing it
   by hand during a scene keeps it closed until the scene ends.
