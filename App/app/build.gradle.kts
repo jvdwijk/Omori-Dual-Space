@@ -42,8 +42,8 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 81
-        versionName = "0.4.16"
+        versionCode = 82
+        versionName = "0.4.17"
     }
 
     buildTypes {
@@ -104,4 +104,6 @@ dependencies {
     implementation("com.madgag.spongycastle:prov:1.58.0.0")
     // QR code for the Steam login.
     implementation("com.google.zxing:core:3.5.3")
+    // Folder access for save backups (Android's folder picker).
+    implementation("androidx.documentfile:documentfile:1.0.1")
 }

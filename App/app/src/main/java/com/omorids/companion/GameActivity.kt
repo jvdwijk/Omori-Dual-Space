@@ -28,8 +28,14 @@ class GameActivity : ComponentActivity() {
     /** Dialogue backlog open on the 2nd screen (Select toggles it, its close button shuts it). */
     private val backlogOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
 
+    companion object {
+        /** The game is open (the setup screen won't restore saves under it). */
+        @Volatile var running = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        running = true
         pad.onSelect = { backlogOpen.value = !backlogOpen.value }
         val prefs = Prefs(this)
         val gameDir = prefs.gameDir
@@ -116,6 +122,7 @@ class GameActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        running = false
         webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

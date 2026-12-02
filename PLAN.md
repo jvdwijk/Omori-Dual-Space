@@ -1576,7 +1576,36 @@ Options, best first:
 
 Related: **saves are separate too** (`<www>/save/*.rpgsave` on shared storage vs
 the DroidDeck copy). The same sync step could copy saves both ways, after
-checking which one is newer. Whether OMORI uses Steam Cloud for saves is unchecked.
+checking which one is newer. ~~Whether OMORI uses Steam Cloud for saves is unchecked.~~ Checked
+2026-12-02: it doesn't (see 11.19).
+
+### 11.19 Save sync: no Steam Cloud → backup / restore (2026-12-02, 0.4.17 / versionCode 82)
+
+**Research (read-only):** OMORI has **no Steam Cloud**. Store API categories for 1150690:
+Single-player, Steam Achievements, Full controller support, Remote Play on Phone/Tablet, Family
+Sharing (no 23 "Steam Cloud"); a 2021 Steam forum post says the same. Archeia_Steamworks defines
+`SteamManager.saveTextToCloud/readTextFromCloud`, but nothing in the game calls them. No
+`userdata/*/1150690` on the PC's Steam or DroidDeck's. The player's saves exist only in the
+app's `www/save` (slots 1–4, 7); PC + DroidDeck copies hold only config.rpgsave. (appinfo.vdf's
+new format keeps key names in a string table, so "ufs" isn't searchable as text.)
+
+**Options weighed:** backup/restore to a picked folder (chosen), DroidDeck save sync (root),
+auto-synced folder (Syncthing/Drive) later on top of backup/restore.
+
+**Built (`SaveBackup.kt`, MainActivity "Saves" section):**
+- Files: `file<N>.rpgsave`, `global.rpgsave`, `TITLEDATA` (same files as the PC's www/save).
+  Not config.rpgsave (device settings) or nwcompat.json.
+- **Back up saves:** Android's folder picker (OpenDocumentTree, persisted permission, folder
+  remembered in prefs `backupFolder`) → new subfolder `OMORI saves yyyy-MM-dd HHmm`; exact file
+  names (renamed back if a provider adds an extension). "Back up to another folder" re-picks.
+  Android blocks the storage root and Download itself as a tree: use e.g. Documents/OMORI.
+- **Restore saves:** pick a folder; if it holds no saves, the newest `OMORI saves …` folder
+  inside is used. Dialog names the folder + slots. Before copying: the current saves go to
+  `files/save_backups/<time>/` (10 newest kept); copy via `.restoring` temp + rename; slots not in
+  the backup stay. Refused while the game is open (`GameActivity.running`).
+- **Verified on the Thor:** backup to Documents/OMORI → 7 files, sha256 identical; restore of the
+  same backup (newest subfolder auto-picked) → saves identical, config/nwcompat untouched, safety
+  copy made. Not yet: a save from here loading in the PC game (expected: same RPG Maker files).
 
 ### 11.10 Battle screen v1 + roadmap items (2026-11-29, app 0.2.2 / versionCode 6)
 

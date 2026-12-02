@@ -166,6 +166,47 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         }
     }
 
+    // Save backup / restore (SaveBackup.kt): OMORI has no Steam Cloud, so saves are copied to a
+    // folder the player picks (remembered) and back.
+    var saveNote by remember { mutableStateOf<String?>(null) }
+    var saveError by remember { mutableStateOf(false) }
+    var saveBusy by remember { mutableStateOf(false) }
+    var restoreFound by remember { mutableStateOf<SaveBackup.Found?>(null) }
+    var localSlots by remember { mutableStateOf<List<Int>>(emptyList()) }
+    LaunchedEffect(dirOk, refresh, saveNote) {
+        if (dirOk) localSlots = withContext(Dispatchers.IO) { SaveBackup.slots(SaveBackup.localSaves(gameDir).map { it.name }) }
+    }
+    fun savedFolder(): Uri? = prefs.backupFolder?.let(Uri::parse)?.takeIf { u ->
+        context.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission }
+    }
+    fun runBackup(tree: Uri) {
+        saveBusy = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { SaveBackup.backup(context, tree, gameDir) }
+            saveBusy = false
+            saveNote = r.message
+            saveError = !r.ok
+        }
+    }
+    var pickFor by remember { mutableStateOf("backup") }
+    val pickSaveFolder = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        if (pickFor == "backup") {
+            prefs.backupFolder = uri.toString()
+            runBackup(uri)
+        } else {
+            scope.launch {
+                val f = withContext(Dispatchers.IO) { SaveBackup.find(context, uri) }
+                if (f == null) { saveNote = "No OMORI saves in that folder (file1.rpgsave …)."; saveError = true } else restoreFound = f
+            }
+        }
+    }
+
     // Game art for this screen (font, window frames, title logo) as soon as OMORI and its key
     // are known: the image key from System.KEL and the atlas table from Atlas.PLUTO, read here
     // because the game (which normally hands both over) isn't running yet.
@@ -373,6 +414,60 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
                     }
                 }
             }
+        }
+
+        // Saves: back up to / restore from a folder (OMORI has no Steam Cloud).
+        if (ready) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Saves", fontSize = 22.sp, color = Color.White)
+                Text(
+                    (if (localSlots.isEmpty()) "No saves yet. " else "On this device: " + SaveBackup.describe(localSlots.map { "file$it.rpgsave" }) + ". ") +
+                        "OMORI has no Steam Cloud, so back them up to a folder (Downloads, a USB stick, a Drive folder). " +
+                        "The files also work in OMORI on a PC: put them in its www/save folder.",
+                    color = Color.Gray,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = {
+                        val f = savedFolder()
+                        if (f != null) runBackup(f) else { pickFor = "backup"; pickSaveFolder.launch(null) }
+                    }, enabled = !saveBusy && localSlots.isNotEmpty()) { Text("Back up saves") }
+                    OutlinedButton(onClick = {
+                        if (GameActivity.running) { saveNote = "Close the game first, then restore."; saveError = true }
+                        else { pickFor = "restore"; pickSaveFolder.launch(savedFolder()) }
+                    }, enabled = !saveBusy) { Text("Restore saves") }
+                }
+                if (savedFolder() != null) {
+                    OutlinedButton(onClick = { pickFor = "backup"; pickSaveFolder.launch(savedFolder()) }, enabled = !saveBusy) { Text("Back up to another folder") }
+                }
+                saveNote?.let { Text(it, color = if (saveError) Color(0xFFFF8A65) else Color(0xFF8BC34A)) }
+            }
+        }
+        restoreFound?.let { f ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { restoreFound = null },
+                title = { Text("Restore saves?") },
+                text = {
+                    Text(
+                        "From \"${f.folder}\": ${SaveBackup.describe(f.files.mapNotNull { it.name })}. " +
+                            "These replace the same slots on this device. Your current saves are copied to the app's safety storage first.",
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val found = f
+                        restoreFound = null
+                        if (GameActivity.running) { saveNote = "Close the game first, then restore."; saveError = true; return@Button }
+                        saveBusy = true
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { SaveBackup.restore(context, found, gameDir) }
+                            saveBusy = false
+                            saveNote = r.message
+                            saveError = !r.ok
+                        }
+                    }) { Text("Restore") }
+                },
+                dismissButton = { OutlinedButton(onClick = { restoreFound = null }) { Text("Cancel") } },
+            )
         }
 
         // ADVANCED: the old manual fields, for unusual setups.

@@ -18,6 +18,11 @@ class Prefs(context: Context) {
         get() = p.getString("key", null)
         set(v) = p.edit().putString("key", v).apply()
 
+    /** Folder picked for save backups (a persisted document-tree permission). */
+    var backupFolder: String?
+        get() = p.getString("backupFolder", null)
+        set(v) = p.edit().putString("backupFolder", v).apply()
+
     companion object {
         const val DEFAULT_GAME_DIR = "/storage/emulated/0/OMORI/www"
     }
