@@ -176,12 +176,26 @@ data class EnergyBarArt(
     val line: String, val row: Int,
 )
 
+/**
+ * kind "enemy" or "actor"; index = where the game's cursor is; items in the game's order.
+ * Enemy items: enemy = troop index (→ Battle.enemies[].index), x = sprite x on the 640-px screen.
+ * Actor items: i = battle status index, actorId.
+ */
+data class TargetPick(val kind: String, val index: Int, val canSwap: Boolean, val items: List<TargetItem>)
+/** Actor items also carry col/row: the corner of their status box on the top screen. */
+data class TargetItem(
+    val i: Int, val enemy: Int = -1, val x: Int = 0, val visible: Boolean = true,
+    val actorId: Int = 0, val dead: Boolean = false, val col: Int = 0, val row: Int = 0,
+)
+
 data class Battle(
     /** Player owns item 136 "EMOTION CHART". */
     val emotionChart: Boolean = false,
     val commands: Commands? = null,
     /** What B would cancel now ("skill", "item", "target", "command"), null = nothing. */
     val back: String? = null,
+    /** Target picking (omorids.targetState), null while the game isn't asking for a target. */
+    val target: TargetPick? = null,
     val energy: Int,
     /** The game's energy bar art, only while the game shows its bar. */
     val energyBar: EnergyBarArt? = null,
@@ -376,6 +390,18 @@ class OmoriDsBridge(
     private fun parseBattle(b: JSONObject) = Battle(
         emotionChart = b.optBoolean("emotionChart"),
         back = if (b.isNull("back")) null else b.optString("back").ifEmpty { null },
+        target = b.optJSONObject("target")?.let { t ->
+            TargetPick(
+                kind = t.optString("kind"), index = t.optInt("index"), canSwap = t.optBoolean("canSwap"),
+                items = t.optJSONArray("items").objects().map { it ->
+                    TargetItem(
+                        i = it.optInt("i"), enemy = it.optInt("enemy", -1), x = it.optInt("x"),
+                        visible = it.optBoolean("visible", true), actorId = it.optInt("actorId"), dead = it.optBoolean("dead"),
+                        col = it.optInt("col"), row = it.optInt("row"),
+                    )
+                },
+            )
+        },
         commands = b.optJSONObject("commands")?.let { c ->
             Commands(
                 sheet = c.optString("sheet"),

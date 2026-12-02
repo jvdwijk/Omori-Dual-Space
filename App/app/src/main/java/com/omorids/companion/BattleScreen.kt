@@ -9,6 +9,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
@@ -89,7 +90,12 @@ private enum class BattleTab(val label: String) { MATCHUPS("MATCHUPS"), BATTLE("
  * right (HERO's emotion chart, only once the player owns it, item 136).
  */
 @Composable
-fun BattleScreen(b: Battle, onCommand: (Int) -> Unit = {}, onBattlePage: (Boolean) -> Unit = {}) {
+fun BattleScreen(
+    b: Battle,
+    onCommand: (Int) -> Unit = {},
+    onBattlePage: (Boolean) -> Unit = {},
+    onTarget: (String, Int) -> Unit = { _, _ -> },
+) {
     val tabs = BattleTab.entries.filter { it != BattleTab.CHART || b.emotionChart }
     var selected by rememberSaveable { mutableStateOf(BattleTab.BATTLE) }
     val tab = if (selected in tabs) selected else BattleTab.BATTLE
@@ -133,7 +139,7 @@ fun BattleScreen(b: Battle, onCommand: (Int) -> Unit = {}, onBattlePage: (Boolea
         ) { t ->
             when (t) {
                 BattleTab.MATCHUPS -> Matchups(b)
-                BattleTab.BATTLE -> CommandPage(b, onCommand)
+                BattleTab.BATTLE -> CommandPage(b, onCommand, onTarget)
                 BattleTab.CHART -> ChartPanel()
             }
         }
@@ -146,7 +152,7 @@ fun BattleScreen(b: Battle, onCommand: (Int) -> Unit = {}, onBattlePage: (Boolea
  * or alone while a skill / snack / target is being picked on the top screen.
  */
 @Composable
-private fun CommandPage(b: Battle, onCommand: (Int) -> Unit) {
+private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, Int) -> Unit) {
     val skin = LocalSkin.current
     val c = b.commands
     val back = b.back
@@ -179,6 +185,8 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit) {
         ) {
             when {
                 c != null -> CommandGrid(c, onCommand, width)
+                // Picking a target: tap it (one tap = pick + OK, like moving the cursor + A).
+                back == "target" && b.target != null -> TargetPicker(b, b.target, onTarget, width)
                 back != null -> Text(
                     when (back) {
                         "skill" -> "Pick a skill on the top screen."
@@ -266,6 +274,73 @@ private fun FaceTile(p: PartyMember, modifier: Modifier) {
             clipRect {
                 blit(img, frame * 106, row * 106, 106, 106, -3f * u, -2f * u, 106f * u, 106f * u, FilterQuality.Low)
             }
+        }
+    }
+}
+
+/**
+ * Target picking: the foes in the game's own order (left → right on screen, as the controller
+ * walks them), or the party's four faces in their battle boxes. The game's current pick is
+ * outlined (it follows the top screen's cursor). One tap = pick + OK (omorids.tapTarget); the
+ * game refuses invalid picks itself (buzzer). SWITCH SIDE only for actions that allow it.
+ */
+@Composable
+private fun TargetPicker(b: Battle, t: TargetPick, onTarget: (String, Int) -> Unit, modifier: Modifier) {
+    val skin = LocalSkin.current
+    Column(
+        modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (t.kind == "enemy") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP * 2, Alignment.CenterHorizontally)) {
+                for (item in t.items.filter { it.visible }) {
+                    val e = b.enemies.firstOrNull { it.index == item.enemy }
+                    TargetCard(item.i == t.index, Modifier.weight(1f, fill = false).widthIn(max = 150.dp), { onTarget("enemy", item.i) }) {
+                        EnemySprite(e?.art, Modifier.size(84.dp))
+                        Text(e?.name ?: "?", color = skin.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        } else {
+            // Same corners as the party's status boxes on the top screen.
+            for (r in 0..1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(GAP * 2)) {
+                    for (c in 0..1) {
+                        val item = t.items.firstOrNull { it.row == r && it.col == c }
+                        val p = item?.let { i -> b.party.firstOrNull { it.actorId == i.actorId } }
+                        if (item == null || p == null) {
+                            Spacer(Modifier.width(150.dp))
+                        } else {
+                            // One line per friend (face + name), so both rows and BACK fit.
+                            TargetCard(item.i == t.index, Modifier.width(150.dp), { onTarget("actor", item.i) }) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FaceTile(p, Modifier.size(40.dp))
+                                    Text(p.name, color = if (item.dead) skin.dim else skin.text, fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (t.canSwap) {
+            GameWindow(Modifier.clickable { onTarget("swap", 0) }, padding = 8.dp) {
+                Text(if (t.kind == "enemy") "SWITCH TO FRIENDS" else "SWITCH TO FOES", color = skin.text, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetCard(selected: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val skin = LocalSkin.current
+    GameWindow(
+        modifier.clickable(onClick = onClick).then(if (selected) Modifier.border(3.dp, skin.line) else Modifier),
+        padding = 6.dp,
+    ) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            content()
         }
     }
 }

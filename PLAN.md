@@ -7,12 +7,12 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.13** (versionCode 56; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.16** (versionCode 59; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (A–L, O, P built; M, N planned)
+## Next round: player feedback 2026-12-01 (A–M, O, P built; N planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -189,6 +189,43 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   (Window_BattleEnemy) → `select(i)` + `processOk()`, same as our command taps; the 2nd screen
   would show the enemies (we already draw their sprites on MATCHUPS) as tap targets while
   `back === "target"`. Open questions: layout, actor targets (snacks on friends), how it feels.
+  **Researched 2026-12-02** (decrypted Omori Battle System.js + YEP_BattleEngineCore.js, live
+  test battle):
+  - Enemy targets: `Scene_Battle._enemyWindow` (Window_BattleEnemy, YEP BEC). Its list
+    `_enemies` = `$gameTroop.aliveMembers()` sorted by sprite X (then Y) — the order the
+    controller's left/right walks. **Verified live:** `select(1)` + `processOk()` during
+    target picking → the action's target = LOST SPROUT MOLE (troop index 1), the game moved
+    on to the next member, `back` became "command". So a tap = same call as our button taps.
+  - Positions: `spritePosX/Y()` (feet, 640×480: bunny 232,312 / mole 408,312);
+    `spriteWidth/Height()` return 0 in OMORI (YEP sizes unused) → size the tap areas from our
+    own enemy art. `isSpriteVisible()` for hidden ones.
+  - YEP even has touch targeting built in (tap = select, tap the selected one again = OK), but
+    OMORI blanks the mouse (DisableMouse.js) — our taps would bring that pattern back.
+  - Friend targets (snacks / skills on the party): `Scene_Battle._actorWindow`, index = battle
+    STATUS index (`$gameParty.memberAtStatusIndex`); `onActorOk` buzzes on invalid picks
+    (living friend for a revive, self for "not user") — tapping just calls it and the game
+    decides. Some actions swap between enemies and friends with SHIFT
+    (`canChangeTargetGroups` → `groupTargetSwap`): a small "SWITCH SIDE" button could call it.
+  - "All enemies" / self actions skip target picking, nothing to tap.
+  Proposed 2nd-screen view while picking: the visible enemies in the game's order, laid out
+  like the battlefield (x from spritePosX), their art + name; the game's current pick
+  highlighted (mirrors the top-screen cursor); friend picking = the four faces in the 2×2 box
+  layout; BACK stays. Decision for the player: one tap confirms, or tap = select (cursor moves
+  up top) and a second tap / A confirms.
+  **BUILT in 0.3.14–0.3.16 (versionCode 57–59), 2026-12-02 — one tap** (player: "one tap for now,
+  change later if it causes issues"). omorids.js: `targetState()` (battle state `target`: kind
+  enemy/actor, the game's cursor index, canSwap, items in the game's order; actor items carry
+  col/row = the corner of their status box, from `_faceWindows[]._homePosition`, because the
+  status index order (AUBREY, HERO, OMORI, KEL) is not the on-screen order), `tapTarget(kind, i)`
+  = select + processOk, `swapTargets()` = the game's `_groupTargetSwap`. App: `TargetPicker`
+  on the BATTLE page while back == "target": foe cards (art + name) in the game's order, friend
+  cards (face + name, one line) in their top-screen corners, the game's pick outlined,
+  SWITCH TO FRIENDS / FOES when canSwap. **Verified on device** (test battle, save 2 in memory):
+  foe picker (screenshot) → tap LOST SPROUT MOLE → OMORI's attack target 1, AUBREY's turn next;
+  TOFU → friend picker in the same corners as the top screen, OMORI outlined like the game's
+  red cursor (screenshots) → tap KEL → TOFU target = KEL (party index 2). 0.3.15 fixed the
+  corner layout, 0.3.16 made the friend cards one line so BACK fits. SWITCH SIDE not tested
+  live (no swap-able action in the test save).
 - **N. Opening screen + setup for new players (later).** Today's MainActivity is three steps
   (storage access, game folder, decryption key). Goal: as close to one tap as possible. Ideas
   to research: auto-find the game folder (DroidDeck / common paths), read the key from the

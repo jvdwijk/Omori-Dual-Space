@@ -60,6 +60,7 @@ class CompanionPresentation(
     private val onGear: (GearAction) -> Unit,
     private val onBattleVisible: (Boolean) -> Unit,
     private val picture: StateFlow<BattlePicture?>,
+    private val onTarget: (String, Int) -> Unit,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +68,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget) }
         }
         setContentView(view)
     }
@@ -97,6 +98,7 @@ private fun CompanionScreen(
     onGear: (GearAction) -> Unit,
     onBattleVisible: (Boolean) -> Unit,
     pictureFlow: StateFlow<BattlePicture?>,
+    onTarget: (String, Int) -> Unit,
 ) {
     val s by stateFlow.collectAsState()
     val picture by pictureFlow.collectAsState()
@@ -161,7 +163,7 @@ private fun CompanionScreen(
             when (c) {
                 // Select opens the backlog over whatever the screen shows.
                 Ctx.BACKLOG -> BacklogScreen(s.backlog) { backlogFlow.value = false }
-                Ctx.BATTLE -> lastBattle?.let { BattleScreen(it, onCommand) { page -> battlePage = page } }
+                Ctx.BATTLE -> lastBattle?.let { BattleScreen(it, onCommand, { page -> battlePage = page }, onTarget) }
                 Ctx.TRAVEL -> TravelingScreen(lastTravel, map, tab, { tab = it }, onQuestLine, onUseSnack, onGear)
                 Ctx.STORY -> androidx.compose.animation.Crossfade(
                     targetState = storyShow == 2,

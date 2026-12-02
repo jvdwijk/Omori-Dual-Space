@@ -152,7 +152,13 @@ class GameActivity : ComponentActivity() {
         val onBattleVisible: (Boolean) -> Unit = { v ->
             webView?.evaluateJavascript("window.omorids && omorids.setCompanionBattleVisible && omorids.setCompanionBattleVisible($v)", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture).also { it.show() }
+        // Tap on a target while the game asks for one ("enemy" / "actor" + index), or "swap" =
+        // the game's own enemies ↔ friends switch.
+        val onTarget: (String, Int) -> Unit = { kind, i ->
+            val js = if (kind == "swap") "omorids.swapTargets()" else "omorids.tapTarget(${org.json.JSONObject.quote(kind)}, $i)"
+            webView?.evaluateJavascript("window.omorids && $js", null)
+        }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget).also { it.show() }
     }
 
     /**

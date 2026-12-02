@@ -561,6 +561,7 @@ omorids.battleState = () => {
         emotionChart: !!$dataItems[136] && $gameParty.hasItem($dataItems[136]),
         commands: omorids.commandState(),
         back: omorids.backState(),
+        target: omorids.targetState(),
         energy: $gameParty.stressEnergyCount || 0,
         energyBar: omorids.energyBar(),
         actingActorId: acting ? acting.actorId() : 0,
@@ -1319,6 +1320,64 @@ omorids.tapCommand = (i) => {
     if (!w || i < 0 || i >= w.maxItems()) return;
     if (w.index() !== i) w.select(i);
     w.processOk();
+};
+
+/**
+ * Target picking on the 2nd screen (player's pick 2026-12-02: one tap = pick + OK). Enemies:
+ * Scene_Battle._enemyWindow (YEP BEC) lists $gameTroop.aliveMembers() sorted by sprite X — the
+ * controller's left/right order; friends: _actorWindow, index = battle status index. Verified:
+ * select(i) + processOk() targets that enemy and moves on like A. null while not picking.
+ */
+omorids.targetState = () => {
+    if (!omorids.commandsOnSecondScreen()) return null;
+    const s = SceneManager._scene;
+    if (!s || !(s instanceof Scene_Battle)) return null;
+    const action = BattleManager.inputtingAction ? BattleManager.inputtingAction() : null;
+    const canSwap = !!(action && action.canChangeTargetGroups && action.canChangeTargetGroups());
+    const ew = s._enemyWindow, aw = s._actorWindow;
+    if (ew && ew.active) {
+        return {
+            kind: "enemy", index: ew.index(), canSwap: canSwap,
+            items: (ew._enemies || []).map((e, i) => ({
+                i: i, enemy: e.index(), x: Math.round(e.spritePosX()), visible: e.isSpriteVisible(),
+            })),
+        };
+    }
+    if (aw && aw.active) {
+        const items = [];
+        const n = $gameParty.battleMembers().length;
+        for (let i = 0; i < n; i++) {
+            const a = $gameParty.memberAtStatusIndex(i);
+            if (!a) continue;
+            // Which corner its status box is in on the top screen (createFaceWindows: window
+            // 0 TL, 1 TR, 2 BL, 3 BR), so the 2nd screen puts the faces in the same places.
+            const fw = (s._faceWindows || []).find((w) => w && w.actor && w.actor() === a);
+            const home = fw && fw._homePosition;
+            items.push({
+                i: i, actorId: a.actorId(), dead: a.isDead(),
+                col: home && home.x > Graphics.width / 2 ? 1 : 0,
+                row: home && home.y > Graphics.height / 2 ? 1 : 0,
+            });
+        }
+        return { kind: "actor", index: aw.index(), canSwap: canSwap, items: items };
+    }
+    return null;
+};
+/** Tap on a target: same as moving the cursor there and pressing OK (the game checks it). */
+omorids.tapTarget = (kind, i) => {
+    const s = SceneManager._scene;
+    if (!s) return;
+    const w = kind === "actor" ? s._actorWindow : s._enemyWindow;
+    if (!w || !w.active || i < 0 || i >= w.maxItems()) return;
+    if (w.index() !== i) w.select(i);
+    w.processOk();
+};
+/** SWITCH SIDE: the game's own enemies ↔ friends swap (SHIFT), for actions that allow it. */
+omorids.swapTargets = () => {
+    const s = SceneManager._scene;
+    if (!s) return;
+    const w = s._enemyWindow && s._enemyWindow.active ? s._enemyWindow : (s._actorWindow && s._actorWindow.active ? s._actorWindow : null);
+    if (w && w._groupTargetSwap) w._groupTargetSwap();
 };
 
 /** Would the game be showing a clam counter right now? */
