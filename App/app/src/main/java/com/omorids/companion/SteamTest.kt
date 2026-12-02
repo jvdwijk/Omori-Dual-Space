@@ -6,6 +6,8 @@ import `in`.dragonbra.javasteam.enums.EMsg
 import `in`.dragonbra.javasteam.enums.EResult
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientGetUserStats
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientGetUserStatsResponse
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientStoreUserStats2
+import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientStoreUserStatsResponse
 import `in`.dragonbra.javasteam.steam.authentication.AuthSessionDetails
 import `in`.dragonbra.javasteam.steam.authentication.IChallengeUrlChanged
 import `in`.dragonbra.javasteam.steam.handlers.ClientMsgHandler
@@ -43,9 +45,14 @@ object SteamTest {
     val state: StateFlow<State> = _state
     @Volatile private var stop = false
 
-    fun start() {
+    /** Write test target: must already be unlocked on the account, so a store can't change anything. */
+    private const val WRITE_TEST_ACH = "ALT_F4"
+    @Volatile private var writeTest = false
+
+    fun start(writeTest: Boolean = false) {
         if (_state.value.running) return
         stop = false
+        this.writeTest = writeTest
         _state.value = State(step = "Connecting to Steam…", running = true)
         Thread({ run() }, "steam-test").apply { isDaemon = true }.start()
     }
@@ -61,15 +68,54 @@ object SteamTest {
             val manager = CallbackManager(client)
             val user = client.getHandler(SteamUser::class.java)!!
             var account = ""
+            var steamId64 = 0L
+            var phase = 0 // 0 = first read, 1 = store sent, 2 = re-read after the store
+            var before: CMsgClientGetUserStatsResponse? = null
+            var storeNote = ""
 
-            // Our own handler for the one reply we ask for.
+            fun finish(result: String? = null, error: String? = null) {
+                update { it.copy(step = "Done.", result = result, error = error, qrUrl = null) }
+                user.logOff()
+                client.disconnect()
+            }
+            fun requestStats() {
+                val req = ClientMsgProtobuf<CMsgClientGetUserStats.Builder>(CMsgClientGetUserStats::class.java, EMsg.ClientGetUserStats)
+                req.body.setGameId(OMORI_APP_ID).setSchemaLocalVersion(-1).setCrcStats(0).setSteamIdForUser(steamId64)
+                client.send(req)
+            }
+
+            // Our own handler for the replies we ask for.
             client.addHandler(object : ClientMsgHandler() {
                 override fun handleMsg(packetMsg: IPacketMsg) {
-                    if (packetMsg.msgType != EMsg.ClientGetUserStatsResponse) return
-                    val msg = ClientMsgProtobuf<CMsgClientGetUserStatsResponse.Builder>(CMsgClientGetUserStatsResponse::class.java, packetMsg)
-                    update { it.copy(step = "Done.", result = describe(account, msg.body.build()), qrUrl = null) }
-                    user.logOff()
-                    client.disconnect()
+                    when (packetMsg.msgType) {
+                        EMsg.ClientGetUserStatsResponse -> {
+                            val r = ClientMsgProtobuf<CMsgClientGetUserStatsResponse.Builder>(CMsgClientGetUserStatsResponse::class.java, packetMsg).body.build()
+                            if (!writeTest) { finish(describe(account, r)); return }
+                            if (phase == 0) {
+                                before = r
+                                val plan = storePlan(r)
+                                if (plan.error != null) { finish(describe(account, r), "Write test NOT sent: ${plan.error}"); return }
+                                update { it.copy(step = "Sending $WRITE_TEST_ACH (already unlocked) back to Steam…") }
+                                val store = ClientMsgProtobuf<CMsgClientStoreUserStats2.Builder>(CMsgClientStoreUserStats2::class.java, EMsg.ClientStoreUserStats2)
+                                store.body.setGameId(OMORI_APP_ID).setSettorSteamId(steamId64).setSetteeSteamId(steamId64)
+                                    .setCrcStats(r.crcStats).setExplicitReset(false)
+                                    .addStats(CMsgClientStoreUserStats2.Stats.newBuilder().setStatId(plan.statId).setStatValue(plan.value))
+                                storeNote = "Sent stat ${plan.statId} = ${plan.value} (bit ${plan.bit} = $WRITE_TEST_ACH, crc ${r.crcStats})."
+                                phase = 1
+                                client.send(store)
+                            } else if (phase == 2) {
+                                finish(compare(account, before!!, r, storeNote))
+                            }
+                        }
+                        EMsg.ClientStoreUserStatsResponse -> {
+                            val s = ClientMsgProtobuf<CMsgClientStoreUserStatsResponse.Builder>(CMsgClientStoreUserStatsResponse::class.java, packetMsg).body.build()
+                            storeNote += " Steam's reply: result ${s.eresult} (${EResult.from(s.eresult)}), failed validation: ${s.statsFailedValidationCount}, out of date: ${s.statsOutOfDate}."
+                            update { it.copy(step = "Steam answered the write. Reading again to compare…") }
+                            phase = 2
+                            requestStats()
+                        }
+                        else -> {}
+                    }
                 }
             })
 
@@ -106,9 +152,8 @@ object SteamTest {
                     return@subscribe
                 }
                 update { it.copy(step = "Logged in. Reading OMORI's achievements…") }
-                val req = ClientMsgProtobuf<CMsgClientGetUserStats.Builder>(CMsgClientGetUserStats::class.java, EMsg.ClientGetUserStats)
-                req.body.setGameId(OMORI_APP_ID).setSchemaLocalVersion(-1).setCrcStats(0).setSteamIdForUser(steamId.convertToUInt64())
-                client.send(req)
+                steamId64 = steamId.convertToUInt64()
+                requestStats()
             }
             manager.subscribe(DisconnectedCallback::class.java) { done = true }
 
@@ -131,6 +176,13 @@ object SteamTest {
      * achievement block = one stat id with an unlock time per bit (0 = locked).
      */
     private fun describe(account: String, r: CMsgClientGetUserStatsResponse): String {
+        val names = schemaNames(r)
+        val unlocked = unlockedNames(r, names)
+        return "Logged in as $account. Steam answered (result ${r.eresult}). OMORI achievements in Steam's list: ${names.size}. " +
+            "Unlocked on your account: ${unlocked.size}" + (if (unlocked.isNotEmpty()) " (${unlocked.sorted().joinToString(", ")})" else "") + "."
+    }
+
+    private fun schemaNames(r: CMsgClientGetUserStatsResponse): Map<Pair<Int, Int>, String> {
         val names = HashMap<Pair<Int, Int>, String>()
         val kv = KeyValue()
         if (r.hasSchema()) runCatching { kv.tryReadAsBinary(ByteArrayInputStream(r.schema.toByteArray())) }
@@ -141,11 +193,50 @@ object SteamTest {
                 bit["name"].value?.let { names[statId to b] = it }
             }
         }
+        return names
+    }
+
+    private fun unlockedNames(r: CMsgClientGetUserStatsResponse, names: Map<Pair<Int, Int>, String>): List<String> {
         val unlocked = mutableListOf<String>()
         for (block in r.achievementBlocksList) {
             block.unlockTimeList.forEachIndexed { b, t -> if (t != 0) unlocked += names[block.achievementId to b] ?: "#${block.achievementId}/$b" }
         }
-        return "Logged in as $account. Steam answered (result ${r.eresult}). OMORI achievements in Steam's list: ${names.size}. " +
-            "Unlocked on your account: ${unlocked.size}" + (if (unlocked.isNotEmpty()) " (${unlocked.sorted().joinToString(", ")})" else "") + "."
+        return unlocked
+    }
+
+    private class StorePlan(val statId: Int = 0, val bit: Int = 0, val value: Int = 0, val error: String? = null)
+
+    /**
+     * The value to send = the stat's CURRENT bitmask, built only from bits already unlocked, so
+     * the store can't unlock anything new. Refuses if the target isn't unlocked, or if Steam's own
+     * stored value for that stat disagrees with the unlock list.
+     */
+    private fun storePlan(r: CMsgClientGetUserStatsResponse): StorePlan {
+        val names = schemaNames(r)
+        val key = names.entries.firstOrNull { it.value == WRITE_TEST_ACH }?.key
+            ?: return StorePlan(error = "$WRITE_TEST_ACH isn't in Steam's list.")
+        val (statId, bit) = key
+        val block = r.achievementBlocksList.firstOrNull { it.achievementId == statId }
+            ?: return StorePlan(error = "no unlock data for stat $statId.")
+        if (block.unlockTimeList.getOrNull(bit)?.let { it != 0 } != true)
+            return StorePlan(error = "$WRITE_TEST_ACH isn't unlocked on this account, so nothing was sent.")
+        var mask = 0
+        block.unlockTimeList.forEachIndexed { b, t -> if (t != 0 && b < 32) mask = mask or (1 shl b) }
+        val stored = r.statsList.firstOrNull { it.statId == statId }?.statValue
+        if (stored != null && stored != mask)
+            return StorePlan(error = "Steam's stored value for stat $statId ($stored) doesn't match the unlock list ($mask).")
+        return StorePlan(statId, bit, mask)
+    }
+
+    private fun compare(account: String, a: CMsgClientGetUserStatsResponse, b: CMsgClientGetUserStatsResponse, storeNote: String): String {
+        val names = schemaNames(a)
+        val ua = unlockedNames(a, names).toSet()
+        val ub = unlockedNames(b, names).toSet()
+        val key = names.entries.first { it.value == WRITE_TEST_ACH }.key
+        fun time(r: CMsgClientGetUserStatsResponse) = r.achievementBlocksList.firstOrNull { it.achievementId == key.first }?.unlockTimeList?.getOrNull(key.second)
+        val same = ua == ub
+        return "Logged in as $account. $storeNote Before: ${ua.size} unlocked, after: ${ub.size}" +
+            (if (same) " (same list)." else " (CHANGED: +${(ub - ua).joinToString()} -${(ua - ub).joinToString()}).") +
+            " $WRITE_TEST_ACH unlock time before ${time(a)}, after ${time(b)}. crc before ${a.crcStats}, after ${b.crcStats}."
     }
 }

@@ -1480,6 +1480,16 @@ world 0 (unset, e.g. on the title screen) is labelled Dream World.
 - **Next: write test** (ClientStoreUserStats2), only on an achievement already unlocked on the
   account (no real change possible), only after the player agrees. If Steam accepts it, the
   no-DroidDeck route is viable; then decide how the login is kept (refresh token, encrypted).
+  Built in **0.4.4 (versionCode 69)**: "Write test (ALT_F4)" button under ADVANCED. Sends
+  nothing unless ALT_F4 is unlocked; value = the stat's current bitmask from unlocked bits only;
+  aborts if Steam's stored stat value disagrees; crc_stats from the read. Then re-reads and
+  compares the unlock list, ALT_F4's unlock time and crc.
+- **Write test ACCEPTED (0.4.4, 2026-12-02):** sent stat 1 = -32769 (0xFFFF7FFF; ALT_F4 = bit
+  2) → ClientStoreUserStatsResponse eresult 1 (OK), 0 failed validation, not out of date.
+  Re-read: 66 → 66 (same list), ALT_F4 unlock time unchanged, crc unchanged. So Steam takes a
+  store from this client. Not yet proven: a NEW bit actually unlocking (only provable with a
+  real in-play unlock). Next: keep the login (persistentSession + refresh token in Android
+  Keystore-encrypted storage), then sync nwcompat.json unlocks straight to Steam.
 
 **Status: achievements do NOT reach Steam in the native app.** Verified in
 `vendor/nwcompat/node/greenworks.js`: `activateAchievement` only sets

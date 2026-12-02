@@ -368,9 +368,11 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
             // TEST (PLAN 11.9): Steam login by QR + read OMORI's achievements. Read-only.
             val st by SteamTest.state.collectAsState()
             Text("Steam test (read only)", color = Color.White)
-            Text("Logs in to Steam with a QR code (approve it in the Steam app on your phone) and reads OMORI's achievements. Changes nothing; the login isn't saved.", color = Color.Gray)
+            Text("Logs in to Steam with a QR code (approve it in the Steam app on your phone) and reads OMORI's achievements. Changes nothing; the login isn't saved. The write test re-sends ALT_F4 only if it's already unlocked, with its current value.", color = Color.Gray)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = { SteamTest.start() }, enabled = !st.running) { Text("Start Steam test") }
+                // Write test: re-sends ALT_F4 (already unlocked) with its current value; aborts otherwise.
+                OutlinedButton(onClick = { SteamTest.start(writeTest = true) }, enabled = !st.running) { Text("Write test (ALT_F4)") }
                 if (st.running) OutlinedButton(onClick = { SteamTest.cancel() }) { Text("Cancel") }
             }
             if (st.step.isNotEmpty()) Text(st.step, color = Color.White)
