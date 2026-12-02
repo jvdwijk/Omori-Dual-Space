@@ -191,11 +191,18 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
     var steamReport by remember { mutableStateOf<SteamSync.Report?>(null) }
     var steamNote by remember { mutableStateOf<String?>(null) }
     var steamChecked by remember { mutableStateOf(false) }
+    remember { SteamAccount.init(context) }
+    val steam by SteamAccount.state.collectAsState()
     LaunchedEffect(dirOk, refresh) {
         if (!dirOk) return@LaunchedEffect
         steamLocal = withContext(Dispatchers.IO) { SteamSync.localAchievements(gameDir) }
         steamChecked = true
         if (steamLocal.isEmpty()) return@LaunchedEffect
+        // Signed in to Steam in this app: send what's missing straight to Steam.
+        if (SteamAccount.signedIn) {
+            if (steamLocal.any { it !in SteamAccount.state.value.onSteam }) SteamAccount.sync(steamLocal)
+            return@LaunchedEffect
+        }
         val r = root ?: withContext(Dispatchers.IO) { GameSetup.hasRoot() }.also { root = it }
         steamNote = when {
             !r -> "Sending them to Steam needs root and OMORI in DroidDeck."
@@ -317,8 +324,37 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         if (ready && steamChecked) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Steam achievements", fontSize = 22.sp, color = Color.White)
-                if (steamLocal.isEmpty()) {
-                    Text("None unlocked in this app yet. When you get one, it goes to your Steam account the next time you start OMORI in DroidDeck.", color = Color.Gray)
+                if (steam.account != null) {
+                    // Signed in here: achievements go straight to Steam.
+                    Text("Signed in to Steam as ${steam.account}.", color = Color.Gray)
+                    if (steamLocal.isEmpty()) {
+                        Text("None unlocked in this app yet. New ones go to your Steam account when you come back to this screen.", color = Color.Gray)
+                    } else {
+                        val onSteam = steamLocal.count { it in steam.onSteam }
+                        Text("Unlocked in this app: ${steamLocal.size}. On your Steam account: $onSteam.", color = Color.Gray)
+                    }
+                    if (steam.step.isNotEmpty()) Text(steam.step, color = Color.White)
+                    steam.note?.let { Text(it, color = Color(0xFF8BC34A)) }
+                    steam.error?.let { Text(it, color = Color(0xFFFF8A65)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { SteamAccount.sync(steamLocal) }, enabled = !steam.running) { Text("Send now") }
+                        OutlinedButton(onClick = { SteamAccount.signOut() }, enabled = !steam.running) { Text("Sign out of Steam") }
+                    }
+                } else {
+                    Text("Sign in with the Steam app on your phone (scan a QR code) and achievements you get here go to your Steam account. The login stays on this device, encrypted.", color = Color.Gray)
+                    if (steam.running) {
+                        if (steam.step.isNotEmpty()) Text(steam.step, color = Color.White)
+                        steam.qrUrl?.let { QrCode(it, Modifier.size(280.dp)) }
+                        OutlinedButton(onClick = { SteamAccount.cancel() }) { Text("Cancel") }
+                    } else {
+                        Button(onClick = { SteamAccount.signIn(steamLocal) }) { Text("Sign in with Steam") }
+                    }
+                    steam.error?.let { Text(it, color = Color(0xFFFF8A65)) }
+                }
+                if (steam.account != null) {
+                    // nothing more: the DroidDeck route below is only for when not signed in
+                } else if (steamLocal.isEmpty()) {
+                    Text("Without signing in: if you have root and OMORI in DroidDeck, they go to Steam the next time you start OMORI there.", color = Color.Gray)
                 } else {
                     val onSteam = steamReport?.let { r -> steamLocal.filter { it in r.unlocked || it in r.already } } ?: emptyList()
                     val waiting = steamLocal.size - onSteam.size
@@ -364,21 +400,6 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
                     else keyNote = "Not found. Start OMORI in DroidDeck first (needs root)."
                 }
             }) { Text("Read from a running DroidDeck (root)") }
-
-            // TEST (PLAN 11.9): Steam login by QR + read OMORI's achievements. Read-only.
-            val st by SteamTest.state.collectAsState()
-            Text("Steam test (read only)", color = Color.White)
-            Text("Logs in to Steam with a QR code (approve it in the Steam app on your phone) and reads OMORI's achievements. Changes nothing; the login isn't saved. The write test re-sends ALT_F4 only if it's already unlocked, with its current value.", color = Color.Gray)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { SteamTest.start() }, enabled = !st.running) { Text("Start Steam test") }
-                // Write test: re-sends ALT_F4 (already unlocked) with its current value; aborts otherwise.
-                OutlinedButton(onClick = { SteamTest.start(writeTest = true) }, enabled = !st.running) { Text("Write test (ALT_F4)") }
-                if (st.running) OutlinedButton(onClick = { SteamTest.cancel() }) { Text("Cancel") }
-            }
-            if (st.step.isNotEmpty()) Text(st.step, color = Color.White)
-            st.qrUrl?.let { QrCode(it, Modifier.size(280.dp)) }
-            st.result?.let { Text(it, color = Color(0xFF8BC34A)) }
-            st.error?.let { Text(it, color = Color(0xFFFF8A65)) }
         }
     }
     }

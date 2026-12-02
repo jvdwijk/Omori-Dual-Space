@@ -1490,6 +1490,21 @@ world 0 (unset, e.g. on the title screen) is labelled Dream World.
   store from this client. Not yet proven: a NEW bit actually unlocking (only provable with a
   real in-play unlock). Next: keep the login (persistentSession + refresh token in Android
   Keystore-encrypted storage), then sync nwcompat.json unlocks straight to Steam.
+- **Built 0.4.5–0.4.6 (versionCode 70–71): `SteamAccount.kt`** replaces SteamTest (and the
+  ADVANCED test buttons). "Sign in with Steam" on the setup screen → QR with
+  persistentSession = true → {account, refresh token} AES-GCM encrypted with an Android
+  Keystore key in prefs `omorids_steam`. Fixed LOGIN_ID 0x4F4D4453 so it can't replace
+  DroidDeck/GameNative's Steam session on the same device. Sync (on setup-screen open when an
+  unlock isn't confirmed yet, or "Send now"): silent logOn → read → for ids in nwcompat.json
+  that are in Steam's list and not unlocked: new stat value = Steam's stored value | new bits →
+  one ClientStoreUserStats2 → read back, confirmed ids saved as `onSteam`. Ids not in Steam's
+  list are never sent. Token rejected (InvalidPassword/AccessDenied/Expired/Revoked/
+  InvalidSignature) → login forgotten, "Sign in again". "Sign out of Steam" forgets it locally.
+  DroidDeck route stays as the fallback while not signed in.
+- **Sign-in VERIFIED (0.4.6, 2026-12-02):** QR sign-in → "up to date (66 of 84)"; force-stop +
+  relaunch → still signed in; Send now → silent logOn, no QR, same answer. Prefs file holds only
+  `login` (encrypted, no plain JWT) + `onSteam`. Small wording bug: the first sync right after
+  the QR also says "Signed in without a QR code". Still open: a real new unlock.
 
 **Status: achievements do NOT reach Steam in the native app.** Verified in
 `vendor/nwcompat/node/greenworks.js`: `activateAchievement` only sets
