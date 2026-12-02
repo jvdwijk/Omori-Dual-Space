@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.21** (versionCode 64; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.4.3** (versionCode 68; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -1412,6 +1412,75 @@ world 0 (unset, e.g. on the title screen) is labelled Dream World.
 
 ### 11.9 Roadmap: Steam achievements (logged 2026-11-29)
 
+**Started 2026-12-02 (player: start this, next app version = 0.4.0).** Findings:
+- The app's local record `www/save/nwcompat.json` is still `{}` — nothing unlocked yet
+  (player is in the prologue). nwcompat's greenworks shim stores `achievements[id] = true`.
+- OMORI unlocks through Archeia_Steamworks.js: `require("./js/libs/greenworks")`,
+  `SceneManager._steamInitialized = steamworks.initAPI()` at start, plugin command
+  `steamworks activateachievement <NAME>` → `steamworks.activateAchievement(name, ok, err)`.
+  DroidDeck's copy ships greenworks-win64.node + steam_api (runs under Proton).
+- Sync script written: `App/app/src/main/assets/droiddeck/omorids_steam.js` — loaded after
+  main.js by one added `<script>` line; 8 s after start it reads
+  `save/omorids_achievements.json` (the app's list) and unlocks each not-yet-achieved one via
+  greenworks (getAchievement → activateAchievement), then writes `save/omorids_steam.json`
+  {steamStarted, known names, unlocked, already, errors}.
+- **Phase-0 test installed in DroidDeck's copy** (root): `www/index.html` backed up as
+  `index.html.omorids-orig`, script tag added after main.js, owner 10192, no achievements list
+  → it unlocks nothing (never unlock unearned achievements on the player's real account), it
+  only reports whether Steam starts and which achievements it knows. Waiting for the player to
+  start OMORI in DroidDeck once.
+- **Phase 0 PASSED (2026-12-02, player started OMORI in DroidDeck):** `steamStarted: true`, Steam
+  knows all **84** achievements (names like `FOES_FILED`, `GOOD_MORNING` — spoilery, never shown
+  in the companion), no errors.
+- **BUILT in 0.4.0–0.4.1 (versionCode 65–66).** `SteamSync.kt`: `localAchievements()` (the app's
+  nwcompat.json → ids with true), `sendToDroidDeck()` (root: pipes the script from the app's
+  assets and `save/omorids_achievements.json` into DroidDeck's www, keeps index.html.omorids-orig,
+  re-adds the `<script>` line if missing, DroidDeck's owner via `stat`), `lastReport()` (reads
+  save/omorids_steam.json). Setup screen: "Steam achievements" — none yet / unlocked here N, on
+  your Steam account M (from the last report), K waiting → "start OMORI in DroidDeck once", last
+  DroidDeck start time; sends on every open when there's something to send (root only then).
+- **Two device gotchas found (0.4.1):** (1) Magisk ran the app's `su` in the app's own mount
+  namespace, where Android 11+ hides other apps' /data/data → DroidDeck "not installed", every
+  command returned 1. Fix: `su --mount-master` (`GameSetup.suCommand`, used everywhere —
+  also fixes the DroidDeck copy and key reading). (2) A Magisk prompt left to time out during
+  my first-run test was saved as **deny forever** for the app (policy=1); the player switched it
+  on in Magisk's Superuser tab. Never let a root prompt time out during a test.
+- **End-to-end verified (0.4.1):** the app's record set to a made-up `OMORIDS_SYNC_TEST` (original
+  backed up) → opening the app wrote the list + script + index line into DroidDeck's copy
+  (checked) and showed "1 waiting" (screenshot) → player started OMORI in DroidDeck → report:
+  steamStarted true, errors `["OMORIDS_SYNC_TEST: Achivement name is not valid."]`, nothing
+  unlocked. Cleaned up after: app record back to `{}`, test list removed (script + index line
+  stay; without a list they do nothing). First real unlock still to come in play.
+- Not done: a PC route (same script in the PC's OMORI — files could be copied by the player),
+  automatic syncing right after a session (now: on the next app open).
+
+**Without DroidDeck: the app as its own Steam client (researched + test started 2026-12-02).**
+- Steam Web API `ISteamUserStats/SetUserStatsForGame` is publisher-only (publisher key, secure
+  server, 403 otherwise) → not usable. Route left: Steam's CM protocol, like the Steam client.
+- Login: `Authentication.BeginAuthSessionViaQR` (QR, approved in the Steam phone app) is a
+  standard protocol call; SteamKit/node/Rust libraries support it; GameNative on the device is
+  built on JavaSteam (the Java port). Achievements: `ClientGetUserStats` (schema + per-stat
+  achievement bits) / `ClientStoreUserStats2` (what the real client sends) — storing from a
+  non-Valve client is **not documented**; to be tested last, only on an already-unlocked one.
+- Read-only test built, **0.4.2–0.4.3 (versionCode 67–68)**: `SteamTest.kt` + "Steam test (read
+  only)" under ADVANCED. JavaSteam **1.5.0** (last release on Kotlin 1.9; 1.5.1+ need Kotlin 2.x,
+  app is on 1.9.24), protobuf-java 4.26.1 (JavaSteam lists it runtime-only), ZXing 3.5.3 for the
+  QR, SpongyCastle 1.58.0.0 (JavaSteam's CryptoHelper loads `org.spongycastle` on Android —
+  crashed in 0.4.2 without it), Gradle heap 4 GB (D8 ran out of memory). APK 21 → 45 MB.
+  Kotlin note: the package `in.dragonbra` must be imported as `` `in`.dragonbra``. Flow:
+  connect → QR (re-drawn when Steam rotates it) → poll → logOn(accountName + refresh token, not
+  saved) → one ClientGetUserStats for 1150690 → parse the binary-KeyValues schema (stat → bits
+  → name) + achievement blocks (unlock time per bit) → show count + unlocked names → log off.
+- **Verified so far (0.4.3):** connects to Steam, Steam starts a QR login, the code is shown
+  (screenshot); cancelled before anyone approved.
+- **Read test PASSED (0.4.3, 2026-12-02):** player scanned the QR with the Steam phone app and
+  approved → logOn OK → ClientGetUserStatsResponse eresult 1 (OK), schema parsed: **84**
+  achievements (matches Steam's count), **66 unlocked** on the player's account, all by API name
+  (AGAINST_ALL_ODDS, ALT_F4, …). So login + reading work without DroidDeck and without root.
+- **Next: write test** (ClientStoreUserStats2), only on an achievement already unlocked on the
+  account (no real change possible), only after the player agrees. If Steam accepts it, the
+  no-DroidDeck route is viable; then decide how the login is kept (refresh token, encrypted).
+
 **Status: achievements do NOT reach Steam in the native app.** Verified in
 `vendor/nwcompat/node/greenworks.js`: `activateAchievement` only sets
 `nwcompat.savedData.achievements[id] = true`, writes it to
@@ -1611,7 +1680,7 @@ the second screen, Steam achievement/save sync.
 **App / platform:**
 - Suspend on close/sleep and instant resume (WebView pause/resume; never a hidden save).
 - One-tap game import from DroidDeck + save import/export (setup screen).
-- Screenshot button (game canvas → Pictures), clock/battery in the sidebar.
+- ~~Screenshot button (game canvas → Pictures)~~ (scrapped by the player 2026-12-02), clock/battery in the sidebar (built 0.2.11).
 
 **Later: popular OMORI mods.** Top downloads on mods.one (2026-11-29): Omori en Español
 (130k), REVERIE: CHAPTER 4 (51k), OneLoader (48k), Improved Save & Load Menu (33k), THE

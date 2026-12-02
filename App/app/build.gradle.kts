@@ -35,8 +35,8 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 64
-        versionName = "0.3.21"
+        versionCode = 68
+        versionName = "0.4.3"
     }
 
     buildTypes {
@@ -64,6 +64,14 @@ android {
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
     }
+
+    // JavaSteam's dependencies ship the same license/version files.
+    packaging {
+        resources {
+            excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST", "META-INF/versions/**")
+            pickFirsts += setOf("META-INF/*.kotlin_module")
+        }
+    }
 }
 
 tasks.named("preBuild") { dependsOn(copyNwcompat) }
@@ -79,4 +87,14 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+
+    // Steam login + achievements without DroidDeck (PLAN 11.9 test). 1.5.0 = the last JavaSteam
+    // built with Kotlin 1.9 (1.5.1+ need Kotlin 2.x, this app is on 1.9.24).
+    implementation("in.dragonbra:javasteam:1.5.0")
+    // JavaSteam lists protobuf only as a runtime dependency; our code uses its message types.
+    implementation("com.google.protobuf:protobuf-java:4.26.1")
+    // On Android JavaSteam's CryptoHelper loads org.spongycastle's provider (crashed without it).
+    implementation("com.madgag.spongycastle:prov:1.58.0.0")
+    // QR code for the Steam login.
+    implementation("com.google.zxing:core:3.5.3")
 }

@@ -10,6 +10,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -181,6 +184,27 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         }
     }
 
+    // Steam achievements (PLAN 11.9): the ones OMORI unlocked here, handed to DroidDeck's copy
+    // (which has real Steam) whenever this screen opens. Root is only asked when there is
+    // something to send.
+    var steamLocal by remember { mutableStateOf<List<String>>(emptyList()) }
+    var steamReport by remember { mutableStateOf<SteamSync.Report?>(null) }
+    var steamNote by remember { mutableStateOf<String?>(null) }
+    var steamChecked by remember { mutableStateOf(false) }
+    LaunchedEffect(dirOk, refresh) {
+        if (!dirOk) return@LaunchedEffect
+        steamLocal = withContext(Dispatchers.IO) { SteamSync.localAchievements(gameDir) }
+        steamChecked = true
+        if (steamLocal.isEmpty()) return@LaunchedEffect
+        val r = root ?: withContext(Dispatchers.IO) { GameSetup.hasRoot() }.also { root = it }
+        steamNote = when {
+            !r -> "Sending them to Steam needs root and OMORI in DroidDeck."
+            !withContext(Dispatchers.IO) { GameSetup.droidDeckHasOmori() } -> "OMORI isn't installed in DroidDeck, so they can't reach Steam from here."
+            else -> withContext(Dispatchers.IO) { SteamSync.sendToDroidDeck(context, steamLocal) }
+        }
+        if (r) steamReport = withContext(Dispatchers.IO) { SteamSync.lastReport() }
+    }
+
     val ready = storageOk && dirOk && keyOk
     val play = {
         prefs.gameDir = gameDir
@@ -289,6 +313,32 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
             }
         }
 
+        // Steam achievements: unlocked here → handed to DroidDeck → unlocked on Steam there.
+        if (ready && steamChecked) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Steam achievements", fontSize = 22.sp, color = Color.White)
+                if (steamLocal.isEmpty()) {
+                    Text("None unlocked in this app yet. When you get one, it goes to your Steam account the next time you start OMORI in DroidDeck.", color = Color.Gray)
+                } else {
+                    val onSteam = steamReport?.let { r -> steamLocal.filter { it in r.unlocked || it in r.already } } ?: emptyList()
+                    val waiting = steamLocal.size - onSteam.size
+                    Text("Unlocked in this app: ${steamLocal.size}. On your Steam account: ${onSteam.size}.", color = Color.Gray)
+                    when {
+                        steamNote != null -> Text(steamNote ?: "", color = Color(0xFFFF8A65))
+                        waiting > 0 -> Text("$waiting waiting: start OMORI in DroidDeck once (signed in to Steam) to unlock them there.", color = Color.Gray)
+                        else -> Text("All of them are on Steam.", color = Color(0xFF8BC34A))
+                    }
+                    steamReport?.takeIf { it.time.isNotBlank() }?.let { r ->
+                        val t = r.time.replace('T', ' ').take(16)
+                        Text(
+                            if (r.steamStarted) "Last DroidDeck start: $t UTC, unlocked ${r.unlocked.size}." else "Last DroidDeck start: $t UTC, Steam wasn't running.",
+                            color = Color.Gray,
+                        )
+                    }
+                }
+            }
+        }
+
         // ADVANCED: the old manual fields, for unusual setups.
         OutlinedButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "Hide advanced" else "Advanced") }
         if (showAdvanced) {
@@ -314,11 +364,36 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
                     else keyNote = "Not found. Start OMORI in DroidDeck first (needs root)."
                 }
             }) { Text("Read from a running DroidDeck (root)") }
+
+            // TEST (PLAN 11.9): Steam login by QR + read OMORI's achievements. Read-only.
+            val st by SteamTest.state.collectAsState()
+            Text("Steam test (read only)", color = Color.White)
+            Text("Logs in to Steam with a QR code (approve it in the Steam app on your phone) and reads OMORI's achievements. Changes nothing; the login isn't saved.", color = Color.Gray)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { SteamTest.start() }, enabled = !st.running) { Text("Start Steam test") }
+                if (st.running) OutlinedButton(onClick = { SteamTest.cancel() }) { Text("Cancel") }
+            }
+            if (st.step.isNotEmpty()) Text(st.step, color = Color.White)
+            st.qrUrl?.let { QrCode(it, Modifier.size(280.dp)) }
+            st.result?.let { Text(it, color = Color(0xFF8BC34A)) }
+            st.error?.let { Text(it, color = Color(0xFFFF8A65)) }
         }
     }
     }
     }
     }
+}
+
+/** A QR code for [text], black on white with a quiet border (ZXing). */
+@Composable
+private fun QrCode(text: String, modifier: Modifier) {
+    val bmp = remember(text) {
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 512, 512)
+        val b = android.graphics.Bitmap.createBitmap(m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until m.height) for (x in 0 until m.width) b.setPixel(x, y, if (m[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        b.asImageBitmap()
+    }
+    androidx.compose.foundation.Image(bmp, "Steam login QR code", modifier.background(Color.White).padding(8.dp))
 }
 
 @Composable

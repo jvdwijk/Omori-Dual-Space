@@ -50,8 +50,16 @@ object GameSetup {
 
     // ── Root (only when the player has it) ──────────────────────────────────
 
+    /**
+     * Root shell in the device-wide mount namespace (`--mount-master`). Without it Magisk runs
+     * the command in this app's own namespace, where Android 11+ hides other apps' /data/data
+     * folders (app data isolation): DroidDeck's files looked missing even as root (seen on
+     * device 2026-12-02: every command returned 1).
+     */
+    internal fun suCommand(cmd: String) = ProcessBuilder("su", "--mount-master", "-c", cmd)
+
     private fun su(cmd: String, timeoutSec: Long = 10): Pair<Int, ByteArray>? = try {
-        val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(false).start()
+        val p = suCommand(cmd).redirectErrorStream(false).start()
         val out = p.inputStream.readBytes()
         if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroy(); null } else p.exitValue() to out
     } catch (e: Exception) {
@@ -81,7 +89,7 @@ object GameSetup {
         val cmd = "rm -rf '$tmp' && mkdir -p '${File(COPY_TARGET_RAW).parent}' && cp -r '$DROIDDECK_WWW' '$tmp' && " +
             "chown -R 1023:1023 '$tmp' && find '$tmp' -type d -exec chmod 2770 {} + && find '$tmp' -type f -exec chmod 660 {} + && " +
             "mv '$tmp' '$COPY_TARGET_RAW' && echo done"
-        val p = try { ProcessBuilder("su", "-c", cmd).start() } catch (e: Exception) { return "Root isn't available." }
+        val p = try { suCommand(cmd).start() } catch (e: Exception) { return "Root isn't available." }
         while (p.isAlive) {
             val now = su("du -sk '$tmp' 2>/dev/null")?.let { String(it.second).trim().split(Regex("\\s+")).firstOrNull()?.toLongOrNull() } ?: 0L
             onProgress((now.toFloat() / total).coerceIn(0f, 0.99f))
