@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.10** (versionCode 53; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.11** (versionCode 54; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -125,6 +125,19 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   (`<Enable Skip>` labels were checked too: only 11 of 517 maps, not usable.) In cutscene mode
   the 2nd screen shows a quiet title screen (our "OMORI DUAL SPACE" window, or the game's own
   logo read from the player's folder — to check which file the title screen uses).
+- **K3. Known at the first line + divider. BUILT in 0.3.11 (versionCode 54), 2026-12-02** (player:
+  show the logo / dialogue from the start, not at the 3rd line; divider between conversations).
+  How long a conversation is can't be read off the event list alone: of 1,853 pages with 3+
+  lines, 1,156 have 3+ lines outside any branch, 697 depend on a branch (mostly one big "if"
+  around everything). So it's decided per line, looking ahead: when a line shows, the branches
+  are taken; `omorids.linesAhead()` counts the lines certain to follow (same or lower indent
+  from the current command, along the main interpreter and its child chain, + base-level lines
+  of called common events, stop at Exit Event). `run.expected = max(lines + ahead)`; the rules
+  use max(lines shown, expected) ≥ 3. **Verified on device:** 3 straight lines → dialogue at
+  line 1 (expected 3); 2 lines → normal; "if switch: 3 lines else 1" → switch on: dialogue at
+  line 1, off: normal (expected 1). Divider: every backlog line carries `conv` = the event run id;
+  `BacklogScreen` draws a short dotted line above the first line of a new conversation
+  (screenshot: three conversations, two dividers).
 - **K2. Cutscenes vs long dialogue. BUILT in 0.3.10 (versionCode 53), 2026-12-02** (player: the
   setting for cutscenes, default logo; long non-cutscene conversations → the dialogue screen).
   Research over all 9,925 event pages with dialogue (maps + common events, decrypted locally):

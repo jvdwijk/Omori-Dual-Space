@@ -75,7 +75,8 @@ data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val 
 data class MessageFace(val sheet: String, val index: Int)
 
 /** One dialogue line as the game showed it; [id] grows by one per line. */
-data class BacklogLine(val id: Int, val speaker: String, val text: String, val face: MessageFace?)
+/** conv: the event run (conversation) it came from; the backlog draws a divider where it changes. */
+data class BacklogLine(val id: Int, val speaker: String, val text: String, val face: MessageFace?, val conv: Int = 0)
 
 /** One journal entry, as the game's FOE FACTS! shows it once the foe has been met. */
 data class Foe(val id: Int, val name: String, val text: String, val art: EnemyArt?, val bg: String?)
@@ -331,6 +332,7 @@ class OmoriDsBridge(
                     id = l.optInt("id"),
                     speaker = l.optString("speaker"),
                     text = l.optString("text"),
+                    conv = l.optInt("conv"),
                     face = l.optJSONObject("face")?.let { MessageFace(it.optString("sheet"), it.optInt("index")) },
                 )
             },

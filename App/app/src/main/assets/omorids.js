@@ -1060,6 +1060,7 @@ omorids.recordMessage = () => {
     const face = $gameMessage.faceName();
     omorids.backlog.push({
         id: ++omorids.backlogSeq,
+        conv: omorids.run ? omorids.run.id : 0, // the event run it came from (divider between conversations)
         speaker: speaker,
         text: text,
         face: face ? { sheet: face, index: $gameMessage.faceIndex() } : null,
@@ -1543,7 +1544,37 @@ nwcompat.patches.push({
 omorids.STORY_FILE = /cutscene/i;
 omorids.STORY_GRACE_MS = 1500;
 omorids.LONG_LINES = 3;
-omorids.run = { lines: 0, cut: 0, selfStarted: true };
+omorids.runSeq = 0;
+omorids.run = { id: 0, lines: 0, expected: 0, cut: 0, selfStarted: true };
+// Look-ahead, so a long conversation is known at its first line (not only at its 3rd): when a
+// line shows, the game has already taken its branches, so count the lines still certain to
+// come in the block it's in and after it (same or lower indent; a branch only taken sometimes
+// sits at a deeper indent and doesn't count), plus those of common events called on that path.
+omorids.isMessageCommand = (c) => c && c.code === 356 && /^ShowMessage /.test(c.parameters[0]);
+omorids.countAhead = (list, from, depth) => {
+    if (!list || depth > 5) return 0;
+    let min = list[from - 1] ? list[from - 1].indent : (list[from] ? list[from].indent : 0);
+    let n = 0;
+    for (let j = from; j < list.length; j++) {
+        const c = list[j];
+        if (c.indent < min) min = c.indent;
+        if (c.indent !== min) continue;
+        if (c.code === 115) break; // Exit Event Processing
+        if (omorids.isMessageCommand(c)) n++;
+        else if (c.code === 117 && $dataCommonEvents[c.parameters[0]]) n += omorids.countAhead($dataCommonEvents[c.parameters[0]].list, 0, depth + 1);
+    }
+    return n;
+};
+/** Lines certain to follow the one showing now, along the main event and its called events. */
+omorids.linesAhead = () => {
+    let n = 0;
+    let i = $gameMap._interpreter;
+    for (let d = 0; i && d < 20; d++) {
+        n += omorids.countAhead(i._list, i._index + 1, 0);
+        i = i._childInterpreter;
+    }
+    return n;
+};
 omorids.storyKindNow = 0; // 0 none, 1 cutscene, 2 long dialogue (of the running event)
 omorids.storyLastKind = 0;
 omorids.storyEndedAt = 0;
@@ -1557,8 +1588,9 @@ omorids.inMainEvent = (interp) => {
 };
 omorids.classifyRun = () => {
     const r = omorids.run;
-    if (r.cut > 0 && (r.selfStarted || r.lines >= omorids.LONG_LINES)) return 1;
-    if (r.lines >= omorids.LONG_LINES) return 2;
+    const n = Math.max(r.lines, r.expected);
+    if (r.cut > 0 && (r.selfStarted || n >= omorids.LONG_LINES)) return 1;
+    if (n >= omorids.LONG_LINES) return 2;
     return 0;
 };
 /** 0 none, 1 cutscene, 2 long dialogue — while the event runs, then for the grace period. */
@@ -1597,7 +1629,7 @@ nwcompat.patches.push({
                     const page = ev && ev.page && ev.page();
                     if (page) self = page.trigger !== 0;
                 } catch (e) {}
-                omorids.run = { lines: 0, cut: 0, selfStarted: self };
+                omorids.run = { id: ++omorids.runSeq, lines: 0, expected: 0, cut: 0, selfStarted: self };
             }
             return setup.apply(this, arguments);
         };
@@ -1606,8 +1638,10 @@ nwcompat.patches.push({
         Game_Interpreter.prototype.commandShowLanguageMessage = function (code) {
             try {
                 if (omorids.inMainEvent(this)) {
-                    omorids.run.lines++;
-                    if (omorids.STORY_FILE.test(String(code || "").split(".")[0])) omorids.run.cut++;
+                    const r = omorids.run;
+                    r.lines++;
+                    if (omorids.STORY_FILE.test(String(code || "").split(".")[0])) r.cut++;
+                    r.expected = Math.max(r.expected, r.lines + omorids.linesAhead());
                 }
             } catch (e) {}
             return show.apply(this, arguments);
@@ -1615,7 +1649,7 @@ nwcompat.patches.push({
         // A loaded save or a new game never starts inside a scene.
         const load = DataManager.loadGame;
         DataManager.loadGame = function () {
-            omorids.run = { lines: 0, cut: 0, selfStarted: true };
+            omorids.run = { id: ++omorids.runSeq, lines: 0, expected: 0, cut: 0, selfStarted: true };
             omorids.storyLastKind = 0;
             omorids.storyEndedAt = 0;
             return load.apply(this, arguments);

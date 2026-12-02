@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,13 +66,36 @@ fun BacklogScreen(lines: List<BacklogLine>, onClose: () -> Unit) {
                 reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
             ) {
-                items(newestFirst, key = { it.id }) { line -> BacklogEntry(line) }
+                // A divider where a new conversation starts (above its first line).
+                items(newestFirst.size, key = { newestFirst[it].id }) { i ->
+                    val line = newestFirst[i]
+                    val older = newestFirst.getOrNull(i + 1)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (older != null && older.conv != line.conv) ConversationDivider()
+                        BacklogEntry(line)
+                    }
+                }
             }
         }
     }
 }
 
 private val FRAME = 2.dp
+
+/** Between two conversations: a short dotted line, quiet. */
+@Composable
+private fun ConversationDivider() {
+    Canvas(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(2.dp)) {
+        val w = size.width * 0.4f
+        val x0 = (size.width - w) / 2
+        val dot = 3.dp.toPx()
+        var x = x0
+        while (x < x0 + w) {
+            drawRect(Color(0xFF6E6E74), topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(dot, size.height))
+            x += dot * 3
+        }
+    }
+}
 
 @Composable
 private fun BacklogEntry(line: BacklogLine) {
