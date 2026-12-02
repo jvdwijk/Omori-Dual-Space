@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -162,27 +163,68 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         }
     }
 
+    // Game art for this screen (font, window frames, title logo) as soon as OMORI and its key
+    // are known: the image key from System.KEL and the atlas table from Atlas.PLUTO, read here
+    // because the game (which normally hands both over) isn't running yet.
+    var art by remember { mutableStateOf(false) }
+    LaunchedEffect(dirOk, keyOk) {
+        if (!dirOk || !keyOk || art) return@LaunchedEffect
+        // Never lets a problem here stop setup: without the art the screen keeps its text title.
+        art = withContext(Dispatchers.IO) {
+            runCatching {
+                GameAssets.init(gameDir)
+                val ik = GameSetup.imageKey(gameDir, key.trim()) ?: return@runCatching false
+                GameAssets.setImageKey(ik)
+                GameSetup.atlasJson(gameDir, key.trim())?.let(GameAssets::setAtlas)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
     val ready = storageOk && dirOk && keyOk
+    val play = {
+        prefs.gameDir = gameDir
+        prefs.key = key.trim()
+        onPlay()
+    }
+    val font = if (art) GameAssets.font else null
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        // OMORI_GAME2 draws smaller than Roboto: same scale as the 2nd screen.
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * (if (font != null) 1.35f else 1f)),
+        LocalSkin provides Skin.forWorld(1),
+    ) {
+    androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = font ?: androidx.compose.ui.text.font.FontFamily.Default)) {
+    Row(Modifier.fillMaxSize().background(Color.Black)) {
+        // Left: OMORI's title logo hanging from the top, like its title screen; our name in text
+        // until the game's art can be read.
+        OmoriLogo(Modifier.weight(1f).fillMaxSize(), widthFraction = 0.72f) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("OMORI", fontSize = 64.sp, color = Color.White)
+                Text("DUAL SPACE", fontSize = 22.sp, color = Color.Gray)
+            }
+        }
     Column(
         Modifier
+            .weight(1f)
             .fillMaxSize()
-            .background(Color(0xFF111111))
             .verticalScroll(rememberScrollState())
             .padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Text("OMORI DUAL SPACE", fontSize = 34.sp, color = Color.White)
+        Text("DUAL SPACE", fontSize = 30.sp, color = Color.White)
         Text("Uses your own copy of OMORI. Nothing from the game ships with this app.", color = Color.Gray)
 
-        Button(
-            onClick = {
-                prefs.gameDir = gameDir
-                prefs.key = key.trim()
-                onPlay()
-            },
-            enabled = ready,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (ready) "PLAY" else "SETTING UP…", fontSize = 22.sp) }
+        if (art && ready) {
+            // PLAY as one of the game's own windows (its frame and font).
+            GameWindow(Modifier.fillMaxWidth().clickable(onClick = play), padding = 14.dp) {
+                Text("PLAY", fontSize = 26.sp, color = Color.White, modifier = Modifier.align(Alignment.Center))
+            }
+        } else {
+            Button(onClick = play, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                Text(if (ready) "PLAY" else "SETTING UP…", fontSize = 22.sp)
+            }
+        }
 
         Step("1. Storage access", storageOk) {
             if (!storageOk) {
@@ -273,6 +315,9 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
                 }
             }) { Text("Read from a running DroidDeck (root)") }
         }
+    }
+    }
+    }
     }
 }
 

@@ -227,16 +227,30 @@ private enum class Ctx { STATUS, TRAVEL, STORY, BATTLE, BACKLOG }
  */
 @Composable
 private fun StoryScreen() {
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        OmoriLogo(Modifier.fillMaxSize()) {
+            Text("OMORI DUAL SPACE", color = Color(0x99FFFFFF), fontSize = 26.sp)
+        }
+    }
+}
+
+/**
+ * OMORI's title logo as the title screen builds it (lettering + bulb as the second O, on its
+ * string from the top of this area), centred, [widthFraction] of the width. [fallback] while the
+ * pieces can't be loaded (no game art yet). Also used by the setup screen.
+ */
+@Composable
+internal fun OmoriLogo(modifier: Modifier, widthFraction: Float = 0.62f, fallback: @Composable () -> Unit = {}) {
     val title = rememberGameImage("img/pictures/OMO_TITLE_BS")
     val bulb = rememberGameImage("img/pictures/OMO_BULB_BS")
     val string = rememberGameImage("img/pictures/OMO_STRING_BS")
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         if (title == null || bulb == null) {
-            Text("OMORI DUAL SPACE", color = Color(0x99FFFFFF), fontSize = 26.sp)
+            fallback()
             return@Box
         }
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val s = size.width * 0.62f / title.width
+            val s = size.width * widthFraction / title.width
             val x0 = (size.width - title.width * s) / 2
             val y0 = (size.height - title.height * s) / 2
             val bx = x0 + 120 * s

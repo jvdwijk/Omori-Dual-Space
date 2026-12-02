@@ -95,6 +95,45 @@ object GameSetup {
     /** OMORI's key from DroidDeck's Steam data (root), without starting the game. */
     fun keyFromDroidDeck(): String? = su("cat '$DROIDDECK_APPINFO'", 20)?.second?.let(::keyFromAppinfo)
 
+    // ── Game art for the setup screen (before the game itself runs) ──────────
+
+    private fun decrypt(file: File, key: String): String? = try {
+        val bytes = file.readBytes()
+        val c = javax.crypto.Cipher.getInstance("AES/CTR/NoPadding")
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key.toByteArray(Charsets.UTF_8), "AES"),
+            javax.crypto.spec.IvParameterSpec(bytes.copyOfRange(0, 16)))
+        String(c.doFinal(bytes, 16, bytes.size - 16), Charsets.UTF_8)
+    } catch (e: Exception) {
+        null
+    }
+
+    /** The game's image key (System.json "encryptionKey"), from data/System.KEL. */
+    fun imageKey(gameDir: String, key: String): String? = decrypt(File(gameDir, "data/System.KEL"), key)
+        ?.let { runCatching { org.json.JSONObject(it).optString("encryptionKey") }.getOrNull() }
+        ?.takeIf { it.length == 32 }
+
+    /**
+     * The game's atlas table (data/Atlas.PLUTO, YAML: per image `atlasName`, `rect`,
+     * `sourceRect`) in the same JSON shape the page sends while playing (omorids.js →
+     * GameAssets.setAtlas), so the title logo can be drawn before the game runs.
+     */
+    fun atlasJson(gameDir: String, key: String): String? {
+        val text = decrypt(File(gameDir, "data/Atlas.PLUTO"), key) ?: return null
+        val entry = Regex(
+            // Android's regex engine (ICU) needs the closing brace escaped too.
+            """\n\s*(img/[^\n:]+?)\.png:\s*\n\s*atlasName:\s*(\S+)\s*\n\s*rect:\s*\{x:\s*(-?\d+),\s*y:\s*(-?\d+),\s*width:\s*(\d+),\s*height:\s*(\d+)\s*\}\s*\n\s*sourceRect:\s*\{x:\s*(\d+),\s*y:\s*(\d+),\s*width:\s*(\d+)\s*,\s*height:\s*(\d+)\s*\}""",
+        )
+        val out = org.json.JSONObject()
+        for (m in entry.findAll(text)) {
+            val g = m.groupValues
+            out.put(g[1], org.json.JSONObject()
+                .put("atlas", "img/atlases/" + g[2])
+                .put("dx", g[3].toInt()).put("dy", g[4].toInt()).put("w", g[5].toInt()).put("h", g[6].toInt())
+                .put("sx", g[7].toInt()).put("sy", g[8].toInt()).put("sw", g[9].toInt()).put("sh", g[10].toInt()))
+        }
+        return if (out.length() > 0) out.toString() else null
+    }
+
     // ── Key from Steam's appinfo.vdf (any device) ───────────────────────────
 
     /**

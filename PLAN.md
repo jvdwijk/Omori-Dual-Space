@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.19** (versionCode 62; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.21** (versionCode 64; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -313,7 +313,19 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
     ownership, readable as the app (`run-as`), test folder deleted. With normal settings:
     three ticks + PLAY, no root prompt. **Not tested live:** reading the key from DroidDeck
     with root granted (needs the player to grant root once), the in-app copy button itself
-    (only shown when no OMORI folder exists). Not done yet: the game-style first screen (logo).
+    (only shown when no OMORI folder exists).
+  - **Game-style first screen BUILT in 0.3.20–0.3.21 (versionCode 63–64), 2026-12-02.** Left half:
+    OMORI's title logo hanging from the top (`OmoriLogo`, now shared with the story screen);
+    right half: "DUAL SPACE", the steps in OMORI_GAME2, PLAY as a game window (Window_DreamWorld
+    skin). The game normally hands the image key and atlas table over while it runs, so setup
+    reads them itself once folder + key are known: `GameSetup.imageKey` (System.KEL →
+    encryptionKey) and `GameSetup.atlasJson` (decrypts data/Atlas.PLUTO, YAML entries →
+    the same JSON as `GameAssets.setAtlas`). Before that (first run) the left half shows
+    "OMORI / DUAL SPACE" in text and PLAY is a plain button. 0.3.20 crashed on open: Android's
+    ICU regex needs `\}` escaped (desktop Java doesn't) → fixed in 0.3.21, and the art loading is
+    wrapped so a failure only keeps the text title. **Verified on device:** screenshot of the
+    finished screen (logo, game font, window PLAY); PLAY starts the game (GameActivity,
+    Scene_SplashScreens). The first-run look before the art loads is not screenshotted.
 
 - **O. BUILT in 0.3.12–0.3.13 (versionCode 55–56), 2026-12-02:** the wait at each stop now
   follows the characters drawn since the previous stop (Window_Message `_textState.index`,
