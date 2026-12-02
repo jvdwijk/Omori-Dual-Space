@@ -7,12 +7,12 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.11** (versionCode 54; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.13** (versionCode 56; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
-## Next round: player feedback 2026-12-01 (A–K + P built, L–O planned)
+## Next round: player feedback 2026-12-01 (A–L, O, P built; M, N planned)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -172,7 +172,13 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   by hand during a scene keeps it closed until the scene ends.
 
 **Extra feedback 2026-12-02 (logged, discuss when we get there):**
-- **L. No map in White Space.** It should feel eerie; the MAP panel takes that away. White
+- **L. BUILT in 0.3.12 (versionCode 55), 2026-12-02:** state.whiteSpace = current map's editor
+  name matches /white ?space/ (87 WHITESPACE, 308 / 388 WHITE SPACE in 1.0.8; the NEIGHBOUR'S
+  ROOM maps are something else). MAP page there = an empty pale sheet (F2F2F0) in the window;
+  no area-name chip, no objective strip. Verified on device by pointing $gameMap._mapId at 87
+  in memory (no events run): empty sheet (screenshot), back to VAST FOREST → map again. The
+  soft white static stays an idea to discuss. Original note:
+  **No map in White Space.** It should feel eerie; the MAP panel takes that away. White
   Space maps by editor name: 87 WHITESPACE, 308 / 388 WHITE SPACE (check for more, e.g. via
   map names or a region/world signal — var 22 has no White Space value of its own). Removing
   the map there is small (hide the MAP content by map id). Later idea (player): a soft white
@@ -189,7 +195,15 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   player's Steam/DroidDeck install with root when available, clear fallbacks without root, a
   friendlier first screen in the game's style.
 
-- **O. Auto text waits too long at mid-line stops.** The wait is computed from the WHOLE
+- **O. BUILT in 0.3.12–0.3.13 (versionCode 55–56), 2026-12-02:** the wait at each stop now
+  follows the characters drawn since the previous stop (Window_Message `_textState.index`,
+  escape codes not counted; reset on startMessage / newPage). At the end of a message the
+  game nulls `_textState` (onEndOfText), so a copy is taken there (fixed in 0.3.13 after the
+  first measurement still gave the full length for the last stop). **Measured on device** (AUTO
+  TEXT NORMAL in memory, 01_cutscenes_neighbors.message_1, 142 chars, two \! stops):
+  before 4.7 s at every stop (> 20 s for the line); after 49 chars → 2.3 s, 26 → 1.6 s,
+  43 → 2.1 s (8.2 s for the line). Original note:
+  **Auto text waits too long at mid-line stops.** The wait is computed from the WHOLE
   message length (`$gameMessage.allText()`), also at OMORI's `\!` stops inside a line, so a
   long line with several stops waits the full time at each one. Fix: base the wait on the text
   shown since the last stop (Window_Message's `_textState.index` at pause time vs the previous

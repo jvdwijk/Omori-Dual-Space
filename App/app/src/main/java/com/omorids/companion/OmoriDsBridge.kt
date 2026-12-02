@@ -47,6 +47,8 @@ data class GameState(
     val equipPreview: EquipPreview? = null,
     /** Faraway day card; null outside Faraway (omorids.farawayDay). */
     val day: FarawayDay? = null,
+    /** The player is in White Space: no map on the 2nd screen. */
+    val whiteSpace: Boolean = false,
     /** omorids.js 3l: 0 none, 1 cutscene, 2 long dialogue. */
     val storyKind: Int = 0,
     /** What to show for it, after the CUTSCENES / LONG DIALOGUE options: 0 normal, 1 logo, 2 dialogue. */
@@ -302,6 +304,7 @@ class OmoriDsBridge(
                     stats = e.optJSONArray("stats").objects().map { st -> StatChange(st.optString("name"), st.optInt("now"), st.optInt("next")) },
                 )
             },
+            whiteSpace = o.optBoolean("whiteSpace"),
             storyKind = o.optInt("storyKind"),
             storyView = o.optInt("storyView"),
             day = o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase")) },

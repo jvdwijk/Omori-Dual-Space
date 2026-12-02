@@ -896,6 +896,25 @@ nwcompat.patches.push({
     name: "omorids-auto-text",
     patch: () => {
         const W = Window_Message.prototype;
+        // A new message (or page) starts counting its stops from its first character.
+        const startMessage = W.startMessage;
+        W.startMessage = function () {
+            this._omoridsLastStop = 0;
+            this._omoridsPauseAt = 0;
+            return startMessage.apply(this, arguments);
+        };
+        const newPage = W.newPage;
+        W.newPage = function (textState) {
+            this._omoridsLastStop = textState ? textState.index : 0;
+            this._omoridsEndState = null;
+            return newPage.apply(this, arguments);
+        };
+        const onEndOfText = W.onEndOfText;
+        W.onEndOfText = function () {
+            const ts = this._textState;
+            this._omoridsEndState = ts ? { text: ts.text, index: ts.index } : null;
+            return onEndOfText.apply(this, arguments);
+        };
         const isTriggered = W.isTriggered;
         W.isTriggered = function () {
             if (isTriggered.apply(this, arguments)) {
@@ -907,8 +926,21 @@ nwcompat.patches.push({
                 this._omoridsPauseAt = 0;
                 return false;
             }
-            if (!this._omoridsPauseAt) this._omoridsPauseAt = Graphics.frameCount;
-            const len = String($gameMessage.allText() || "").length;
+            // The wait follows the text shown since the previous stop, not the whole message: OMORI
+            // puts \! stops inside lines, and each stop used to wait as long as the full message.
+            if (!this._omoridsPauseAt) {
+                this._omoridsPauseAt = Graphics.frameCount;
+                // At the end of a message the game has already dropped _textState
+                // (onEndOfText), so use the copy taken just before.
+                const ts = this._textState || this._omoridsEndState;
+                const idx = ts ? ts.index : 0;
+                const from = Math.min(this._omoridsLastStop || 0, idx);
+                const seg = ts && ts.text ? ts.text.slice(from, idx) : String($gameMessage.allText() || "");
+                // Count only what's drawn: drop escape codes (\x1bC[2], \x1b!, \x1bn<NAME>…).
+                this._omoridsSegLen = seg.replace(/\x1b[a-z!.|^<>{}$]*(\[[^\]]*\]|<[^>]*>)?/gi, "").length;
+                this._omoridsLastStop = idx;
+            }
+            const len = this._omoridsSegLen || 0;
             const wait = Math.min(480, Math.max(60, 45 + len * 1.6)) * rate; // frames
             if (Graphics.frameCount - this._omoridsPauseAt >= wait) {
                 this._omoridsPauseAt = 0;
@@ -1764,6 +1796,9 @@ nwcompat.patches.push({
                     state.equipPreview = omorids.equipPreview;
                     state.party = omorids.party();
                     state.day = omorids.farawayDay();
+                    // White Space (maps named WHITESPACE / WHITE SPACE: 87, 308, 388 in 1.0.8): no
+                    // map on the 2nd screen there — the place should feel empty (player, 2026-12-02).
+                    state.whiteSpace = /white ?space/i.test((($dataMapInfos[$gameMap.mapId()] || {}).name) || "");
                     // Story scenes (3l): kind 0 none / 1 cutscene / 2 long dialogue; view after
                     // the options: 0 normal / 1 logo / 2 dialogue.
                     state.storyKind = omorids.storyKind();

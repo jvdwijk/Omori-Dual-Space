@@ -107,7 +107,7 @@ fun TravelingScreen(
             // show its counter (menu, shop, \$ in a message). PARTY shows them anyway.
             if (tab == TravelTab.PARTY || s.clamsUp) {
                 ClamsBox(s.gold)
-            } else if (tab == TravelTab.MAP && map != null && map.id == s.mapId && map.name.isNotBlank()) {
+            } else if (tab == TravelTab.MAP && !s.whiteSpace && map != null && map.id == s.mapId && map.name.isNotBlank()) {
                 GameWindow(padding = 9.dp) {
                     Text(map.name, color = skin.text, fontSize = 14.sp, maxLines = 1)
                 }
@@ -125,7 +125,11 @@ fun TravelingScreen(
             ) { t ->
                 when (t) {
                     // The sketchbook page sits inside a game window frame.
-                    TravelTab.MAP -> GameWindow(Modifier.fillMaxSize(), padding = 7.dp) { MapPanel(s, map) }
+                    // White Space: an empty pale sheet, nothing to read (a soft static is an idea
+                    // for later, to discuss).
+                    TravelTab.MAP -> GameWindow(Modifier.fillMaxSize(), padding = 7.dp) {
+                        if (s.whiteSpace) Box(Modifier.fillMaxSize().background(Color(0xFFF2F2F0))) else MapPanel(s, map)
+                    }
                     TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
                     TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack, s.gear, s.equipPreview, onGear)
                     TravelTab.FOES -> s.foes?.let { FoesPanel(it) }
@@ -134,7 +138,7 @@ fun TravelingScreen(
         }
         // Story objective under the map; same visibility rule as the QUESTS tab. Tap → QUESTS.
         val objective = if (s.questLog) mainObjective(s.quests) else null
-        if (tab == TravelTab.MAP && objective != null) {
+        if (tab == TravelTab.MAP && objective != null && !s.whiteSpace) {
             ObjectiveStrip(objective, Modifier.clickable { onTab(TravelTab.QUESTS) })
         }
         // Faraway: which day it is and the time of day, under the map.
