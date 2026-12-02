@@ -7,7 +7,7 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.17** (versionCode 60; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.19** (versionCode 62; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
@@ -35,7 +35,7 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
   View.getAnimation) and the old APK was installed and tested by mistake; caught by checking
   the APK's assets for the new code. Builds are now checked for "BUILD SUCCESSFUL" + content.
 
-## Next round: player feedback 2026-12-01 (A–M, O, P built; N planned)
+## Next round: player feedback 2026-12-01 (A–P built)
 
 Researched on 2026-12-01 against the game's own code (plugins and data decrypted locally into
 the session scratchpad, never into a repo) and live checks over CDP. In the suggested order:
@@ -254,6 +254,66 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   to research: auto-find the game folder (DroidDeck / common paths), read the key from the
   player's Steam/DroidDeck install with root when available, clear fallbacks without root, a
   friendlier first screen in the game's style.
+  **Researched 2026-12-02** (MainActivity / Prefs.kt read; device checked read-only with root):
+  - Today: (1) all-files access, (2) a typed path, default `/storage/emulated/0/OMORI/www`
+    (checked: index.html + data/System.KEL), (3) a typed 32-char key, validated by decrypting
+    System.KEL, or "Read from DroidDeck (root)" = the `--<key>` argument of a *running* OMORI.exe.
+  - **The key is also in a file:** DroidDeck's Steam `appcache/appinfo.vdf` holds OMORI's launch
+    entry `OMORI.exe … --<32 hex>` (one match). Checked on device: equal to the key the app
+    uses — so the key can be read without starting OMORI in DroidDeck (root, DroidDeck's
+    private dir). **PC Steam checked too** (player's `J:\Programs\Steam\appcache\appinfo.vdf`,
+    newer format, header `29 44 56 07` = field names in a string table): the same key sits 15
+    bytes after `OMORI.exe` (plus a second copy 128 bytes after), with binary bytes in between —
+    so extract it by scanning the bytes after "OMORI.exe" for `--` + 32 hex (not a text regex
+    over `.{0,40}`, which missed it). Non-root route = copy this one file to the device and pick
+    it. Never ship the key; always read it from the player's own install.
+  - Game files: DroidDeck's Steam copy still at `/data/data/com.droiddeck.launcher/files/
+    linuxfs/root/.local/share/Steam/steamapps/common/OMORI/` (root only, so the WebView can't
+    read it in place → copy once to shared storage). GameNative (`app.gamenative`) is installed
+    with many games but **not OMORI**, and has no appinfo.vdf (own Steam client) — key source
+    there unknown until OMORI is installed in it. Current copy: `/storage/emulated/0/OMORI`,
+    1.6 GB.
+  - Proposed flow (~3–4 h): a first screen in the game's style (title logo as on the story
+    screen), then automatic checks with one action per missing piece:
+    1. Storage access (one button, back automatically).
+    2. Find OMORI: scan known places (`/storage/emulated/0/OMORI/www`, `Download/OMORI/www`,
+       any `*/www` with data/System.KEL up to 4 levels) → found = done. Not found + root +
+       DroidDeck copy → **"Copy OMORI from DroidDeck (1.6 GB)"** with progress. Otherwise:
+       short instructions for copying `www` from a PC, plus a folder picker instead of typing.
+    3. Key: try DroidDeck's appinfo.vdf (root) → running OMORI.exe (root) → paste field with
+       a one-line hint where to find it on a PC. Validated live as now.
+    4. Only PLAY left; later launches skip straight to it.
+  - Open for the player: copy from DroidDeck in-app (root, 1.6 GB) — yes/no; keep the manual
+    path field as an "advanced" fallback; how much non-root support matters (only relevant if
+    the app is ever shared).
+  - **Player's answers (2026-12-02):** copy from DroidDeck — yes; manual fields — yes, under
+    ADVANCED; non-root — include it. Root only changes setup; the game and the 2nd screen are
+    the same with or without root (checked: the only `su` use was the running-DroidDeck key).
+  - **BUILT in 0.3.18–0.3.19 (versionCode 61–62), 2026-12-02.** New `GameSetup.kt`:
+    `findGameDir()` (usual places, then any `*/www` with data/System.KEL ≤ 4 levels), `hasRoot()`,
+    `droidDeckHasOmori()`, `copyFromDroidDeck()` (root; into `…/OMORI/www.copying` on
+    /data/media, chown 1023:1023, dirs 2770 / files 660, then rename; never over an existing
+    folder; progress from `du`), `keyFromDroidDeck()` (root, appinfo.vdf), `keyFromAppinfo()`
+    (scan after each "OMORI.exe" for `--` + 32 hex within 512 bytes; works on DroidDeck's
+    older and the PC's newer format). MainActivity: three steps that check themselves on every
+    resume, one action per missing piece (allow storage / copy from DroidDeck / pick
+    appinfo.vdf), PLAY reads "SETTING UP…" until ready; root only asked when something is
+    missing; ADVANCED = path, key, read from a running DroidDeck. 0.3.19: the folder is saved
+    as soon as it works (0.3.18 only saved the default place on PLAY), and the non-root hints
+    name the **DroidDeck route without root**: DroidDeck exposes its app folder through
+    Android's file picker (documents provider `com.droiddeck.launcher.documents`), so
+    DroidDeck › files › linuxfs › root › .local › share › Steam (Files menu: Show hidden files)
+    reaches both appinfo.vdf and steamapps/common/OMORI/www — checked in the Files app.
+  - **Verified on device:** key scan on the PC file and DroidDeck's file → same key as the app
+    (fingerprints only). First-run simulation (settings backed up, cleared, restored after):
+    storage ✓, OMORI found by itself ✓; Magisk asked for root and timed out to deny (the
+    player's call, not granted by me) → the non-root route showed; the real PC appinfo.vdf
+    copied to Download and picked in the system picker → key ✓, PLAY ready (screenshots).
+    Root copy: the app's exact commands into a test folder → 1.6 GB in 4 s, media_rw
+    ownership, readable as the app (`run-as`), test folder deleted. With normal settings:
+    three ticks + PLAY, no root prompt. **Not tested live:** reading the key from DroidDeck
+    with root granted (needs the player to grant root once), the in-app copy button itself
+    (only shown when no OMORI folder exists). Not done yet: the game-style first screen (logo).
 
 - **O. BUILT in 0.3.12–0.3.13 (versionCode 55–56), 2026-12-02:** the wait at each stop now
   follows the characters drawn since the previous stop (Window_Message `_textState.index`,
