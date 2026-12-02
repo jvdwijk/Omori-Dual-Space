@@ -158,7 +158,7 @@ class GameActivity : ComponentActivity() {
             val js = if (kind == "swap") "omorids.swapTargets()" else "omorids.tapTarget(${org.json.JSONObject.quote(kind)}, $i)"
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget, omorids.animation).also { it.show() }
     }
 
     /**

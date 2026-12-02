@@ -61,6 +61,7 @@ class CompanionPresentation(
     private val onBattleVisible: (Boolean) -> Unit,
     private val picture: StateFlow<BattlePicture?>,
     private val onTarget: (String, Int) -> Unit,
+    private val battleAnim: StateFlow<BattleAnim?>,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +69,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget, battleAnim) }
         }
         setContentView(view)
     }
@@ -99,8 +100,10 @@ private fun CompanionScreen(
     onBattleVisible: (Boolean) -> Unit,
     pictureFlow: StateFlow<BattlePicture?>,
     onTarget: (String, Int) -> Unit,
+    animationFlow: StateFlow<BattleAnim?>,
 ) {
     val s by stateFlow.collectAsState()
+    val animation by animationFlow.collectAsState()
     val picture by pictureFlow.collectAsState()
     val map by mapFlow.collectAsState()
     val backlogOpen by backlogFlow.collectAsState()
@@ -178,6 +181,9 @@ private fun CompanionScreen(
         // A big battle animation (RELEASE ENERGY…) plays here too, over the battle screen.
         val p = picture
         if (p != null && context == Ctx.BATTLE) BattlePictureOverlay(p)
+        // RELEASE ENERGY's hits (a mirrored battle animation), over the battle screen.
+        val a = animation
+        if (a != null && context == Ctx.BATTLE) androidx.compose.runtime.key(a.seq) { BattleAnimOverlay(a) }
     }
     }
 }

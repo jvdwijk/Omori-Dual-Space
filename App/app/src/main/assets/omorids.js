@@ -1576,6 +1576,7 @@ omorids.party = () =>
 // a battle has a picture whose current frame is screen-sized (≥ 600×440 of the 640×480 game),
 // its name, frame rect and opacity go to the app each game frame they change (so it stays in
 // step at any speed); the app draws the same crop from the player's own img/pictures.
+omorids.MIRROR_PICTURES = false;
 omorids.battlePicture = () => {
     if (!$gameParty.inBattle()) return null;
     const max = $gameScreen.maxPictures();
@@ -1594,6 +1595,9 @@ nwcompat.patches.push({
     name: "omorids-battle-picture",
     patch: () => {
         if (!window.omoridsNative || !omoridsNative.battlePicture) return;
+        // Off since 0.3.17: the player wants RELEASE ENERGY's opening picture on the top screen
+        // only, and its hits (a battle animation, 3m below) on the 2nd screen instead.
+        if (!omorids.MIRROR_PICTURES) return;
         let last = "";
         const send = (json) => {
             if (json === last) return;
@@ -1613,6 +1617,44 @@ nwcompat.patches.push({
         Scene_Battle.prototype.terminate = function () {
             send("");
             return terminate.apply(this, arguments);
+        };
+    },
+});
+
+// ── 3m. RELEASE ENERGY's hits on the 2nd screen ──────────────────────────────
+// After the opening picture, RELEASE ENERGY (CE937 → Force Action skill 53/54/55) plays battle
+// animation 15 "ACS RELEASE ENERGY": a full-screen (position 3) RPG Maker animation, 102 frames,
+// sheets a_last_resort_alt / o_release_energy_alt, a pink screen flash + sound per friend's hit.
+// When a battle animation whose name matches MIRROR_ANIMATIONS starts (Sprite_Animation.setup;
+// a full-screen one only once, like the game), its data goes to the app once and the 2nd screen
+// plays it with its own clock at the same rate and game speed (player's ask, 2026-12-02).
+omorids.MIRROR_ANIMATIONS = /RELEASE ENERGY/i;
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-battle-animations",
+    patch: () => {
+        if (!window.omoridsNative || !omoridsNative.battleAnimation) return;
+        const setup = Sprite_Animation.prototype.setup;
+        Sprite_Animation.prototype.setup = function (target, animation, mirror, delay) {
+            setup.apply(this, arguments);
+            try {
+                if (this._duplicated || !animation || !$gameParty.inBattle()) return;
+                if (!omorids.MIRROR_ANIMATIONS.test(animation.name || "")) return;
+                omoridsNative.battleAnimation(JSON.stringify({
+                    id: animation.id,
+                    sheet1: animation.animation1Name ? "img/animations/" + animation.animation1Name : "",
+                    sheet2: animation.animation2Name ? "img/animations/" + animation.animation2Name : "",
+                    position: animation.position,
+                    rate: this._rate || 4,
+                    delay: delay || 0,
+                    mirror: !!mirror,
+                    speed: omorids.appliedSpeed || 1,
+                    frames: animation.frames,
+                    flashes: (animation.timings || []).filter((t) => t.flashScope === 2)
+                        .map((t) => ({ frame: t.frame, color: t.flashColor, duration: t.flashDuration })),
+                }));
+            } catch (e) {}
         };
     },
 });

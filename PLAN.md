@@ -7,10 +7,33 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.3.16** (versionCode 59; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.3.17** (versionCode 60; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
+
+## Verify queue results (player, in-game)
+
+- **2026-12-02 PASS:** battle buttons follow the visible page (0.3.3), clock & battery (0.3.0),
+  energy bar stays at the bottom (0.3.0), no "…" on the 2nd screen (0.3.0), sidebar styles
+  (0.2.11).
+- **2026-12-02 FAIL → reworked in 0.3.17:** RELEASE ENERGY. Player: the opening animation can
+  stay on the top screen; what should show on the 2nd screen are the hit effects after it (one
+  per friend attacking), ideally a bit random so they're not identical. Cause: the hits are a
+  battle animation (#15 "ACS RELEASE ENERGY", position 3, 102 frames, sheets
+  a_last_resort_alt / o_release_energy_alt, pink screen flash + BA_basic_attack_* per hit), not
+  the picture we mirrored. Fix: picture mirror off (`MIRROR_PICTURES = false`); omorids.js 3m
+  sends battle animations whose name matches /RELEASE ENERGY/ (Sprite_Animation.setup, once for
+  full-screen ones) to the app, `BattleAnimOverlay` plays the same cells (192-px cells, 5 per
+  row, pattern ≥ 100 = sheet 2; position / rotation / scale / mirror / opacity / blend like
+  Sprite_Animation) + screen flashes at the game's rate × speed, counted from arrival (never
+  replays). Random per playback: flip, ±40/±24 px shift, ±6° tilt, 90–110 % size.
+  **Verified on device (0.3.17, versionCode 60):** animation 15 started on a foe the game's way
+  (`startAnimation`) in a test battle → the 2nd screen plays the shards and a big slash over the
+  dimmed battle page (screenshots), battle page back after. Note: a first 0.3.17 build had
+  failed to compile (in `ComposeView.apply{}` a parameter named `animation` resolves to
+  View.getAnimation) and the old APK was installed and tested by mistake; caught by checking
+  the APK's assets for the new code. Builds are now checked for "BUILD SUCCESSFUL" + content.
 
 ## Next round: player feedback 2026-12-01 (A–M, O, P built; N planned)
 

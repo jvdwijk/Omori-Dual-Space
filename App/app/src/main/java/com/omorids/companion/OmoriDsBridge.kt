@@ -59,6 +59,21 @@ data class GameState(
 /** chapter: the save menu's chapter text, live ("THREE DAYS LEFT..."). phase: DAY, SUNSET or NIGHT. */
 data class FarawayDay(val chapter: String, val phase: String)
 
+/**
+ * An RPG Maker battle animation as the game has it ($dataAnimations): per frame a list of cells
+ * [pattern, x, y, scale %, rotation °, mirror, opacity, blend]; pattern < 100 → sheet1, else
+ * sheet2 (192-px cells, 5 per row). One animation frame per [rate] game frames.
+ */
+data class BattleAnim(
+    val seq: Int, val sheet1: String, val sheet2: String, val position: Int, val rate: Int,
+    val delay: Int, val mirror: Boolean, val speed: Float, val frames: List<List<FloatArray>>,
+    val flashes: List<AnimFlash>,
+    /** System.nanoTime() when it arrived: playback counts from here, so it never replays. */
+    val receivedAt: Long = System.nanoTime(),
+)
+/** A screen flash at [frame]: RGBA (A = strength 0–255), fading over [duration] game frames. */
+data class AnimFlash(val frame: Int, val color: IntArray, val duration: Int)
+
 /** One frame of a full-screen battle picture: image path, source rect, opacity 0–255. */
 data class BattlePicture(val path: String, val x: Int, val y: Int, val w: Int, val h: Int, val opacity: Int)
 
@@ -226,6 +241,37 @@ class OmoriDsBridge(
                 o.optInt("x"), o.optInt("y"), o.optInt("w"), o.optInt("h"), o.optInt("opacity", 255),
             )
         } catch (e: Exception) { null }
+    }
+
+    private val _animation = MutableStateFlow<BattleAnim?>(null)
+    /** The last mirrored battle animation (omorids.js 3m); a new [BattleAnim.seq] = play it. */
+    val animation: StateFlow<BattleAnim?> = _animation
+    private var animSeq = 0
+
+    @JavascriptInterface
+    fun battleAnimation(json: String) {
+        val o = try { JSONObject(json) } catch (e: Exception) { return }
+        val frames = o.optJSONArray("frames")?.let { fa ->
+            List(fa.length()) { f ->
+                val cells = fa.optJSONArray(f)
+                List(cells?.length() ?: 0) { c ->
+                    val cell = cells!!.optJSONArray(c)
+                    FloatArray(8) { k -> cell?.optDouble(k, 0.0)?.toFloat() ?: 0f }
+                }
+            }
+        } ?: return
+        _animation.value = BattleAnim(
+            seq = ++animSeq,
+            sheet1 = o.optString("sheet1"), sheet2 = o.optString("sheet2"),
+            position = o.optInt("position"), rate = o.optInt("rate", 4).coerceAtLeast(1),
+            delay = o.optInt("delay"), mirror = o.optBoolean("mirror"),
+            speed = o.optDouble("speed", 1.0).toFloat().coerceIn(0.25f, 8f),
+            frames = frames,
+            flashes = o.optJSONArray("flashes").objects().map { t ->
+                val c = t.optJSONArray("color")
+                AnimFlash(t.optInt("frame"), IntArray(4) { k -> c?.optInt(k) ?: 0 }, t.optInt("duration"))
+            },
+        )
     }
 
     /** Battery + clock format for the sidebar clock (WebView has no Battery Status API). */
