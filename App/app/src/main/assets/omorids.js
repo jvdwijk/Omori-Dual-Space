@@ -638,7 +638,12 @@ omorids.victoryLines = () => {
     if (!BattleManager._victoryPhase) return null;
     const w = BattleManager._logWindow;
     const lines = (w && w._lines) || [];
-    return lines.map((l) => String(l).replace(/\\[A-Z]+\[\d+\]/gi, "").replace(/\\[.|!><^{}$]/g, "").trim()).filter((l) => l);
+    // Through the game's own converter first (\G → the currency word, \V[n], \N[n]…; the
+    // player saw "you got 50\G", 2026-12-05), then the leftovers stripped, colours dropped.
+    return lines.map((l) => {
+        const s = String(l).replace(/\\[.|!><^{}$]/g, "");
+        return omorids.cleanText(s, false).replace(/\u0002(#[0-9a-f]{6})?|\u0003/gi, "").trim();
+    }).filter((l) => l);
 };
 
 nwcompat.patches.push({

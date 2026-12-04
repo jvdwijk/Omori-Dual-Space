@@ -2156,6 +2156,24 @@ across battles. Routing in `CompanionPresentation`: battle → `BattleScreen`, m
   **Verified on device** (save 4 in memory, nothing saved): night house map dark with light;
   stairs at depth 0.16 and 0.66 (screenshots: smaller light, darker); heartbeat 55/159 +
   40/109 every ~0.85 s at 0.66, none while facing up.
+- **0.4.35 (versionCode 100), 2026-12-05:**
+  - Victory box showed "you got 50\G": the lines only lost a few escape codes. Now through
+    `omorids.cleanText` (the game's convertEscapeCharacters: \G → TextManager.currencyUnit
+    " CLAMS", \V[n], \N[n]…), colour markers dropped. Checked live: `You got 50\G!` →
+    `You got 50 CLAMS!`.
+  - Parked night ideas built (player, after liking 0.4.34). Pick 4, MapPanel on mood maps,
+    one shared clock: `drawFlicker` (in ~2 of 3 9 s windows a double dip to 55% / 40% black),
+    `drawPassingShadow` (night homes; in most 24 s windows a soft dark blob slides along one
+    edge over 3.2 s), Sunny's marker trembles on the stairs from depth 0.45 (up to 2.2 dp).
+    Pick 5, `drawCreepingFingers` on the stairs: 5 black fingers per bottom corner (one from the
+    side), drawn as 3 tapering, curling segments with a cold pale rim (black on black
+    vanished), from depth 0.2 growing to a third of the panel, flexing slowly; a dark band at
+    the bottom edge. Legend and "pinch to zoom" hint hidden on mood maps. **Verified**
+    (screenshots, save 4 in memory): fingertips peeking at depth 0.49, long fingers at 0.95.
+    Flicker / shadow are random-timed, not caught on a screenshot.
+- **0.4.36 (versionCode 101), 2026-12-05:** player tried 0.4.35: **map flicker and creeping
+  fingers removed** (code deleted), trembling marker kept, passing shadow kept (not
+  mentioned). Legend and hint back on mood maps (only hidden for the fingers).
 
 Resource use on the title screen: app ~265 MB RSS + WebView renderer
 ~285 MB = **~550 MB** (DroidDeck: ~1.5 GB for the two game processes alone,

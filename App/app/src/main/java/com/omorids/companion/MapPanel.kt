@@ -147,6 +147,12 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
     val style = styleFor(if (s.mood.isNotEmpty()) NIGHT_WORLD else s.world)
     // Stairs depth eased, so the light shrinks smoothly per step instead of jumping.
     val depth by androidx.compose.animation.core.animateFloatAsState(s.moodDepth, androidx.compose.animation.core.tween(600), label = "depth")
+    // Seconds on a mood map, for the flicker / shadow / trembling / fingers (read in draw only).
+    var moodTime by remember { mutableFloatStateOf(0f) }
+    if (s.mood.isNotEmpty()) LaunchedEffect(Unit) {
+        val start = System.nanoTime()
+        while (true) androidx.compose.runtime.withFrameNanos { moodTime = (it - start) / 1e9f }
+    }
     val paper = Modifier.fillMaxSize().clipToBounds().background(style.paper)
     if (map == null || map.id != s.mapId) {
         Box(paper.padding(12.dp)) { Text("Mapping this area…", color = style.ink.copy(alpha = 0.6f), fontSize = 13.sp) }
@@ -309,7 +315,15 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                     ),
                 )
             }
-            if (player != null) drawPlayer(center(player.first, player.second), r, s.playerDir, style)
+            // Unsettling touch (player's pick 4, 2026-12-05): in the night house a shadow now and
+            // then drifts past an edge. (The light flicker was tried in 0.4.35 and dropped.)
+            if (s.mood == "night") drawPassingShadow(moodTime)
+            if (player != null) {
+                // Deep on the stairs Sunny's marker trembles.
+                val shake = if (s.mood == "stairs") ((depth - 0.45f) / 0.55f).coerceIn(0f, 1f) * 2.2f.dp.toPx() else 0f
+                val jitter = Offset(kotlin.math.sin(moodTime * 53f) * shake, kotlin.math.cos(moodTime * 41f) * shake)
+                drawPlayer(center(player.first, player.second) + jitter, r, s.playerDir, style)
+            }
             markers.firstOrNull { it.id == selected }?.let { m ->
                 drawNameTag(textMeasurer, baseStyle, m.label, center(m.x, m.y) - Offset(0f, r * 0.9f), style)
             }
@@ -432,6 +446,39 @@ private fun starPath(c: Offset, outer: Float, inner: Float) = Path().apply {
 }
 
 /** White disc with an ink ring and a notch showing which way the player faces. */
+/** Stable pseudo-random 0..1 for window [n], channel [k] (same result every frame). */
+private fun hash01(n: Int, k: Int): Float {
+    var h = n * 374761393 + k * 668265263
+    h = (h xor (h ushr 13)) * 1274126177
+    h = h xor (h ushr 16)
+    return (h and 0xFFFF) / 65535f
+}
+
+/** Night house: in most 24 s windows a soft shadow slides along one edge over ~3 s. */
+private fun DrawScope.drawPassingShadow(t: Float) {
+    val win = 24f
+    val n = (t / win).toInt()
+    if (hash01(n, 3) < 0.3f) return
+    val p = (t - n * win - (3f + hash01(n, 5) * 15f)) / 3.2f
+    if (p !in 0f..1f) return
+    val w = size.width
+    val h = size.height
+    val out = 0.12f * minOf(w, h)
+    val center = when ((hash01(n, 4) * 4).toInt()) {
+        0 -> Offset(-out, h * (0.1f + 0.8f * p)) // down the left edge
+        1 -> Offset(w + out, h * (0.9f - 0.8f * p)) // up the right edge
+        2 -> Offset(w * (0.1f + 0.8f * p), -out) // across the top
+        else -> Offset(w * (0.9f - 0.8f * p), h + out) // back along the bottom
+    }
+    val a = 0.6f * kotlin.math.sin(Math.PI.toFloat() * p)
+    drawRect(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+            0f to Color.Black.copy(alpha = a), 1f to Color.Transparent,
+            center = center, radius = 0.42f * minOf(w, h),
+        ),
+    )
+}
+
 private fun DrawScope.drawPlayer(c: Offset, r: Float, dir: Int, style: MapStyle) {
     val angle = when (dir) { 4 -> 180f; 6 -> 0f; 8 -> -90f; else -> 90f }
     drawCircle(style.ink.copy(alpha = 0.18f), radius = r * 0.95f, center = c)
