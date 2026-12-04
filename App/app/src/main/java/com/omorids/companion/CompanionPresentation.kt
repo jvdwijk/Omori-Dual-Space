@@ -218,7 +218,8 @@ private fun EncounterOverlay(e: Encounter?, inBattle: Boolean) {
     // picture ~120 ms before the battle scene starts (screen still toned black), and an effect
     // only runs a frame later, so the map flashed through for one frame (player, 2026-12-03).
     var hold by remember { mutableStateOf(0f) }
-    if (e != null) hold = e.dark
+    // Fear effects (hands on the stairs…) end without a black hold: the map just comes back.
+    if (e != null) hold = if (e.fear) 0f else e.dark
     val fade = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(e == null, inBattle) {
         if (e != null) return@LaunchedEffect
@@ -231,30 +232,78 @@ private fun EncounterOverlay(e: Encounter?, inBattle: Boolean) {
     }
     val black = if (e != null) e.dark else maxOf(hold, fade.value)
     if (black > 0f) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = black) }
-    if (e != null) for (p in e.pics) androidx.compose.runtime.key(p.path) { EncounterPicture(p) }
+    if (e != null) for (p in e.pics) androidx.compose.runtime.key(p.path) { EncounterPicture(p, stretch = e.fear) }
 }
 
+/**
+ * One mirrored picture on the 640×480 stage. Encounters cover the panel (crop the sides);
+ * fear effects stretch the stage to the panel instead, so hands framing the game's edges sit
+ * on our edges too (player, 2026-12-05). [EncounterPic.frame] = the current cell of a
+ * frame-animated picture; [EncounterPic.wobble] = drawn in strips that sway, in place of the
+ * game's displacement filter.
+ */
 @Composable
-private fun EncounterPicture(p: EncounterPic) {
+private fun EncounterPicture(p: EncounterPic, stretch: Boolean) {
     val img = rememberGameImage(p.path)
+    var t by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    if (p.wobble) LaunchedEffect(Unit) {
+        val start = System.nanoTime()
+        while (true) androidx.compose.runtime.withFrameNanos { t = (it - start) / 1e9f }
+    }
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val sheet = img ?: return@Canvas
-        // Cover the panel with the 640×480 game screen (crops the sides, never letterboxes).
-        val s = maxOf(size.width / 640f, size.height / 480f)
-        val offX = (size.width - 640f * s) / 2f
-        val offY = (size.height - 480f * s) / 2f
-        val w = sheet.width * p.sx / 100f * s
-        val h = sheet.height * p.sy / 100f * s
-        var x = offX + p.x * s
-        var y = offY + p.y * s
+        val sx: Float
+        val sy: Float
+        if (stretch) { sx = size.width / 640f; sy = size.height / 480f } else { sx = maxOf(size.width / 640f, size.height / 480f); sy = sx }
+        val offX = (size.width - 640f * sx) / 2f
+        val offY = (size.height - 480f * sy) / 2f
+        val f = p.frame
+        val fx = f?.get(0) ?: 0
+        val fy = f?.get(1) ?: 0
+        val fw = (f?.get(2) ?: sheet.width).coerceAtMost(sheet.width - fx)
+        val fh = (f?.get(3) ?: sheet.height).coerceAtMost(sheet.height - fy)
+        if (fw <= 0 || fh <= 0) return@Canvas
+        val w = fw * p.sx / 100f * sx
+        val h = fh * p.sy / 100f * sy
+        var x = offX + p.x * sx
+        var y = offY + p.y * sy
         if (p.origin == 1) { x -= w / 2; y -= h / 2 }
-        drawImage(
-            sheet,
-            dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()),
-            dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()),
-            alpha = (p.opacity / 255f).coerceIn(0f, 1f),
-            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
-        )
+        val alpha = (p.opacity / 255f).coerceIn(0f, 1f)
+        if (!p.wobble) {
+            drawImage(
+                sheet,
+                srcOffset = androidx.compose.ui.unit.IntOffset(fx, fy),
+                srcSize = androidx.compose.ui.unit.IntSize(fw, fh),
+                dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()),
+                dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()),
+                alpha = alpha,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+            )
+            return@Canvas
+        }
+        // Sway: horizontal strips shifted by two slow sine waves running down the picture, so
+        // the fingers ripple and stretch like the game's displacement filter.
+        val strips = 40
+        val amp = 7f * sx
+        for (i in 0 until strips) {
+            val s0 = fy + fh * i / strips
+            val s1 = fy + fh * (i + 1) / strips
+            if (s1 <= s0) continue
+            val v = i.toFloat() / strips
+            val dx = amp * (kotlin.math.sin(6.2832f * (t / 1.7f + v * 1.3f)) * 0.7f +
+                kotlin.math.sin(6.2832f * (t / 0.9f - v * 2.9f)) * 0.3f)
+            val d0 = y + h * (s0 - fy) / fh
+            val d1 = y + h * (s1 - fy) / fh
+            drawImage(
+                sheet,
+                srcOffset = androidx.compose.ui.unit.IntOffset(fx, s0),
+                srcSize = androidx.compose.ui.unit.IntSize(fw, s1 - s0),
+                dstOffset = androidx.compose.ui.unit.IntOffset((x + dx).toInt(), d0.toInt()),
+                dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), (d1.toInt() - d0.toInt()).coerceAtLeast(1)),
+                alpha = alpha,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+            )
+        }
     }
 }
 

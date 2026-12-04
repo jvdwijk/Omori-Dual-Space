@@ -93,6 +93,12 @@ private fun styleFor(world: Int) = when (world) {
         hatch = Color(0x5C3A3550), ink = Color(0xFF2E2A3F), npc = Color(0xFFF2A0C8),
         save = Color(0xFFF2C94C), shop = Color(0xFF7FD8BE),
     )
+    // Night mood (omorids.js 3o): near-black paper, faint blue-grey ink, dim markers.
+    NIGHT_WORLD -> MapStyle(
+        paper = Color(0xFF111318), grid = Color(0x0FA0B4D2), floor = Color(0xFF232733),
+        hatch = Color(0x40525C74), ink = Color(0xFF7D879C), npc = Color(0xFF8C7A4E),
+        save = Color(0xFF8A4A3C), shop = Color(0xFF4E6B5E),
+    )
     // White Space / anything else: plain.
     else -> MapStyle(
         paper = Color(0xFFFAFAFA), grid = Color(0x14000000), floor = Color(0xFFE2E2E2),
@@ -138,7 +144,9 @@ private fun buildGeometry(map: MapLayout): MapGeometry {
 
 @Composable
 internal fun MapPanel(s: GameState, map: MapLayout?) {
-    val style = styleFor(s.world)
+    val style = styleFor(if (s.mood.isNotEmpty()) NIGHT_WORLD else s.world)
+    // Stairs depth eased, so the light shrinks smoothly per step instead of jumping.
+    val depth by androidx.compose.animation.core.animateFloatAsState(s.moodDepth, androidx.compose.animation.core.tween(600), label = "depth")
     val paper = Modifier.fillMaxSize().clipToBounds().background(style.paper)
     if (map == null || map.id != s.mapId) {
         Box(paper.padding(12.dp)) { Text("Mapping this area…", color = style.ink.copy(alpha = 0.6f), fontSize = 13.sp) }
@@ -185,7 +193,12 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
     LaunchedEffect(map.id, map.room, boxSize) {
         if (placed || boxSize == IntSize.Zero) return@LaunchedEffect
         val v = view(boxSize.width.toFloat(), boxSize.height.toFloat())
-        zoom = if (v.cell < minCell && player != null) (minCell / v.cell).coerceAtMost(MAX_ZOOM) else 1f
+        zoom = when {
+            // FEAR OF HEIGHTS: close on Sunny, ~14 tiles of stairs in view, so the light reads.
+            s.mood == "stairs" && player != null -> (boxSize.height / (14f * v.cell)).coerceIn(1f, 10f)
+            v.cell < minCell && player != null -> (minCell / v.cell).coerceAtMost(MAX_ZOOM)
+            else -> 1f
+        }
         follow = true
         placed = true
     }
@@ -279,6 +292,23 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
             fun center(x: Int, y: Int) = pan + v.center(x, y) * zoom
             val r = (v.cell * zoom).coerceIn(7.dp.toPx(), 16.dp.toPx())
             for (m in markers.sortedBy { markerOrder(it.kind) }) drawMarker(m, center(m.x, m.y), r, style)
+            // Night mood: dark everywhere but a soft light around Sunny. On the stairs the light
+            // shrinks and the dark thickens the deeper Sunny goes (player's picks, 2026-12-05).
+            if (s.mood.isNotEmpty() && player != null) {
+                val stairs = s.mood == "stairs"
+                val tiles = if (stairs) 6f + (1.6f - 6f) * depth else 5.5f
+                val dark = if (stairs) 0.55f + (0.97f - 0.55f) * depth else 0.82f
+                val radius = (tiles * v.cell * zoom).coerceAtLeast(40.dp.toPx())
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        0f to Color.Transparent,
+                        0.45f to Color.Black.copy(alpha = dark * 0.35f),
+                        1f to Color.Black.copy(alpha = dark),
+                        center = center(player.first, player.second),
+                        radius = radius,
+                    ),
+                )
+            }
             if (player != null) drawPlayer(center(player.first, player.second), r, s.playerDir, style)
             markers.firstOrNull { it.id == selected }?.let { m ->
                 drawNameTag(textMeasurer, baseStyle, m.label, center(m.x, m.y) - Offset(0f, r * 0.9f), style)
@@ -293,6 +323,8 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
     }
 }
 
+/** styleFor key of the night mood palette (not a real world number). */
+private const val NIGHT_WORLD = -100
 private const val MAX_ZOOM = 6f
 private const val DOUBLE_TAP_ZOOM = 2.5f
 

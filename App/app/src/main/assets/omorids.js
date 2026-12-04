@@ -751,6 +751,7 @@ omorids.loadMap = () => {
     omorids.updateFull(c);
     omorids.findRooms(c);
     c.room = -1;
+    c.passY = undefined; // walkable y range, for the stairs depth (3o)
     c.dirty = true;
     return c;
 };
@@ -1175,6 +1176,67 @@ omorids.rumble = (ms, amp) => {
     const a = Math.round(Math.max(1, Math.min(255, amp * scale)));
     omoridsNative.rumble(Math.round(Math.max(20, Math.min(1000, ms))), a);
 };
+// 3o. Night mood (player's picks, 2026-12-05: the night house and the stairs should feel eerie).
+//     "night": the night homes (PLAYER'S HOME (NIGHT) 78, KEL AND HERO'S 79, BASIL'S 80) → the
+//     app draws a dark map lit only around Sunny. "stairs": FEAR OF HEIGHTS (322) → the map
+//     darkens and the light shrinks with depth = how far down the walkable part Sunny is (the
+//     game moves its hands closer the same way: var 111 = 3·y − 120), plus a heartbeat on the
+//     motor that speeds up with depth and stops while Sunny faces back up.
+omorids.mapMood = () => {
+    const name = (($dataMapInfos[$gameMap.mapId()] || {}).name) || "";
+    if (/FEAR OF HEIGHTS/i.test(name)) return { kind: "stairs", depth: omorids.stairsDepth() };
+    if (/HOME \(NIGHT\)/i.test(name)) return { kind: "night", depth: 0 };
+    return null;
+};
+omorids.stairsDepth = () => {
+    const c = omorids.mapCache;
+    if (!c.passable || c.id !== $gameMap.mapId()) return 0;
+    if (c.passY === undefined) {
+        let lo = c.h, hi = 0;
+        for (let i = 0; i < c.passable.length; i++) {
+            if (!c.passable[i]) continue;
+            const y = (i / c.w) | 0;
+            if (y < lo) lo = y;
+            if (y > hi) hi = y;
+        }
+        // FEAR OF HEIGHTS: the stairs end at the "BLOCK PLAYER" event (y 87); the column
+        // below it only leads to the exit after the hands grab you.
+        for (const e of $gameMap.events()) {
+            const n = (e.event() && e.event().name) || "";
+            if (/^BLOCK PLAYER/i.test(n) && e.y > lo && e.y < hi) hi = e.y;
+        }
+        c.passY = hi > lo ? [lo, hi] : null;
+    }
+    if (!c.passY) return 0;
+    const d = ($gamePlayer.y - c.passY[0]) / (c.passY[1] - c.passY[0]);
+    return Math.round(Math.max(0, Math.min(1, d)) * 100) / 100;
+};
+omorids.heartAt = 0;
+omorids.updateHeartbeat = () => {
+    const mood = omorids.mapMood();
+    if (!mood || mood.kind !== "stairs" || mood.depth < 0.08) { omorids.heartAt = 0; return; }
+    if ($gamePlayer.direction() === 8 || $gamePlayer.isTransferring()) { omorids.heartAt = 0; return; }
+    const now = Date.now();
+    if (!omorids.heartAt) omorids.heartAt = now + 400;
+    if (now < omorids.heartAt) return;
+    const d = mood.depth;
+    // lub-dub: a firmer beat, a softer one 170 ms later; 1.5 s apart at the top → 0.5 s deep down.
+    omorids.rumble(55, 80 + 120 * d);
+    setTimeout(() => omorids.rumble(40, 50 + 90 * d), 170);
+    omorids.heartAt = now + 1500 - 1000 * d;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-heartbeat",
+    patch: () => {
+        const update = Scene_Map.prototype.update;
+        Scene_Map.prototype.update = function () {
+            update.apply(this, arguments);
+            try { omorids.updateHeartbeat(); } catch (e) {}
+        };
+    },
+});
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -2063,20 +2125,44 @@ nwcompat.patches.push({
 // position, scale and opacity, plus how dark the screen tone is, go to the app every frame they
 // change; "" once it's gone. The app keeps its screen black until the battle screen arrives.
 omorids.ENCOUNTER_PICTURE = /^(bt_|battle_transition|humphrey_border)/i;
+// Fear effects ride along (player, 2026-12-04: "show the hands creeping up on the 2nd screen
+// too"): FEAR OF HEIGHTS (map 322 ev16) fades in fear_hands_effect_2 over ~16 s while it
+// shrinks 150% → 65% as you walk down the stairs; the VERTIGO / CRIPPLE / SUFFOCATE animations
+// (CE955–957) and Drag Down use fear_hands_effect, fear_spiders_effect, fear_hair,
+// fear_drowning_*. Their dark_overlay goes along while a fear picture is up. No black hold
+// afterwards (fear: true); the map stays underneath. The hands the player meant (2026-12-05)
+// are FEAR_HANDS_2 (ev13, frame-animated, moves closer as you near the bottom); FEAR_HANDS
+// (ev21) is the small variant. Both match FEAR_PICTURE too.
+omorids.FEAR_PICTURE = /^fear_/i;
 omorids.encounterState = () => {
     const pics = [];
+    const fearUp = $gameScreen._pictures.some((p) => p && p.name() && omorids.FEAR_PICTURE.test(p.name()));
+    let encounter = false;
     for (let id = 1; id <= $gameScreen.maxPictures(); id++) {
         const p = $gameScreen.picture(id);
-        if (!p || !p.name() || !omorids.ENCOUNTER_PICTURE.test(p.name())) continue;
-        pics.push({
+        if (!p || !p.name()) continue;
+        const enc = omorids.ENCOUNTER_PICTURE.test(p.name());
+        if (!enc && !(fearUp && (omorids.FEAR_PICTURE.test(p.name()) || /^dark_overlay/i.test(p.name())))) continue;
+        if (enc) encounter = true;
+        const pic = {
             name: p.name(), x: Math.round(p.x()), y: Math.round(p.y()), origin: p.origin(),
             sx: p.scaleX(), sy: p.scaleY(), opacity: Math.round(p.opacity()),
-        });
+        };
+        // Frame-animated pictures (FEAR_HANDS_2 on the FEAR OF HEIGHTS stairs, map 322 ev13:
+        // 3 frames of 150x550 cycling every 4 frames = the hands wrinkling): the current frame.
+        if (p._frameData && p._frameData.frames && p._frameData.frames.length) {
+            const f = p.customFrame();
+            if (f) pic.frame = [f.x, f.y, f.width, f.height];
+        }
+        // The game runs its fear pictures through a displacement filter (createFilter
+        // hand/hair displacement 50xx, target = that picture); the app wobbles them instead.
+        if (omorids.FEAR_PICTURE.test(p.name())) pic.wobble = true;
+        pics.push(pic);
     }
     if (!pics.length) return null;
     const t = $gameScreen.tone() || [0, 0, 0, 0];
     const dark = Math.max(0, Math.min(1, -Math.max(t[0], t[1], t[2]) / 255));
-    return { pics: pics, dark: Math.round(dark * 100) / 100 };
+    return { pics: pics, dark: Math.round(dark * 100) / 100, fear: !encounter };
 };
 nwcompat.patches.push({
     stage: "onload",
@@ -2497,6 +2583,8 @@ nwcompat.patches.push({
                     // White Space (maps named WHITESPACE / WHITE SPACE: 87, 308, 388 in 1.0.8): no
                     // map on the 2nd screen there — the place should feel empty (player, 2026-12-02).
                     state.whiteSpace = /white ?space/i.test((($dataMapInfos[$gameMap.mapId()] || {}).name) || "");
+                    const mood = omorids.mapMood();
+                    if (mood) state.mood = mood;
                     // Story scenes (3l): kind 0 none / 1 cutscene / 2 long dialogue; view after
                     // the options: 0 normal / 1 logo / 2 dialogue.
                     state.storyKind = omorids.storyKind();

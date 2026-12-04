@@ -49,6 +49,10 @@ data class GameState(
     val day: FarawayDay? = null,
     /** The player is in White Space: no map on the 2nd screen. */
     val whiteSpace: Boolean = false,
+    /** omorids.js 3o: "" normal, "night" (night homes), "stairs" (FEAR OF HEIGHTS). */
+    val mood: String = "",
+    /** How far down the stairs Sunny is, 0..1 (mood "stairs"). */
+    val moodDepth: Float = 0f,
     /** omorids.js 3l: 0 none, 1 cutscene, 2 long dialogue. */
     val storyKind: Int = 0,
     /** What to show for it, after the CUTSCENES / LONG DIALOGUE options: 0 normal, 1 logo, 2 dialogue. */
@@ -80,9 +84,15 @@ data class AnimFlash(val frame: Int, val color: IntArray, val duration: Int)
 
 /** One frame of a full-screen battle picture: image path, source rect, opacity 0–255. */
 /** A battle-encounter transition picture in game coordinates (640×480); origin 1 = centre. */
-data class EncounterPic(val path: String, val x: Int, val y: Int, val origin: Int, val sx: Float, val sy: Float, val opacity: Int)
+data class EncounterPic(
+    val path: String, val x: Int, val y: Int, val origin: Int, val sx: Float, val sy: Float, val opacity: Int,
+    /** Current cell [x, y, w, h] of a frame-animated picture, or null for the whole image. */
+    val frame: List<Int>? = null,
+    /** Sway it (the game runs it through a displacement filter). */
+    val wobble: Boolean = false,
+)
 /** dark: how black the game's screen tone is, 0..1. */
-data class Encounter(val pics: List<EncounterPic>, val dark: Float)
+data class Encounter(val pics: List<EncounterPic>, val dark: Float, val fear: Boolean = false)
 
 data class BattlePicture(val path: String, val x: Int, val y: Int, val w: Int, val h: Int, val opacity: Int)
 
@@ -300,9 +310,12 @@ class OmoriDsBridge(
                     EncounterPic(
                         "img/pictures/" + p.getString("name"), p.optInt("x"), p.optInt("y"), p.optInt("origin"),
                         p.optDouble("sx", 100.0).toFloat(), p.optDouble("sy", 100.0).toFloat(), p.optInt("opacity", 255),
+                        frame = p.optJSONArray("frame")?.takeIf { it.length() == 4 }?.let { a -> List(4) { a.optInt(it) } },
+                        wobble = p.optBoolean("wobble"),
                     )
                 },
                 dark = o.optDouble("dark", 0.0).toFloat(),
+                fear = o.optBoolean("fear"),
             )
         } catch (e: Exception) { null }
     }
@@ -436,6 +449,8 @@ class OmoriDsBridge(
             whiteSpace = o.optBoolean("whiteSpace"),
             storyKind = o.optInt("storyKind"),
             storyView = o.optInt("storyView"),
+            mood = o.optJSONObject("mood")?.optString("kind").orEmpty(),
+            moodDepth = o.optJSONObject("mood")?.optDouble("depth", 0.0)?.toFloat() ?: 0f,
             deed = o.optJSONObject("deed")?.let { d ->
                 Deed(d.optString("name"), d.optString("desc"), d.optString("icon"), d.optString("status"), d.optBoolean("unlocked"))
             },

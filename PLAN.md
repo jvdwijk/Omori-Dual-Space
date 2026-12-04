@@ -2122,10 +2122,40 @@ across battles. Routing in `CompanionPresentation`: battle → `BattleScreen`, m
     96, 106, 152, 154, 182, 440, 359). **Verified**: MOM'S ROOM alone on the 2nd screen.
   - RELEASE ENERGY hits (queue fail): the 80% black dim is gone, effects play straight over the
     battle page.
-  - Hands on the stairs: not built. The night-house Stairs event (map 78 ev61) only plays custom
-    frames on the player sprite; the game's hands pictures (fear_hands_effect*) are used by
-    CE955 VERTIGO ANIMATION and CE175 Stab: Basil's House, not on map 78. Asked the player
-    which moment they mean.
+  - Hands on the stairs: not on map 78 (its Stairs event ev61 only plays player-sprite frames).
+    Recorded live with the player: it's map 322 "FEAR OF HEIGHTS" (the dream staircase after
+    bed), parallel ev16: picture 69 dark_overlay → opacity 100 and picture 68
+    fear_hands_effect_2 (origin centre, 320,180) 150% → 65%, opacity 0 → 255 over 990 frames,
+    plus a hair displacement filter and the tone easing to dark.
+- **0.4.33 (versionCode 98), same day:** fear pictures mirrored through the encounter overlay
+  (omorids.js 3n): any `fear_*` picture (FEAR OF HEIGHTS, CE955 VERTIGO, CE956 CRIPPLE, CE957
+  SUFFOCATE, CE926 Drag Down) plus its `dark_overlay*`, same position / scale / opacity on the
+  cover-fitted 640x480 stage, over the map. `fear: true` = no black hold when it ends. The hair
+  displacement filter isn't mirrored.
+- **Player feedback on 0.4.33 (2026-12-05) → 0.4.34 (versionCode 99):** the hands they meant are
+  `FEAR_HANDS_2` (map 322 ev13 "Fear of Heights" at y 47: picture 88, setupPictureCustomFrames
+  450x550 in 3 cells of 150x550, animation [0,1,2] every 4 frames = the wrinkling, "createFilter
+  hand displacement 5087" = displacement on picture 88 (target 5000 + id − 1), y = var 111 =
+  3·playerY − 120, so it closes in as you near the bottom; facing up → self switch B → the
+  hand grabs, battle 441). ev21 HAND EVENT is the small `FEAR_HANDS` (36x219) variant. Both
+  already matched `fear_`, but were drawn as the whole sheet. Now: the current cell goes along
+  (`frame`), fear pictures are drawn stretched to the panel (hands on the game's edges sit on
+  ours; encounters still cover-fit), and `wobble` pictures sway in 40 strips (two sine waves) in
+  place of the displacement filter (player: "they aren't moving around like in the game").
+- **Night mood, same build 0.4.34 (player's picks 1–3 of 5, 2026-12-05):** ideas offered:
+  1 night map, 2 stairs that sink, 3 heartbeat rumble, 4 small unsettling things (flicker,
+  trembling marker, passing shadow), 5 fingers reaching in from the panel edges. **4 and 5
+  parked until after the next test.** omorids.js 3o `mapMood()`: "night" on maps named
+  `HOME (NIGHT)` (78/79/80), "stairs" on FEAR OF HEIGHTS (322) with `depth` 0..1 = player y
+  over the walkable range, bottom cut at the "BLOCK PLAYER" event (y 7..87; the column below
+  only leads to the exit). App: night palette (near-black paper, blue-grey ink) + a radial dark
+  with a soft light around Sunny (night 5.5 tiles, 82%; stairs 6 → 1.6 tiles, 55% → 97% with
+  depth, eased 600 ms); the stairs open zoomed to ~14 tiles. Heartbeat (`updateHeartbeat`, on
+  Scene_Map.update, via omorids.rumble so OPTIONS → RUMBLE applies): from depth 0.08, 55 ms +
+  40 ms 170 ms later, every 1.5 s → 0.5 s with depth, paused while Sunny faces up.
+  **Verified on device** (save 4 in memory, nothing saved): night house map dark with light;
+  stairs at depth 0.16 and 0.66 (screenshots: smaller light, darker); heartbeat 55/159 +
+  40/109 every ~0.85 s at 0.66, none while facing up.
 
 Resource use on the title screen: app ~265 MB RSS + WebView renderer
 ~285 MB = **~550 MB** (DroidDeck: ~1.5 GB for the two game processes alone,
