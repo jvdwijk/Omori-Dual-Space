@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +53,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -56,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -69,7 +75,6 @@ object EmotionColors {
     val bad = Color(0xFFFF7A7A)
 }
 
-private val Bg = Color(0xFF0E0E10)
 
 // The Thor's bottom panel is 1240×1080 px at density 369 → only ~539×469 dp.
 /** Left column of the enemy rows (sprite + name + emotion label). */
@@ -102,10 +107,11 @@ fun BattleScreen(
     // The game shows its own buttons up top while the BATTLE page isn't on screen.
     LaunchedEffect(tab) { onBattlePage(tab == BattleTab.BATTLE) }
     val skin = LocalSkin.current
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Bg)
+            .worldBackdrop()
             .padding(12.dp)
             .pointerInput(tabs, tab) {
                 val threshold = 48.dp.toPx()
@@ -144,6 +150,176 @@ fun BattleScreen(
             }
         }
     }
+    // A follow-up can be picked now (~2 s after a friend's ATTACK): big bubbles to tap.
+    b.chain?.let { ChainOverlay(it, b, onTarget) }
+    // The battle is won: the game's victory text (hidden up top), in the middle of this screen.
+    b.victory?.let { if (it.isNotEmpty()) VictoryText(it) }
+    }
+}
+
+/**
+ * The game's SKILL / SNACK / TOY list as tappable cells, two per row like the game's window:
+ * name, JUICE cost (skills) or how many you have (items), the description below. Greyed when
+ * the game wouldn't allow it; the game's cursor row gets its hand. One tap = select + OK.
+ */
+@Composable
+private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: Modifier) {
+    val skin = LocalSkin.current
+    val hand = rememberGameImage("img/system/cursor_menu")
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GAP)) {
+        if (l.items.isEmpty()) {
+            GameWindow(Modifier.fillMaxWidth(), padding = 10.dp) {
+                Text(if (l.kind == "skill") "No skills." else "Nothing here.", color = skin.dim, fontSize = 13.sp)
+            }
+        }
+        for (row in l.items.chunked(2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) {
+                for (it in row) {
+                    Box(Modifier.weight(1f)) {
+                        GameWindow(Modifier.fillMaxWidth().clickable { onTarget("list", it.i) }, padding = 7.dp) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        it.name, color = if (it.ok) skin.text else skin.dim, fontSize = 13.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                    )
+                                    if (it.cost > 0) {
+                                        JuiceIcon(Modifier.padding(start = 4.dp, end = 3.dp).size(width = 13.dp, height = 11.375.dp), dim = !it.ok)
+                                        Text("${it.cost}", color = if (it.ok) JuiceColor else skin.dim, fontSize = 12.sp)
+                                    } else if (it.count >= 0) {
+                                        Text("×${it.count}", color = skin.dim, fontSize = 12.sp)
+                                    }
+                                }
+                                if (it.desc.isNotBlank()) {
+                                    Text(it.desc, color = skin.dim, fontSize = 10.sp, maxLines = 2, lineHeight = 12.sp, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        if (it.i == l.index && hand != null) {
+                            Image(
+                                hand, null, filterQuality = FilterQuality.None,
+                                modifier = Modifier.align(Alignment.CenterStart).offset(x = (-28).dp).size(width = 36.dp, height = 19.dp),
+                            )
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/**
+ * Follow-ups while the game waits for one (~2 s after a friend's ATTACK; the top screen shows its
+ * bubbles around the friend's box): the same choices as big bubbles in an arrow layout (up on
+ * top, left/right at the sides, down below), tap = that direction (omorids.chainTap). Greyed
+ * when there isn't enough energy; once one is picked the others fade.
+ */
+@Composable
+private fun ChainOverlay(c: ChainPick, b: Battle, onTarget: (String, Int) -> Unit) {
+    val skin = LocalSkin.current
+    val who = b.party.firstOrNull { it.actorId == c.actorId }
+    val sheet = rememberGameImage("img/system/ACS_Bubble")
+    val arrows = rememberGameImage("img/system/ACSArrows")
+    // The arrow bobs like the game's (Sprite_ACSBubble.updateArrowDirection: sin(frame * 0.13)).
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) withFrameMillis { frame = (it * 60 / 1000).toInt() } }
+    @Composable
+    fun bubble(dir: String) {
+        val o = c.options.firstOrNull { it.dir == dir }
+        if (o == null) { Spacer(Modifier.size(width = BUBBLE_W, height = BUBBLE_H + 14.dp)); return }
+        val picked = c.picked == dir
+        val faded = c.picked.isNotEmpty() && !picked
+        val idx = listOf("up", "right", "down", "left").indexOf(dir)
+        Column(
+            Modifier
+                .alpha(if (faded) 0.25f else if (o.ready) 1f else 0.7f)
+                .clickable(enabled = o.ready && c.picked.isEmpty()) { onTarget("chain", idx) },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (sheet != null && o.icon >= 0) {
+                Canvas(Modifier.size(width = BUBBLE_W, height = BUBBLE_H)) {
+                    val k = size.width / 128f
+                    blit(sheet, (o.icon % 7) * 128, (o.icon / 7) * 97, 128, 97, 0f, 0f, size.width, size.height, FilterQuality.Low)
+                    if (arrows != null) {
+                        val (ax, ay) = bubbleArrowAt(o.icon, dir)
+                        val bob = if (o.ready && !faded) (kotlin.math.sin(frame * 0.13) * 0.15 * 32).toFloat() else 0f
+                        val vertical = dir == "up" || dir == "down"
+                        val f = when (dir) { "down" -> 0; "right" -> 1; "left" -> 2; else -> 3 }
+                        val cx = ax * k - (if (vertical) 0f else bob * k)
+                        val cy = ay * k - (if (vertical) bob * k else 0f)
+                        blit(arrows, f * 32, 0, 32, 29, cx - 16 * k, cy - 14.5f * k, 32 * k, 29 * k, FilterQuality.Low)
+                    }
+                    if (picked) drawRect(EnergyColor, style = Stroke(3.dp.toPx()))
+                }
+            } else {
+                GameWindow(Modifier.size(width = BUBBLE_W, height = BUBBLE_H), padding = 6.dp) {
+                    Text("${arrowOf(dir)}  ${o.name}", color = skin.text, fontSize = 14.sp, maxLines = 2, modifier = Modifier.align(Alignment.Center))
+                }
+            }
+            Text("${o.cost} energy", color = if (o.ready) EnergyColor else skin.dim, fontSize = 11.sp, lineHeight = 14.sp)
+        }
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("FOLLOW-UP" + (who?.let { " · ${it.name}" } ?: ""), color = skin.text, fontSize = 14.sp)
+            bubble("up")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                bubble("left")
+                who?.let { FaceTile(it, Modifier.size(64.dp)) } ?: Spacer(Modifier.size(64.dp))
+                bubble("right")
+            }
+            bubble("down")
+        }
+    }
+}
+
+/** A follow-up cloud on the 2nd screen: the game's 128x97 ACS_Bubble frame (fits 3 rows in 469 dp). */
+private val BUBBLE_W = 120.dp
+private val BUBBLE_H = 91.dp
+
+/** Where the game puts the arrow inside a bubble (Sprite_ACSBubble.setBubbleIndex), in bubble px. */
+private fun bubbleArrowAt(icon: Int, dir: String): Pair<Float, Float> {
+    val t = when (icon) {
+        in 4..6 -> mapOf("down" to (65 to 95), "left" to (5 to 55), "right" to (125 to 55), "up" to (65 to 10))
+        in 7..9 -> mapOf("down" to (60 to 85), "left" to (5 to 45), "right" to (115 to 45), "up" to (60 to 5))
+        in 10..12 -> mapOf("down" to (60 to 90), "left" to (5 to 50), "right" to (115 to 50), "up" to (60 to 15))
+        else -> mapOf("down" to (70 to 85), "left" to (15 to 45), "right" to (120 to 45), "up" to (70 to 10))
+    }
+    val p = t[dir] ?: (64 to 48)
+    return p.first.toFloat() to p.second.toFloat()
+}
+
+/**
+ * The victory lines (party was victorious, EXP, CLAMS, items), drawn like the game's battle log:
+ * a black box with a white frame, centred over a dimmed battle screen, newest line last.
+ */
+@Composable
+private fun VictoryText(lines: List<String>) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // One fixed size for the whole victory (player, 2026-12-03: it grew and shrank with each
+        // line): room for 5 lines, the newest 5 when there are more.
+        Column(
+            Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .height(200.dp)
+                .background(Color.Black)
+                .border(2.dp, Color.White)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (l in lines.takeLast(5)) Text(l, color = Color.White, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Text("(A)", color = Color(0xFF9A9AA0), fontSize = 12.sp, modifier = Modifier.align(Alignment.End))
+        }
+    }
 }
 
 /**
@@ -171,7 +347,7 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (acting != null) {
             Spacer(Modifier.weight(1f))
-            TurnCard(acting, b.enemies, width)
+            TurnCard(acting, b.enemies, b.turn, width)
             Spacer(Modifier.height(16.dp))
         }
         Box(
@@ -187,6 +363,8 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
                 c != null -> CommandGrid(c, onCommand, width)
                 // Picking a target: tap it (one tap = pick + OK, like moving the cursor + A).
                 back == "target" && b.target != null -> TargetPicker(b, b.target, onTarget, width)
+                // The game's SKILL / SNACK / TOY list: tap a row to use it (player's pick, 2026-12-03).
+                (back == "skill" || back == "item") && b.list != null -> ListPicker(b.list, onTarget, width)
                 back != null -> Text(
                     when (back) {
                         "skill" -> "Pick a skill on the top screen."
@@ -211,8 +389,9 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
  * Whose move it is: the member's face (game portrait on their emotion background), name,
  * emotion label, what the emotion does to their stats, and their edge on each visible enemy.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TurnCard(p: PartyMember, enemies: List<Enemy>, modifier: Modifier) {
+private fun TurnCard(p: PartyMember, enemies: List<Enemy>, turn: TurnInfo?, modifier: Modifier) {
     val skin = LocalSkin.current
     val edges = enemies.mapNotNull { e ->
         val m = p.vs.firstOrNull { it.enemyIndex == e.index } ?: return@mapNotNull null
@@ -226,9 +405,9 @@ private fun TurnCard(p: PartyMember, enemies: List<Enemy>, modifier: Modifier) {
                     Text(p.name, color = skin.text, fontSize = 16.sp, maxLines = 1)
                     StateLabel(p.label, Modifier.width(100.dp).aspectRatio(LABEL_W.toFloat() / LABEL_H))
                 }
-                statText(p)?.let { Text(it, color = skin.dim, fontSize = 11.sp, maxLines = 1) }
+                statText(p, skin.dim)?.let { Text(it, fontSize = 11.sp, maxLines = 1) }
                 if (edges.isEmpty()) {
-                    Text("No emotion edge on any foe.", color = skin.dim, fontSize = 11.sp)
+                    Text("Even match with every foe.", color = skin.dim, fontSize = 11.sp)
                 }
                 for ((e, m) in edges) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,12 +415,117 @@ private fun TurnCard(p: PartyMember, enemies: List<Enemy>, modifier: Modifier) {
                             "vs ${e.name}", color = skin.text, fontSize = 11.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.4f),
                         )
-                        Multiplier("deals", m.dealt, higherIsGood = true, Modifier.weight(1f))
-                        Multiplier("takes", m.taken, higherIsGood = false, Modifier.weight(1f))
+                        Multiplier("hits", m.dealt, higherIsGood = true, Modifier.weight(1f))
+                        Multiplier("hit by", m.taken, higherIsGood = false, Modifier.weight(1f))
+                    }
+                }
+                // Equipped skills with JUICE cost (dim when the game wouldn't allow it), and the
+                // follow-ups after ATTACK with their energy cost (lit once there's enough energy).
+                // Rows wrap rather than cut a name off (OMORI's RELEASE ENERGY).
+                if (turn != null && turn.skills.isNotEmpty()) {
+                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (s in turn.skills) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(s.name, color = if (s.ok) skin.text else skin.dim, fontSize = 11.sp, maxLines = 1)
+                                if (s.cost > 0) {
+                                    JuiceIcon(Modifier.padding(start = 4.dp, end = 3.dp).size(width = 13.dp, height = 11.375.dp), dim = !s.ok)
+                                    Text("${s.cost}", color = if (s.ok) JuiceColor else skin.dim, fontSize = 11.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (turn != null && turn.followUps.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (f in turn.followUps) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${arrowOf(f.dir)} ${f.name}", color = if (f.ready) skin.text else skin.dim, fontSize = 11.sp, maxLines = 1)
+                                Text(" ${f.cost}", color = if (f.ready) EnergyColor else skin.dim, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+private val JuiceColor = Color(0xFF7FE0D0)
+
+/**
+ * The game's own JUICE drop, cut from img/system/player_box (the battle status box, x 6-21,
+ * y 145-158). In the game it sits on the box's white with a black outline, which on our dark
+ * windows read as a white square (player, 2026-12-04): the white is cut away and the grey/black
+ * outline is turned white, so it's a blue drop with a white line, like the game's ink inverted.
+ */
+@Composable
+private fun JuiceIcon(modifier: Modifier, dim: Boolean = false) {
+    val img = rememberGameImage("img/system/player_box")
+    val drop = remember(img) { img?.let { juiceDrop(it) } }
+    Canvas(modifier) {
+        drop?.let { blit(it, 0, 0, it.width, it.height, 0f, 0f, size.width, size.height, FilterQuality.None, alpha = if (dim) 0.45f else 1f) }
+    }
+}
+
+private fun juiceDrop(src: ImageBitmap): ImageBitmap {
+    val w = 16
+    val h = 14
+    val px = IntArray(w * h)
+    src.readPixels(px, startX = 6, startY = 145, width = w, height = h)
+    for (i in px.indices) {
+        val c = px[i]
+        val a = c ushr 24
+        val r = (c shr 16) and 0xFF
+        val g = (c shr 8) and 0xFF
+        val b = c and 0xFF
+        val neutral = maxOf(r, g, b) - minOf(r, g, b) < 40
+        if (a < 40) px[i] = 0
+        else if (neutral) {
+            // Ink: the darker, the more opaque; drawn white.
+            val ink = 255 - (r + g + b) / 3
+            px[i] = if (ink < 50) 0 else (ink shl 24) or 0xFFFFFF
+        }
+    }
+    return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+private val EnergyColor = Color(0xFFF2A0C8)
+
+private fun arrowOf(dir: String) = when (dir) {
+    "up" -> "↑"; "down" -> "↓"; "left" -> "←"; "right" -> "→"; else -> "•"
+}
+
+/**
+ * Who acts in what order this turn, fastest first: friends as their battle portrait, foes as
+ * their sprite. A prediction from speed (the game fixes the real order once all commands are
+ * in; a skill with priority moves its user). The member choosing now is outlined.
+ */
+@Composable
+private fun TurnOrderStrip(b: Battle, modifier: Modifier) {
+    val skin = LocalSkin.current
+    GameWindow(modifier.fillMaxWidth(), padding = ROW_PAD * 2) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.padding(end = 6.dp)) {
+            Text("TURN ORDER", color = skin.text, fontSize = 12.sp)
+            Text("fastest first", color = skin.dim, fontSize = 10.sp)
+        }
+        for (slot in b.order) {
+            val acting = slot.kind == "actor" && slot.id == b.actingActorId
+            val tile = Modifier
+                .size(50.dp)
+                .border(if (acting) 3.dp else 1.dp, if (acting) skin.line else skin.dim.copy(alpha = 0.5f))
+            if (slot.kind == "actor") {
+                val p = b.party.firstOrNull { it.actorId == slot.id } ?: continue
+                FaceTile(p, tile)
+            } else {
+                val e = b.enemies.firstOrNull { it.index == slot.id } ?: continue
+                Box(tile.background(Color(0xFF1B1B1F)).padding(2.dp)) { EnemySprite(e.art, Modifier.fillMaxSize()) }
+            }
+        }
+    }
     }
 }
 
@@ -316,7 +600,7 @@ private fun TargetPicker(b: Battle, t: TargetPick, onTarget: (String, Int) -> Un
                             TargetCard(item.i == t.index, Modifier.width(150.dp), { onTarget("actor", item.i) }) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FaceTile(p, Modifier.size(40.dp))
-                                    Text(p.name, color = if (item.dead) skin.dim else skin.text, fontSize = 12.sp, maxLines = 1)
+                                    Text(p.name, color = if (item.dead) skin.dim else skin.text, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 10.dp))
                                 }
                             }
                         }
@@ -334,13 +618,27 @@ private fun TargetPicker(b: Battle, t: TargetPick, onTarget: (String, Int) -> Un
 
 @Composable
 private fun TargetCard(selected: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val skin = LocalSkin.current
-    GameWindow(
-        modifier.clickable(onClick = onClick).then(if (selected) Modifier.border(3.dp, skin.line) else Modifier),
-        padding = 6.dp,
-    ) {
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            content()
+    // The game's current pick (its cursor up top): the game's hand points at it and the others
+    // dim. A frame-coloured outline alone was invisible on the window's own frame (player, 2026-12-03).
+    val hand = rememberGameImage("img/system/cursor_menu")
+    Box(modifier) {
+        // Fills the card's width, so every card in a row is the same size (player, 2026-12-03).
+        GameWindow(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).then(if (selected) Modifier else Modifier.alpha(0.5f)),
+            padding = 6.dp,
+        ) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                content()
+            }
+        }
+        if (selected && hand != null) {
+            Image(
+                hand, null, filterQuality = FilterQuality.None,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-12).dp, y = 6.dp)
+                    .size(width = 44.dp, height = 23.dp),
+            )
         }
     }
 }
@@ -525,38 +823,62 @@ private fun opaqueBounds(img: ImageBitmap): List<Int> {
 /**
  * What the game never shows in numbers. On top, what each member's emotion does to their
  * stats (only members whose stats change). Per visible enemy, the emotion matchups: how much
- * damage each member's attack does to it ("deals") and how much its attack does to them
- * ("takes"), as multipliers. Only members with an edge either way are listed; ×1 = normal.
+ * damage each member's attack does to it ("hits") and how much its attack does to them
+ * ("hit by"), as multipliers. Only members with an edge either way are listed; ×1 = normal.
  */
 @Composable
 private fun Matchups(b: Battle) {
     val skin = LocalSkin.current
     // Scrolls when 3–4 foes plus the button bar don't fit.
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GAP)) {
+        if (b.order.size > 1) TurnOrderStrip(b, Modifier)
         PartyEffects(b)
         if (b.enemies.isEmpty()) {
             GameWindow(Modifier.fillMaxWidth()) { Text("No foes in sight.", color = skin.dim, fontSize = 12.sp) }
         }
+        // One or two foes: bigger sprites, so the page isn't two thin strips.
+        val big = b.enemies.size <= 2
         for (e in b.enemies) {
-            GameWindow(Modifier.fillMaxWidth(), padding = ROW_PAD) {
+            GameWindow(Modifier.fillMaxWidth(), padding = if (big) ROW_PAD * 2 else ROW_PAD) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(GAP * 2),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    EnemyInfo(e, Modifier.width(ENEMY_COL))
-                    Edges(b, e, Modifier.weight(1f))
+                    EnemyInfo(e, Modifier.width(if (big) ENEMY_COL + 80.dp else ENEMY_COL), if (big) 88.dp else 52.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FoeEmotion(e, b.emotionChart)
+                        Edges(b, e, Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * What the foe's own emotion does: its stat changes (the game's paramRate, like the party's),
+ * and, once the player owns HERO's chart, which emotion hits it harder (the chart's triangle:
+ * HAPPY beats ANGRY, ANGRY beats SAD, SAD beats HAPPY). Nothing while NEUTRAL.
+ */
+@Composable
+private fun FoeEmotion(e: Enemy, chart: Boolean) {
+    val skin = LocalSkin.current
+    val emo = e.emotion ?: return
+    // A foe's stat going up is bad news for the party: red.
+    val stats = e.rates?.let { statText(it, upGood = false, label = skin.text) }
+    val weak = when (emo.family) {
+        "angry" -> "HAPPY"; "sad" -> "ANGRY"; "happy" -> "SAD"; else -> null
+    }
+    if (stats != null) Text(stats, fontSize = 12.sp, maxLines = 1)
+    if (chart && weak != null) Text("$weak friends hit it harder.", color = EmotionColors.good, fontSize = 11.sp, maxLines = 1)
+}
+
 /** Members whose emotion changes their stats, e.g. "AUBREY  ATK×1.5 DEF×0.5". */
 @Composable
 private fun PartyEffects(b: Battle) {
     val skin = LocalSkin.current
-    val lines = b.party.filter { !it.dead }.mapNotNull { p -> statText(p)?.let { p to it } }
+    val lines = b.party.filter { !it.dead }.mapNotNull { p -> statText(p, skin.text)?.let { p to it } }
     if (lines.isEmpty()) return
     GameWindow(Modifier.fillMaxWidth(), padding = ROW_PAD) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -570,17 +892,35 @@ private fun PartyEffects(b: Battle) {
     }
 }
 
-/** Only the stats the emotion actually changes, e.g. "ATK×1.3 DEF×0.5"; null if none. */
-private fun statText(p: PartyMember): String? {
-    val parts = buildList {
-        fun add(label: String, v: Double) { if (v != 1.0) add("$label×${fmt(v)}") }
-        add("ATK", p.rates.atk); add("DEF", p.rates.def); add("SPD", p.rates.agi); add("LCK", p.rates.luk)
-        if (p.skillsSealed) add("no skills")
+/**
+ * Only the stats an emotion actually changes, as signed percentages ("DEF +25%  SPD -20%"):
+ * the number green when it's good for the player, red when bad (player's pick, 2026-12-03,
+ * over "DEF×1.25"). [upGood]: true for a friend, false for a foe. Null if nothing changes.
+ */
+private fun statText(r: Rates, upGood: Boolean, label: Color, sealed: Boolean = false): androidx.compose.ui.text.AnnotatedString? {
+    val parts = listOf("ATK" to r.atk, "DEF" to r.def, "SPD" to r.agi, "LCK" to r.luk).filter { it.second != 1.0 }
+    if (parts.isEmpty() && !sealed) return null
+    return androidx.compose.ui.text.buildAnnotatedString {
+        for ((i, part) in parts.withIndex()) {
+            val (name, v) = part
+            val pct = ((v - 1.0) * 100).roundToInt()
+            if (i > 0) append("   ")
+            withStyle(androidx.compose.ui.text.SpanStyle(color = label)) { append("$name ") }
+            val good = (pct > 0) == upGood
+            withStyle(androidx.compose.ui.text.SpanStyle(color = if (good) EmotionColors.good else EmotionColors.bad)) {
+                append(if (pct > 0) "+$pct%" else "-${-pct}%")
+            }
+        }
+        if (sealed) {
+            if (parts.isNotEmpty()) append("   ")
+            withStyle(androidx.compose.ui.text.SpanStyle(color = EmotionColors.bad)) { append("no skills") }
+        }
     }
-    return if (parts.isEmpty()) null else parts.joinToString(" ")
 }
 
-/** Per living member with an emotion edge on this enemy: deals ×… / takes ×…. */
+private fun statText(p: PartyMember, label: Color) = statText(p.rates, upGood = true, label = label, sealed = p.skillsSealed)
+
+/** Per living member with an emotion edge on this enemy: hits ×… / hit by ×…. */
 @Composable
 private fun Edges(b: Battle, e: Enemy, modifier: Modifier) {
     val skin = LocalSkin.current
@@ -590,13 +930,18 @@ private fun Edges(b: Battle, e: Enemy, modifier: Modifier) {
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (rows.isEmpty()) {
-            Text("No emotion edge: normal damage both ways.", color = skin.dim, fontSize = 11.sp)
+            // An emotional foe vs a neutral party: the damage triangle needs an emotional
+            // attacker (YIN_OmoriFixes), so nobody has the edge yet.
+            Text(
+                if (e.emotion != null) "No friend has the edge on it yet." else "Even match: normal damage both ways.",
+                color = skin.dim, fontSize = 11.sp,
+            )
         }
         for ((p, m) in rows) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MemberName(p, acting = p.actorId == b.actingActorId)
-                Multiplier("deals", m.dealt, higherIsGood = true, Modifier.weight(1f))
-                Multiplier("takes", m.taken, higherIsGood = false, Modifier.weight(1f))
+                Multiplier("hits", m.dealt, higherIsGood = true, Modifier.weight(1f))
+                Multiplier("hit by", m.taken, higherIsGood = false, Modifier.weight(1f))
             }
         }
     }
@@ -613,10 +958,10 @@ private fun MemberName(p: PartyMember, acting: Boolean) {
 }
 
 @Composable
-private fun EnemyInfo(e: Enemy, modifier: Modifier) {
+private fun EnemyInfo(e: Enemy, modifier: Modifier, sprite: Dp = 52.dp) {
     val skin = LocalSkin.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        EnemySprite(e.art, Modifier.size(52.dp))
+        EnemySprite(e.art, Modifier.size(sprite))
         Column(Modifier.weight(1f)) {
             Text(e.name, color = skin.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             StateLabel(e.label, Modifier.fillMaxWidth().aspectRatio(LABEL_W.toFloat() / LABEL_H))

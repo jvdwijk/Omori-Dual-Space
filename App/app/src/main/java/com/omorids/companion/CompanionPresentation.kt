@@ -62,6 +62,7 @@ class CompanionPresentation(
     private val picture: StateFlow<BattlePicture?>,
     private val onTarget: (String, Int) -> Unit,
     private val battleAnim: StateFlow<BattleAnim?>,
+    private val encounter: StateFlow<Encounter?>,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,7 +70,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget, battleAnim) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget, battleAnim, encounter) }
         }
         setContentView(view)
     }
@@ -101,9 +102,11 @@ private fun CompanionScreen(
     pictureFlow: StateFlow<BattlePicture?>,
     onTarget: (String, Int) -> Unit,
     animationFlow: StateFlow<BattleAnim?>,
+    encounterFlow: StateFlow<Encounter?>,
 ) {
     val s by stateFlow.collectAsState()
     val animation by animationFlow.collectAsState()
+    val encounter by encounterFlow.collectAsState()
     val picture by pictureFlow.collectAsState()
     val map by mapFlow.collectAsState()
     val backlogOpen by backlogFlow.collectAsState()
@@ -150,6 +153,10 @@ private fun CompanionScreen(
         LocalSkin provides Skin.forWorld(s.world),
     ) {
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = font)) {
+        // Behind the switcher: during a cross-fade both screens are half transparent, and the
+        // Presentation window's own (white) background flashed through on SELECT. Same backdrop
+        // as the screens, so a switch between two backdrop screens shows no change at all.
+        Box(Modifier.fillMaxSize().worldBackdrop())
         AnimatedContent(
             targetState = context,
             transitionSpec = {
@@ -191,7 +198,63 @@ private fun CompanionScreen(
         // RELEASE ENERGY's hits (a mirrored battle animation), over the battle screen.
         val a = animation
         if (a != null && context == Ctx.BATTLE) androidx.compose.runtime.key(a.seq) { BattleAnimOverlay(a) }
+        // The game's battle encounter transition (omorids.js 3n), over everything.
+        EncounterOverlay(encounter, context == Ctx.BATTLE)
     }
+    }
+}
+
+/**
+ * The battle encounter transition, mirrored: the game's screen tone as black, then its
+ * transition pictures (e.g. bt_general, a dithered black curtain sliding up) from the player's
+ * img/pictures at the game's position, scaled so the 640×480 game screen covers the panel.
+ * When the game is done with them the screen is black; it stays black here until the battle
+ * screen is showing, then fades out like the game's own fade-in (or after 3 s, if the
+ * encounter was called off).
+ */
+@Composable
+private fun EncounterOverlay(e: Encounter?, inBattle: Boolean) {
+    // The black the encounter ended on, carried over in composition itself: the game erases its
+    // picture ~120 ms before the battle scene starts (screen still toned black), and an effect
+    // only runs a frame later, so the map flashed through for one frame (player, 2026-12-03).
+    var hold by remember { mutableStateOf(0f) }
+    if (e != null) hold = e.dark
+    val fade = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(e == null, inBattle) {
+        if (e != null) return@LaunchedEffect
+        val start = maxOf(hold, fade.value)
+        if (start <= 0f) return@LaunchedEffect
+        if (!inBattle) kotlinx.coroutines.delay(3000)
+        fade.snapTo(start)
+        hold = 0f
+        fade.animateTo(0f, tween(450))
+    }
+    val black = if (e != null) e.dark else maxOf(hold, fade.value)
+    if (black > 0f) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = black) }
+    if (e != null) for (p in e.pics) androidx.compose.runtime.key(p.path) { EncounterPicture(p) }
+}
+
+@Composable
+private fun EncounterPicture(p: EncounterPic) {
+    val img = rememberGameImage(p.path)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val sheet = img ?: return@Canvas
+        // Cover the panel with the 640×480 game screen (crops the sides, never letterboxes).
+        val s = maxOf(size.width / 640f, size.height / 480f)
+        val offX = (size.width - 640f * s) / 2f
+        val offY = (size.height - 480f * s) / 2f
+        val w = sheet.width * p.sx / 100f * s
+        val h = sheet.height * p.sy / 100f * s
+        var x = offX + p.x * s
+        var y = offY + p.y * s
+        if (p.origin == 1) { x -= w / 2; y -= h / 2 }
+        drawImage(
+            sheet,
+            dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()),
+            alpha = (p.opacity / 255f).coerceIn(0f, 1f),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+        )
     }
 }
 

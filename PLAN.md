@@ -7,13 +7,40 @@ DS-Graveyard, Mistria-DS and TUNIC-DS.
 screen). Folder `Omori-DS`, package id `com.omorids.companion` and code names (`omorids`) stay:
 a new package id would install as a separate app and lose its settings.
 
-Status (2026-11-30): **native app working, 0.4.18** (versionCode 83; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
+Status (2026-11-30): **native app working, 0.4.31** (versionCode 96; 0.3.0 from 2026-12-02 at the player's request; earlier jumped from 0.0.25 to 0.2.0 at the
 player's request, patch bumps from here). Route B chosen: our own Kotlin app runs
 the player's OMORI in a WebView on the top screen, companion on the bottom screen
 (section 11 onward is the dated log; sections 4–8 are the original research).
 
+## Roadmap focus (player, 2026-12-03)
+
+1. **Now: polish the prologue** (Headspace up to the real world). Everything tested so far is
+   prologue; fix what the player finds there first.
+2. **Next big step: the real world (Faraway) and the night parts** (the horror-leaning side):
+   discuss what the 2nd screen should do there, then test it in-game.
+
+Roadmap items (player, 2026-12-04):
+- **Attack / skill effects on the 2nd screen.** The battle animations the top screen plays
+  (attacks, some skills) shown on the 2nd screen too, e.g. over the target's card.
+- **Speed tier on tap.** With speed-up on, tapping the speed amount (2x, 4x…) moves to the next
+  tier: 1.5x > 2x > … > highest, then back to 1.5x.
+- **Look-at views may change later.** Looking at a drawing, sign, photo, mirror, telescope view
+  or area logo keeps the map for now (0.4.31, `omorids.LOOK_PICTURE`); the player tests them
+  like this first and may want the logo (or something else) there later.
+
 ## Verify queue results (player, in-game)
 
+- **2026-12-03 (evening) PASS:** auto text mid-line stops (0.3.13), backlog adds a line once
+  finished (0.4.22), backlog newest on top (0.4.23), foe emotions on MATCHUPS (0.4.22), no white
+  flash on SELECT (0.4.23), game-style setup screen (0.3.21), quiet 2nd screen in story scenes
+  (0.3.10), skills + follow-ups on the turn card (0.4.23), turn order on MATCHUPS (0.4.22),
+  turn card layout (0.3.5), White Space static (0.4.19), world backgrounds (0.4.21).
+- **2026-12-03 FAIL → fixed in 0.4.24:** RELEASE ENERGY's purple screen flashes on the 2nd screen
+  (only the hits wanted); battle intro flickered back to the map at its end; tapping a foe on the
+  TOP screen to target it did nothing (the 2nd-screen tap worked, but that wasn't the ask).
+- **2026-12-03 PASS:** DEEDS list on the title screen (0.4.12), deed card on the 2nd screen
+  (0.4.15), long conversations show the running dialogue (0.3.11), emotion chart fills the
+  CHART page (0.3.5).
 - **2026-12-02 PASS:** battle buttons follow the visible page (0.3.3), clock & battery (0.3.0),
   energy bar stays at the bottom (0.3.0), no "…" on the 2nd screen (0.3.0), sidebar styles
   (0.2.11).
@@ -199,8 +226,14 @@ bar stays at y 424 while FIGHT/RUN waits (screenshot), "ENERGY BAR (TOP SCREEN):
   name matches /white ?space/ (87 WHITESPACE, 308 / 388 WHITE SPACE in 1.0.8; the NEIGHBOUR'S
   ROOM maps are something else). MAP page there = an empty pale sheet (F2F2F0) in the window;
   no area-name chip, no objective strip. Verified on device by pointing $gameMap._mapId at 87
-  in memory (no events run): empty sheet (screenshot), back to VAST FOREST → map again. The
-  soft white static stays an idea to discuss. Original note:
+  in memory (no events run): empty sheet (screenshot), back to VAST FOREST → map again.
+  **Soft white static BUILT in 0.4.19 (versionCode 84), 2026-12-03:** `WhiteStatic` in
+  TravelingScreen.kt replaces the empty sheet: 160×120 grain bitmap, greys E8–F8 around F2F2F0,
+  rare darker fleck, a faint lighter band drifting down, redrawn every 83 ms, scaled up with
+  FilterQuality.None. **Verified on device** (slot 3 in memory, `$gameMap._mapId` = 87 by hand,
+  never saved): MAP page shows the grain, no area chip / objective (screenshot); two frames
+  0.3 s apart differ (animates); mapId back → VAST FOREST map returns; back to title after.
+  Original note:
   **No map in White Space.** It should feel eerie; the MAP panel takes that away. White
   Space maps by editor name: 87 WHITESPACE, 308 / 388 WHITE SPACE (check for more, e.g. via
   map names or a region/world signal — var 22 has no White Space value of its own). Removing
@@ -1892,6 +1925,207 @@ across battles. Routing in `CompanionPresentation`: battle → `BattleScreen`, m
   visual style against OMORI's (hand-drawn, sketchy, per-world palettes: Headspace
   pastel, Faraway muted, White Space plain). Game assets read from the player's folder
   are allowed (see Risks → Licensing); never shipped in the APK.
+- **Tap-to-walk on the map: SCRAPPED for now** (player, 2026-12-03: not interested).
+- **2026-12-03: both design passes picked up next.** Research (test battle, save 2 in memory,
+  troop 14, never saved): turn order = YEP BEC "dtb", speed formula `agi` + skill speed (+
+  attackSpeed for ATTACK), sorted once all commands are in (`BattleManager.makeActionOrders`),
+  so before that it can only be predicted from agi (live: BUNNY 10, MOLE 9, OMORI 6, KEL 5,
+  AUBREY 3, HERO 2). Follow-ups are chain skills `<ChainSkill…>` with `<EnergyCost: 3>`
+  (ATTACK AGAIN, TRIP, LOOK AT / PASS TO / CALL <friend>) and 10 for RELEASE ENERGY;
+  the game's own list is `Window_ChainSkillList`.
+- **Player's picks (2026-12-03):** battle: skills + JUICE, turn order strip, follow-ups ready —
+  "first see them working, then decide if I like them there or elsewhere". Best-target hint:
+  parked (maybe later, "might be too cheaty"). Look & feel: world backgrounds + polish.
+- **BUILT in 0.4.20–0.4.21 (versionCode 85–86), 2026-12-03.**
+  - omorids.js `turnInfo(acting)`: equipped skills {name, cost, ok = canUse}; follow-ups from
+    the ATTACK skill = first `skill` entry of the actor's `<BattleCommandsList>` (OMORI 21,
+    AUBREY 64, KEL 103, HERO 143; `attackSkillId()` is always 1 "PLAY" in OMORI), its
+    `meta.chainSkillList` {dir: skillId}, learned only, ready = `canUse` (same rule as the
+    game's follow-up bubbles, `Window_OmoriBattleActorStatus.setupACSBubbles`; checked live:
+    false at 0–2 energy, ATTACK AGAIN / TRIP true from 3, RELEASE ENERGY from 10). Names lose
+    " CHECK" / " (n)". `turnOrder()`: living friends + visible foes sorted by speed = the
+    slowest picked action's `speed()` if any (foes pick at turn start), else agi.
+  - TurnCard: skills row (JUICE cost teal, dim when not usable) and follow-ups row (arrow +
+    name + energy cost pink, dim until ready), both FlowRow so RELEASE ENERGY wraps instead of
+    being cut. TurnOrderStrip on top of the BATTLE page while the game waits for a command
+    (FIGHT/RUN included): faces / foe sprites, fastest first, acting member outlined.
+  - `Backdrop.kt` `worldBackdrop()`: the WORLD sidebar patterns redrawn natively, darker
+    (Headspace dimmed pastel + chalk dots, Faraway olive hatching, Black Space grid +
+    vignette), behind BATTLE, TRAVEL and BACKLOG pages (story logo + status stay black).
+    MATCHUPS with 1–2 foes: 88 dp sprites, taller rows.
+  - **Verified on device** (test battles, saves 2/3 in memory, var 22 set by hand, never
+    saved; screenshots): strip BUNNY, MOLE, OMORI, KEL, AUBREY, HERO; OMORI card with
+    SAD POEM 5 / GUARD / OBSERVE and ↑ ATTACK AGAIN 3 → TRIP 3 ↓ RELEASE ENERGY 10; ANGRY
+    OMORI with two edge lines + energy 10 still fits above BACK; map in all three worlds;
+    MATCHUPS big sprites. Not checked: 3–4 foes with edges (card could get tight).
+- **Player feedback on 0.4.21 (2026-12-03) → BUILT in 0.4.22 (versionCode 87):**
+  - World backgrounds: liked, kept.
+  - Backlog: the line on screen showed on the 2nd screen too. Now read at `startMessage` into
+    `omorids.pendingLine`, added at `Window_Message.terminateMessage` (or when the next message
+    starts without one). Verified: test message open → backlog 0 + pending; A → backlog 1.
+  - "No emotion edge" wording → "Even match with every foe." (turn card) / "Even match:
+    normal damage both ways." (MATCHUPS, neutral foe).
+  - "Made YE OLD SPROUT MOLE sad, still no edge": not a number bug. The damage triangle needs
+    an emotional *attacker* (YIN_OmoriFixes calcElementRate), so a SAD foe vs a NEUTRAL party
+    is ×1 both ways. MATCHUPS now shows what the foe's own emotion does (its paramRate, e.g.
+    SAD: DEF×1.25 SPD×0.8), "<EMOTION> friends hit it harder." once HERO's chart is owned
+    (item 136; triangle HAPPY>ANGRY>SAD>HAPPY), and "No friend has the edge on it yet." when
+    the foe is emotional but nobody has an edge. Enemy `rates` added to the export.
+  - Turn order moved from the BATTLE page to MATCHUPS (its own window, 50 dp tiles,
+    "fastest first").
+  - Skills hidden until HERO explains them: `basils_path.message_152–154` in map 96 event 3
+    "BOSS FIGHT" (scan of all 517 maps), which sets its self switch B after the YE OLD SPROUT
+    MOLE fight (troop 545) → `omorids.skillsExplained()` = self switch [96, 3, "B"]. The guide
+    book (CE73, battle_book) also explains JUICE but is optional. PARTY tab still lists skills
+    (the game's own menu shows them too).
+  - JUICE icon: the game's drop from img/system/player_box (fill at 8,147 13×11; cut 6,145
+    17×15) before each skill cost, dimmed with the skill.
+  - **Verified on device** (save 3 in memory, never saved): self switch off → no skills row;
+    on → SAD POEM [drop] 5; MATCHUPS with turn order + two SAD foes (screenshots).
+- **Player feedback on 0.4.22 (2026-12-03) → BUILT in 0.4.23 (versionCode 88):**
+  - Backlog empty: shows nothing (no "No dialogue yet."). Order flipped: newest on top, so
+    lines flow down from the game screen; conversation divider below a conversation's oldest line.
+  - White flash on SELECT: the AnimatedContent cross-fade let the Presentation window's white
+    background through. A `worldBackdrop()` Box now sits behind the switcher.
+  - Battle encounter transition mirrored: CE 85–97 "★ Encounter (…)" show picture 68/69/80
+    (bt_general, bt_faraway, battle_transition_curtain, humphrey_border…) and slide it ~20
+    frames. omorids.js 3n sends those pictures + the screen tone each frame on Scene_Map
+    (`omoridsNative.encounter`); `EncounterOverlay` draws them from the player's img/pictures
+    (640×480 scaled to cover the panel), then holds black until the battle screen shows and
+    fades out over 450 ms (3 s fallback if no battle comes).
+  - Follow-ups showed in the YE OLD SPROUT MOLE fight before HERO introduces them: now hidden
+    while the game hides its ENERGY bar (switch 41; troop 544), since HERO explains the bar and
+    follow-ups together in troop 545.
+  - **Verified on device** (save 2 in memory, never saved): CE 86 + troop 544 → curtain sweep,
+    black hold, fade into battle (screenrecord contact sheet), no follow-ups, `bar:false`; troop
+    14 with switch 41 off → ATTACK AGAIN / TRIP / RELEASE ENERGY; SELECT recorded at 20 fps, no
+    white frame; empty backlog blank; two test lines → newer on top.
+- **Player feedback on 0.4.23 (2026-12-03) → BUILT in 0.4.24–0.4.25 (versionCode 89–90):**
+  - Emotion stats as signed percentages, coloured good/bad for the player ("DEF +25%  SPD -20%";
+    a foe's rise is red) on MATCHUPS, party effects and the turn card (player's pick).
+  - "deals / takes" → "hits / hit by" (player's pick).
+  - Target cards: the game's hand cursor on the current pick, others dimmed (the frame-coloured
+    outline was invisible on the window frame).
+  - Victory text (party was victorious, EXP, CLAMS, items: BattleManager.display* push into
+    Window_BattleLog at the top) hidden up top during `BattleManager._victoryPhase` and shown
+    centred on the 2nd screen (battle export `victory`).
+  - \c[n] words in the backlog/quests use the game's own colour (Window.png textColor; \c[1]
+    "SKILLS" = #6095ff blue) instead of a fixed yellow: marker \u0002#rrggbb.
+  - Cutscene chains: a new event with 0 lines (or after a cutscene, while events keep running)
+    keeps the story kind, so the map no longer flashes between events (outside BASIL's house).
+  - Video cutscenes (ysp.VideoPlayer; 129 uses, e.g. whitespace_something.webm after STAB) count
+    as a cutscene while a video plays.
+  - Queue fails: RELEASE ENERGY flashes dropped; encounter overlay carries its black over in
+    composition (the game erases its picture ~120 ms before Scene_Battle; the old effect-based
+    hold left one frame of map); top-screen touch targeting (`omorids.touchTarget`: enemy
+    sprite bounds / face windows → tapTarget). OMORI leaves TouchInput dead, so a document
+    `pointerdown` listener converts with Graphics.pageToCanvasX/Y (0.4.25).
+- **Player feedback on 0.4.25 (2026-12-03/04) → BUILT in 0.4.26–0.4.27 (versionCode 91–92):**
+  - Top-screen tap on the other side (a foe while friends are being picked, or the reverse,
+    for actions with canChangeTargetGroups) switches sides and picks in one tap
+    (`omorids.swapTargets` is synchronous, checked).
+  - SKILL / SNACK / TOY on the 2nd screen (player's pick over tapping the top list): the game's
+    open list window (_skillWindow / _itemWindow, _data, isEnabled) as 2-column tappable cells
+    with JUICE cost or count + description; tap = select + processOk (`omorids.tapListItem`).
+  - Follow-ups: the battle log's showChainSkillList → hideChainSkillList span (~2.2 s per
+    friend's ATTACK; updateChainkSkillInput polls Input.isTriggered(dir) during the whole
+    attack animation, only 9 of 511 frames are in the "chainSkillInput" wait mode). A tap feeds
+    that direction into the game's own check for one frame (`omorids.chainTap`). Top screen: tap
+    a bubble (face windows' _acsBubbleSprites, getBounds); 2nd screen: a FOLLOW-UP overlay with
+    the friend's face and the choices in arrow layout (to be judged by the player: may be much).
+  - Friend target cards all the same width (the window now fills the card) + space after names.
+  - Victory box fixed at 200 dp (5 lines, newest 5).
+  - Video cutscene: not fixed. The STAB video isn't any ysp.VideoPlayer call found in the maps
+    (videos listed: whitespace_something = a door scene on map 5/88, endings, credits…). Joint
+    test planned: player plays up to the STAB scene, then we trigger and watch it live.
+  - **Verified on device** (save 2 in memory + switch 41 off, nothing saved): AUBREY's SKILL list
+    on the 2nd screen → tap PEP TALK → friend grid equal widths; top-screen tap on the bunny →
+    PEP TALK targets FOREST BUNNY; follow-up windows tracked per friend (OMORI/KEL/AUBREY/HERO);
+    top-screen bubble tap → ATTACK AGAIN (skill 46); 2nd-screen bubble tap → ATTACK AGAIN;
+    `chainTap(1)` → TRIP (49); victory box same size after each line. Not tried: SNACK/TOY
+    lists with items (save 2 has none), tapping a friend box up top.
+- **Joint STAB test + player feedback on 0.4.27 (2026-12-04) → BUILT in 0.4.28 (versionCode 93):**
+  - STAB "video": it isn't a video. After the STAB the game transfers to map 78 (PLAYER'S HOME
+    (NIGHT), ev20 / CE171 "★ Wake: Night") and plays picture 20 "omori_wakeup_night" cut into
+    640x480 frames (setupPictureCustomFrames 1920x960, 3x2 + setPictureAnimation), with no
+    dialogue lines, so the line count saw nothing. `omorids.animPicturePlaying()`: any shown
+    picture with custom frames ≥ 560 px wide counts as a cutscene (also the day wake-up
+    omori_wakeup_day and the endgame whitespace_intro). Real ysp videos (end_battle_*.webm…)
+    use ids 1 and 2, already covered. Map data for searches: DataManager.loadDataFile(name,
+    "MapNNN.KEL") (encrypted files, decrypted by the game's loader).
+  - Snack descriptions: only the part before the first `<br>`.
+  - JUICE icon: the crop carried the status box's white behind the drop (a white square on our
+    dark windows). The white is now cut away and the black outline drawn white.
+  - 2nd-screen follow-ups now use the game's own clouds (img/system/ACS_Bubble, 7x2 frames of
+    128x97, index = skill ChainSkillIcon; RELEASE ENERGY at full energy = 2, or 3 alone) with
+    the bobbing ACSArrows arrow at the game's positions; energy cost under each cloud.
+    **Verified on device** (save 2 in memory, nothing saved): clouds ATTACK AGAIN / TRIP /
+    RELEASE ENERGY (greyed at 4 energy) around OMORI's face; JUICE drop clean in the SKILL list.
+- **0.4.29 (versionCode 94), same day:** the player pointed out the wake-up comes after the name
+  input, so the part before it was still missed. That part is CE34 "★ Stab Function": CE174
+  "★ Stab: Animation" (the stab is a character-sprite animation, FA_OMORI_STAB frames on map
+  events), then on the first stab "-- Slide: Looking at Photos" (full-screen plain pictures),
+  CE173 counter, "-- Slide: Floating Sheets", "★ Stab: Days Left", then "★ Wake: Night/Day" →
+  map 78. None has dialogue lines. `omorids.sceneEventRunning()`: any interpreter in the main
+  chain whose _list is one of the common events named "★ Stab Function" / "★ Stab: …" /
+  "★ Wake: …" / "-- Slide: …" = a cutscene. Verified by hot-injecting it and reserving CE179
+  (Looking at Photos): logo from the first frame to the end. Follow-up clouds shrunk to
+  120x91 dp (the 3-row block ran into the header).
+- **Scan of all events for scenes without dialogue (2026-12-04) → hotfix 0.4.30 (versionCode 95):**
+  every common event + every map event page that shows a full-screen picture (≥600x440);
+  dialogue = ShowMessage plugin commands / 101 / 401 (OMORI's lines are ShowMessage).
+  609 events show pictures (301 images). Found: rule 2 (framed picture) caught
+  "lighting_overlay" (framed 640x480, 51 uses, up the whole time on PLAYER'S HOME (NIGHT), up
+  to opacity 255) → 0.4.29 would show the logo while walking there. 0.4.30: skip pictures named
+  overlay/gradient/lighting, blend ≠ normal, and only while a blocking event runs (checked:
+  overlay alone = no, wake-up + event = yes, wake-up without event = no).
+  Rule 2 now also catches (framed, opaque): area logos (area intros), mirror views, drawings /
+  photos (pictures_fa_extra / pictures_dw_extra), before-bed scenes, 00_Intro, eyes_open,
+  before_white_space / player_please_help, sleepover, group_hug, daysleft.
+  Still missed (plain pictures, ≤3 lines): night/horror scenes (map 78 ev10 living room + MARI
+  window, map 503, family_photo_horror map 311, no_fingers map 315, basil_house_eyes map 434,
+  you_died map 344, happy_chair map 317), Kel at the door (map 425) and morning intro (map 14
+  ev114), BREAK interludes (CE384–394), item views (CE65–84, 598, 600), telescope views, Fear
+  effects (dark_overlay + fear_*; "Fear" events, trigger 1). Encounters / game over / RELEASE
+  ENERGY have their own handling.
+  Open question for the player: should short "look at" views (drawings, mirrors, signs,
+  telescope, area logos) show the logo or keep the map? → **keep the map** (player, 2026-12-04).
+- **General scene-picture rule, 0.4.31 (versionCode 96):** `omorids.scenePicture(p)` replaces the
+  framed-picture rule. A cutscene while a blocking event runs when a picture is up that is
+  full-screen as drawn (frame or bitmap × scale ≥ 600x440), opacity > 0, normal blend, shown
+  during the current run (Game_Screen.showPicture tags `_omoridsRun` = omorids.run.id), and not:
+  a layer (`LAYER_PICTURE`: overlay / gradient / lighting / parallax / "!…" / SW_Ambience /
+  SW_Wide / SW_BG / SW_Thorns / pluto_platform/party / raintown_sky / black|white_screen /
+  border / bt_* / battle_* / release_energy|stress) or a look-at view (`LOOK_PICTURE`: mirror,
+  view_*, area_logos, pictures_fa/dw_extra, the DW_ item drawings and signs, dw_free_jobs,
+  SW_Tier_List, ancient_code, emotions_guide, recipe_for_disaster, pessis_thing(_no_bg),
+  black_key, family_photo_*, ws_door, ws_laptop*, hangman_laptop, lightbulbs). Checked after
+  the line count, so a long conversation over a picture keeps the running dialogue.
+  **Verified on device** (save 2 in memory, nothing saved): CE65 Small Sketch → map; CE403
+  MIRROR VIEW → map; CE384 BREAK: CLUB SANDWICH → logo (breaktime_frame); CE933 Basil Something
+  Ending → logo (blind_eye); map 78 arrival: lighting alone → map, name_input → logo; after
+  ev20's self-switch A (as when the wake-up ends): walking with lighting_overlay up → map, a
+  later event → map; 2nd-screen screenshot shows the map.
+- **Player feedback 2026-12-04 → BUILT in 0.4.32 (versionCode 97):**
+  - Maps forgot what was seen (FOREST PLAYGROUND after a night). Cause: during a transfer
+    Scene_Map loads the NEW `$dataMap` while `$gameMap.mapId()` is still the old map, so
+    loadMap/revealScreen wrote a blank grid of the new map's size over the old map's entry. Seen
+    in the saves: map 92 stored with 4000 tiles (= map 95), map 87 with 7200 (= map 78).
+    `omorids.mapReady()` (Scene_Map, not transferring, DataManager.isMapLoaded) now gates both.
+    Entries already overwritten can't be recovered; wrong-size ones reset on the next visit.
+    **Verified** (save 4 in memory, never saved): 78 → 92 → 78 → 92, map 78 kept 1888/7200,
+    map 92 rebuilt at its real 1932.
+  - PLAYER'S HOME (NIGHT) map split into rooms: map 78 is 8 rooms on 90x80 (same for the day
+    houses 14/15). `omorids.findRooms`: walkable tiles within 3 tiles of each other = one room;
+    with 2+ rooms only the player's room (+2 tile margin) is pushed, player/markers relative to
+    it, `MapLayout.room` keys the zoom/pan state. Open maps checked live are one room (92, 95,
+    96, 106, 152, 154, 182, 440, 359). **Verified**: MOM'S ROOM alone on the 2nd screen.
+  - RELEASE ENERGY hits (queue fail): the 80% black dim is gone, effects play straight over the
+    battle page.
+  - Hands on the stairs: not built. The night-house Stairs event (map 78 ev61) only plays custom
+    frames on the player sprite; the game's hands pictures (fear_hands_effect*) are used by
+    CE955 VERTIGO ANIMATION and CE175 Stab: Basil's House, not on map 78. Asked the player
+    which moment they mean.
 
 Resource use on the title screen: app ~265 MB RSS + WebView renderer
 ~285 MB = **~550 MB** (DroidDeck: ~1.5 GB for the two game processes alone,

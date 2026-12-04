@@ -31,7 +31,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -52,7 +58,6 @@ import androidx.compose.ui.unit.sp
 
 enum class TravelTab(val label: String) { MAP("MAP"), QUESTS("QUESTS"), PARTY("PARTY"), FOES("FOES") }
 
-private val Bg = Color(0xFF0E0E10)
 private val Card = Color(0xFF1B1B1F)
 private val Dim = Color(0xFF8A8A8E)
 private val MainAccent = Color(0xFFF2A0C8)
@@ -97,7 +102,7 @@ fun TravelingScreen(
         ) { change, amount -> dx += amount; change.consume() }
     }
     val skin = LocalSkin.current
-    Box(Modifier.fillMaxSize().background(Bg)) {
+    Box(Modifier.fillMaxSize().worldBackdrop()) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             // Tabs in one game window, the game's hand cursor on the selected one.
@@ -125,10 +130,9 @@ fun TravelingScreen(
             ) { t ->
                 when (t) {
                     // The sketchbook page sits inside a game window frame.
-                    // White Space: an empty pale sheet, nothing to read (a soft static is an idea
-                    // for later, to discuss).
+                    // White Space: no map, only a soft white static on a pale sheet.
                     TravelTab.MAP -> GameWindow(Modifier.fillMaxSize(), padding = 7.dp) {
-                        if (s.whiteSpace) Box(Modifier.fillMaxSize().background(Color(0xFFF2F2F0))) else MapPanel(s, map)
+                        if (s.whiteSpace) WhiteStatic(Modifier.fillMaxSize()) else MapPanel(s, map)
                     }
                     TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
                     TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack, s.gear, s.equipPreview, onGear)
@@ -155,6 +159,56 @@ fun TravelingScreen(
 
 private val EDGE_W = 28.dp
 private val EDGE_H = 200.dp
+
+// ── White Space static ──────────────────────────────────────────────────────
+
+private const val STATIC_W = 160
+private const val STATIC_H = 120
+
+/**
+ * A soft white static for White Space: coarse grain a few shades around the pale sheet
+ * (F2F2F0), redrawn ~12 times a second, with a faint lighter band drifting down. Kept low
+ * contrast on purpose: eerie, never louder than the game.
+ */
+@Composable
+fun WhiteStatic(modifier: Modifier = Modifier) {
+    val bitmap = remember { android.graphics.Bitmap.createBitmap(STATIC_W, STATIC_H, android.graphics.Bitmap.Config.ARGB_8888) }
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    val pixels = remember { IntArray(STATIC_W * STATIC_H) }
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        val rnd = java.util.Random()
+        var band = 0f
+        while (isActive) {
+            band = (band + 0.9f) % (STATIC_H + 40)
+            for (y in 0 until STATIC_H) {
+                // Band: up to +4 brighter near its centre, fading over ~20 rows.
+                val d = abs(y - (band - 20f))
+                val lift = if (d < 20f) (4f * (1f - d / 20f)).toInt() else 0
+                val row = y * STATIC_W
+                for (x in 0 until STATIC_W) {
+                    // 0xE8..0xF8 around the sheet; a rare darker fleck.
+                    var v = 0xE8 + rnd.nextInt(17) + lift
+                    if (rnd.nextInt(600) == 0) v -= 22
+                    v = v.coerceIn(0, 255)
+                    pixels[row + x] = (0xFF shl 24) or (v shl 16) or (v shl 8) or (v - 2).coerceAtLeast(0)
+                }
+            }
+            bitmap.setPixels(pixels, 0, STATIC_W, 0, 0, STATIC_W, STATIC_H)
+            frame++
+            delay(83)
+        }
+    }
+    Canvas(modifier.background(Color(0xFFF2F2F0))) {
+        @Suppress("UNUSED_EXPRESSION") frame // redraw when a new frame is ready
+        drawImage(
+            image,
+            srcSize = IntSize(STATIC_W, STATIC_H),
+            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            filterQuality = FilterQuality.None,
+        )
+    }
+}
 
 // ── Faraway day card ────────────────────────────────────────────────────────
 
@@ -340,21 +394,34 @@ private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit)
     }
 }
 
-/** \u0002…\u0003 (the game's highlighted words) → bold. */
+/**
+ * \u0002#rrggbb…\u0003 (the game's \c[n] coloured words, with the game's own colour, omorids.js
+ * textHex) → that colour. Without a colour after \u0002: [strong].
+ */
 internal fun highlighted(text: String, strong: Color) = buildAnnotatedString {
-    var bold = false
+    var color: Color? = null
     val buf = StringBuilder()
     fun flush() {
         if (buf.isEmpty()) return
-        if (bold) withStyle(SpanStyle(color = strong)) { append(buf) } else append(buf)
+        val c = color
+        if (c != null) withStyle(SpanStyle(color = c)) { append(buf) } else append(buf)
         buf.clear()
     }
-    for (ch in text) {
+    var i = 0
+    while (i < text.length) {
+        val ch = text[i]
         when (ch) {
-            '\u0002' -> { flush(); bold = true }
-            '\u0003' -> { flush(); bold = false }
+            '\u0002' -> {
+                flush()
+                val hex = text.substring(i + 1, minOf(i + 8, text.length))
+                val parsed = if (hex.length == 7 && hex[0] == '#') hex.substring(1).toLongOrNull(16) else null
+                color = if (parsed != null) Color(0xFF000000 or parsed) else strong
+                if (parsed != null) i += 7
+            }
+            '\u0003' -> { flush(); color = null }
             else -> buf.append(ch)
         }
+        i++
     }
     flush()
 }

@@ -568,6 +568,99 @@ omorids.energyBar = () => {
     };
 };
 
+// The acting member's ATTACK skill: the first "skill" entry of the actor's
+// <BattleCommandsList> (OMORI 21, AUBREY 64, KEL 103, HERO 143). attackSkillId() is
+// always 1 ("PLAY") in OMORI, so it can't be used.
+omorids.attackSkillOf = (a) => {
+    const list = a.battleCommandsList ? a.battleCommandsList() : [];
+    const entry = list.find((o) => o && o.type === "skill");
+    return entry ? $dataSkills[entry.id] : null;
+};
+
+// What the acting member can do this turn: equipped skills with their JUICE cost, and the
+// follow-ups of their ATTACK skill: the same list and the same "can use" rule as the game's
+// follow-up bubbles (Window_OmoriBattleActorStatus.setupACSBubbles: learned + canUse, which
+// checks the energy cost in battle; checked live: 3 for the follow-ups, 10 for RELEASE
+// ENERGY). Names lose the "CHECK" / "(2)" suffix of the data.
+// Skills stay hidden until HERO has explained them (player, 2026-12-03): that happens right
+// after the YE OLD SPROUT MOLE fight, in map 96 "PATH TO BASIL (II)" event 3 "BOSS FIGHT",
+// which turns its self switch B on after the second battle (troop 545) and then plays
+// basils_path.message_152–154 ("...we'll also learn SKILLS"). Found by scanning all 517 maps.
+omorids.skillsExplained = () => !!$gameSelfSwitches.value([96, 3, "B"]);
+
+omorids.turnInfo = (a) => {
+    if (!a) return null;
+    const skills = !omorids.skillsExplained() ? [] : (a._equippedSkills || [])
+        .filter((id) => id > 0 && $dataSkills[id])
+        .map((id) => {
+            const s = $dataSkills[id];
+            return { name: s.name.trim(), cost: a.skillMpCost(s), ok: a.canUse(s) };
+        });
+    // Follow-ups stay hidden while the game hides its ENERGY bar (switch 41, e.g. the YE OLD
+    // SPROUT MOLE fight, troop 544): HERO introduces the bar and the follow-ups together in the
+    // next battle (troop 545, xx_battle_text message_306–317). Player report, 2026-12-03.
+    const attack = omorids.energyBar() ? omorids.attackSkillOf(a) : null;
+    const chain = (attack && attack.meta.chainSkillList) || {};
+    const followUps = Object.keys(chain)
+        .filter((dir) => a.isLearnedSkill(chain[dir]))
+        .map((dir) => {
+            const s = $dataSkills[chain[dir]];
+            return {
+                dir: dir,
+                name: s.name.replace(/\s+CHECK\s*$/i, "").replace(/\s*\(\d\)\s*$/, "").trim(),
+                cost: Number(s.meta.EnergyCost) || 0,
+                ready: a.canUse(s),
+            };
+        });
+    return { skills: skills, followUps: followUps };
+};
+
+// Predicted turn order, fastest first. The game sorts once every command is in
+// (BattleManager.makeActionOrders: speed = the slowest of the battler's actions; action
+// speed = agi + skill speed [+ attack speed]). A battler with an action already picked
+// (enemies pick at the start of the turn, friends as you choose) uses that action's speed,
+// others their agi.
+omorids.turnOrder = (party, enemies) => {
+    const speedOf = (b) => {
+        const acts = (b._actions || []).filter((x) => x && x.item());
+        return acts.length ? Math.min.apply(null, acts.map((x) => x.speed())) : b.agi;
+    };
+    const list = party.filter((a) => a.isAlive()).map((a) => ({ kind: "actor", id: a.actorId(), speed: speedOf(a) }))
+        .concat(enemies.map((e) => ({ kind: "enemy", id: e.index(), speed: speedOf(e) })));
+    return list.sort((x, y) => y.speed - x.speed);
+};
+
+// The victory text (party was victorious, EXP, CLAMS, items found), which the game writes into
+// its battle log window at the top of the screen, one line per A press. While the victory
+// runs, the log window is hidden up top (patch "omorids-victory") and the 2nd screen shows the
+// lines in its centre instead (player's ask, 2026-12-03). Escape codes (\. \| \C[n]) removed.
+omorids.victoryLines = () => {
+    if (!BattleManager._victoryPhase) return null;
+    const w = BattleManager._logWindow;
+    const lines = (w && w._lines) || [];
+    return lines.map((l) => String(l).replace(/\\[A-Z]+\[\d+\]/gi, "").replace(/\\[.|!><^{}$]/g, "").trim()).filter((l) => l);
+};
+
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-victory",
+    patch: () => {
+        const update = Window_BattleLog.prototype.update;
+        Window_BattleLog.prototype.update = function () {
+            update.apply(this, arguments);
+            // Input (waitForInput) doesn't depend on the window being visible. Only undo what
+            // this patch hid, so the game's own hiding is left alone.
+            if (BattleManager._victoryPhase) {
+                if (this.visible) { this._omoridsHid = true; this.visible = false; }
+            } else if (this._omoridsHid) {
+                this._omoridsHid = false;
+                this.visible = true;
+            }
+        };
+    },
+});
+
 omorids.battleState = () => {
     if (!$gameParty.inBattle()) return null;
     const party = $gameParty.battleMembers();
@@ -575,11 +668,16 @@ omorids.battleState = () => {
     const enemies = $gameTroop.members().filter((e) => e.isAppeared() && e.isAlive());
     const acting = BattleManager.actor ? BattleManager.actor() : null;
     return {
+        turn: omorids.turnInfo(acting),
+        order: omorids.turnOrder(party, enemies),
+        victory: omorids.victoryLines(),
         // Item 136 "EMOTION CHART" (HERO's drawing): the CHART tab exists only once owned.
         emotionChart: !!$dataItems[136] && $gameParty.hasItem($dataItems[136]),
         commands: omorids.commandState(),
         back: omorids.backState(),
         target: omorids.targetState(),
+        list: omorids.listState(),
+        chain: omorids.chainState(),
         energy: $gameParty.stressEnergyCount || 0,
         energyBar: omorids.energyBar(),
         actingActorId: acting ? acting.actorId() : 0,
@@ -606,6 +704,7 @@ omorids.battleState = () => {
             emotion: omorids.emotionOf(e),
             label: omorids.labelIndex(e),
             art: omorids.enemyArt(e),
+            rates: omorids.rates(e),
         })),
     };
 };
@@ -617,11 +716,22 @@ omorids.battleState = () => {
 //     revealed, so secret paths aren't spoiled. "Seen" is stored per map inside
 //     $gameSystem, i.e. in the player's own save file (the desktop game ignores it).
 omorids.SEEN_KEY = "_omoridsSeen";
-omorids.mapCache = { id: 0, w: 0, h: 0, passable: null, seen: null, dirty: false, lastPush: 0 };
+omorids.mapCache = { id: 0, w: 0, h: 0, passable: null, seen: null, dirty: false, lastPush: 0, rooms: null, roomBoxes: [], room: -1 };
+
+/**
+ * True while the map data can be trusted to belong to $gameMap.mapId(). During a transfer
+ * Scene_Map has already loaded the NEW $dataMap while mapId() still names the old map, so
+ * width/height/passability are the new map's: reading then wrote a blank fog grid of the new
+ * size over the old map's entry (player, 2026-12-04: "maps reset between days").
+ */
+omorids.mapReady = () =>
+    SceneManager._scene instanceof Scene_Map && !$gamePlayer.isTransferring() &&
+    DataManager.isMapLoaded() && !!$dataMap;
 
 omorids.loadMap = () => {
     const c = omorids.mapCache;
     const id = $gameMap.mapId();
+    if (!omorids.mapReady()) return c.id === id ? c : null;
     const w = $gameMap.width();
     const h = $gameMap.height();
     if (c.id === id && c.w === w && c.h === h) return c;
@@ -639,9 +749,65 @@ omorids.loadMap = () => {
         for (let i = 0; i < stored.length; i++) c.seen[i] = stored.charCodeAt(i) === 49 ? 1 : 0;
     }
     omorids.updateFull(c);
+    omorids.findRooms(c);
+    c.room = -1;
     c.dirty = true;
     return c;
 };
+
+// Rooms: some maps put every room of a building side by side in empty space (PLAYER'S HOME
+// (NIGHT), map 78: 8 rooms on 90x80). Walkable tiles within ROOM_GAP of each other form one
+// room; a map with 2+ rooms shows only the room the player is in (player, 2026-12-04). Open
+// maps checked live come out as one room (FOREST PLAYGROUND, PATH TO BASIL I/II, ORANGE OASIS,
+// PYREFLY FOREST/II, SWEETHEART DUNGEON 1, LOST LIBRARY 1, ABANDONED HOUSE INTERIOR).
+omorids.ROOM_GAP = 3;
+omorids.ROOM_MARGIN = 2;
+omorids.findRooms = (c) => {
+    const w = c.w, h = c.h, R = omorids.ROOM_GAP;
+    const lab = new Int16Array(w * h).fill(-1);
+    const boxes = [];
+    for (let i = 0; i < w * h; i++) {
+        if (!c.passable[i] || lab[i] >= 0) continue;
+        const n = boxes.length;
+        const b = [w, h, 0, 0];
+        const q = [i];
+        lab[i] = n;
+        while (q.length) {
+            const j = q.pop();
+            const x = j % w, y = (j / w) | 0;
+            if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
+            for (let yy = Math.max(0, y - R); yy <= Math.min(h - 1, y + R); yy++) {
+                for (let xx = Math.max(0, x - R); xx <= Math.min(w - 1, x + R); xx++) {
+                    const k = yy * w + xx;
+                    if (c.passable[k] && lab[k] < 0) { lab[k] = n; q.push(k); }
+                }
+            }
+        }
+        const m = omorids.ROOM_MARGIN;
+        boxes.push([Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(w - 1, b[2] + m), Math.min(h - 1, b[3] + m)]);
+    }
+    c.rooms = boxes.length > 1 ? lab : null;
+    c.roomBoxes = boxes;
+};
+
+/** The room the player is in (nearest walkable tile's room if standing elsewhere), -1 = whole map. */
+omorids.playerRoom = (c) => {
+    if (!c.rooms) return -1;
+    const px = $gamePlayer.x, py = $gamePlayer.y;
+    for (let r = 0; r <= 4; r++) {
+        for (let y = py - r; y <= py + r; y++) {
+            for (let x = px - r; x <= px + r; x++) {
+                if (x < 0 || y < 0 || x >= c.w || y >= c.h) continue;
+                const l = c.rooms[y * c.w + x];
+                if (l >= 0) return l;
+            }
+        }
+    }
+    return c.room; // between rooms (a transfer animation): keep the last one
+};
+
+/** [x0, y0, x1, y1] of what the 2nd screen shows: the player's room, or the whole map. */
+omorids.viewBox = (c) => (c.room >= 0 && c.roomBoxes[c.room]) || [0, 0, c.w - 1, c.h - 1];
 
 // Once almost every walkable tile has been seen, reveal the rest (wall/void corners the
 // camera never reaches; FOREST PLAYGROUND: 782/782 walkable seen but only 86% of all tiles).
@@ -658,6 +824,7 @@ omorids.isSeen = (c, i) => c.full || c.seen[i] === 1;
 
 /** Reveal what's on screen right now. */
 omorids.revealScreen = (c) => {
+    if (!omorids.mapReady()) return;
     const x0 = Math.max(0, Math.floor($gameMap.displayX()));
     const y0 = Math.max(0, Math.floor($gameMap.displayY()));
     const x1 = Math.min(c.w, x0 + Math.ceil($gameMap.screenTileX()) + 1);
@@ -681,21 +848,29 @@ omorids.revealScreen = (c) => {
 /** Rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. Pushed only when it changes. */
 omorids.pushMapIfChanged = () => {
     const c = omorids.loadMap();
-    if (SceneManager._scene instanceof Scene_Map) omorids.revealScreen(c);
+    if (!c) return;
+    omorids.revealScreen(c);
+    if (omorids.mapReady()) {
+        const room = omorids.playerRoom(c);
+        if (room !== c.room) { c.room = room; c.dirty = true; c.lastPush = 0; }
+    }
     const now = performance.now();
     if (!c.dirty || now - c.lastPush < 500) return;
     c.dirty = false;
     c.lastPush = now;
+    const [x0, y0, x1, y1] = omorids.viewBox(c);
     const rows = [];
-    for (let y = 0; y < c.h; y++) {
+    for (let y = y0; y <= y1; y++) {
         let r = "";
-        for (let x = 0; x < c.w; x++) {
+        for (let x = x0; x <= x1; x++) {
             const i = y * c.w + x;
             r += !omorids.isSeen(c, i) ? " " : c.passable[i] ? "." : "#";
         }
         rows.push(r);
     }
-    omoridsNative.pushMap(JSON.stringify({ id: c.id, name: $gameMap.displayName() || "", w: c.w, h: c.h, rows: rows }));
+    omoridsNative.pushMap(JSON.stringify({
+        id: c.id, room: c.room, name: $gameMap.displayName() || "", w: x1 - x0 + 1, h: y1 - y0 + 1, rows: rows,
+    }));
 };
 
 /**
@@ -731,11 +906,13 @@ omorids.markerLabel = (e, kind) => {
 omorids.markers = () => {
     const c = omorids.mapCache;
     if (!c.seen || c.id !== $gameMap.mapId()) return [];
+    const [x0, y0, x1, y1] = omorids.viewBox(c);
     const out = [];
     for (const e of $gameMap.events()) {
         if (e.isTransparent() || !omorids.isSeen(c, e.y * c.w + e.x)) continue;
+        if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
         const k = omorids.markerKind(e);
-        if (k && k !== "exit") out.push([e.x, e.y, k, omorids.markerLabel(e, k), e.eventId()]);
+        if (k && k !== "exit") out.push([e.x - x0, e.y - y0, k, omorids.markerLabel(e, k), e.eventId()]);
     }
     return out;
 };
@@ -745,6 +922,19 @@ omorids.markers = () => {
 //     name box "MARI", variables, actor names), then the remaining codes are stripped.
 //     \c[n]…\c[0] highlights become \u0002…\u0003 for bold; a name box becomes "NAME: ".
 omorids.textWindow = null;
+// The game's text colour n ("#6095ff" for \c[1], the blue of "SKILLS"), read from the message
+// window's own skin (img/system/Window.png, Window_Base.textColor), so the 2nd screen uses the
+// same colours (player, 2026-12-03). "" while the skin isn't loaded: the app's highlight then.
+omorids.textHex = (n) => {
+    try {
+        const skin = ImageManager.loadSystem("Window");
+        if (!skin.isReady()) return "";
+        const c = Window_Base.prototype.textColor.call({ windowskin: skin }, n);
+        return /^#[0-9a-f]{6}$/i.test(c) ? c : "";
+    } catch (e) {
+        return "";
+    }
+};
 // keepNames false: name boxes are dropped instead (the backlog stores the speaker apart; OMORI
 // often puts the speaker macro at the END of a line, e.g. "...silly!\aub").
 omorids.cleanText = (t, keepNames = true) => {
@@ -757,7 +947,7 @@ omorids.cleanText = (t, keepNames = true) => {
         .replace(/<brl?>/gi, " ")
         .replace(/\x1bn<([^>]*)>/gi, keepNames ? "$1: " : " ")
         .replace(/\x1bc\[0\]/gi, "\u0003")
-        .replace(/\x1bc\[\d+\]/gi, "\u0002")
+        .replace(/\x1bc\[(\d+)\]/gi, (m, n) => "\u0002" + omorids.textHex(Number(n)))
         .replace(/\x1b[a-z]+(\[[^\]]*\]|<[^>]*>)?/gi, "")
         .replace(/\x1b./g, "")
         .replace(/\\[a-z]+(\[[^\]]*\])?/gi, "")
@@ -1086,8 +1276,9 @@ omorids.foes = () => {
 };
 
 // 3e. Dialogue backlog (Select on the controller opens it on the 2nd screen; RPG Maker has none).
-//     Each message is recorded when Window_Message starts showing it, from the same text the
-//     game shows: speaker = the name box (\n<NAME>, which macros like \mar expand to), face =
+//     Each message is read when Window_Message starts showing it, but only added once that
+//     message closes (terminateMessage), so the 2nd screen never repeats the line that is on
+//     the top screen right now (player, 2026-12-03). Same text the game shows: speaker = the name box (\n<NAME>, which macros like \mar expand to), face =
 //     the message's face set + index, text = cleaned like the quest text. Cleared when a save
 //     is loaded or a new game starts, so lines never mix between saves. Memory only.
 omorids.backlog = [];
@@ -1106,16 +1297,24 @@ omorids.recordMessage = () => {
     // Every name box removed, wherever it sits (2,333 of 13,263 lines have it at the end).
     const text = omorids.cleanText(raw, false);
     if (!text) return;
-    const last = omorids.backlog[omorids.backlog.length - 1];
-    if (last && last.text === text && last.speaker === speaker) return;
     const face = $gameMessage.faceName();
-    omorids.backlog.push({
-        id: ++omorids.backlogSeq,
+    omorids.commitMessage(); // a message that never got its terminateMessage
+    omorids.pendingLine = {
         conv: omorids.run ? omorids.run.id : 0, // the event run it came from (divider between conversations)
         speaker: speaker,
         text: text,
         face: face ? { sheet: face, index: $gameMessage.faceIndex() } : null,
-    });
+    };
+};
+omorids.pendingLine = null;
+omorids.commitMessage = () => {
+    const line = omorids.pendingLine;
+    omorids.pendingLine = null;
+    if (!line) return;
+    const last = omorids.backlog[omorids.backlog.length - 1];
+    if (last && last.text === line.text && last.speaker === line.speaker) return;
+    line.id = ++omorids.backlogSeq;
+    omorids.backlog.push(line);
     if (omorids.backlog.length > omorids.BACKLOG_MAX) omorids.backlog.shift();
 };
 nwcompat.patches.push({
@@ -1128,15 +1327,21 @@ nwcompat.patches.push({
             try { omorids.recordMessage(); } catch (e) { console.warn("omorids backlog", e); }
             return start.apply(this, arguments);
         };
+        const terminate = Window_Message.prototype.terminateMessage;
+        Window_Message.prototype.terminateMessage = function () {
+            try { omorids.commitMessage(); } catch (e) { console.warn("omorids backlog", e); }
+            return terminate.apply(this, arguments);
+        };
         const load = DataManager.loadGame;
         DataManager.loadGame = function () {
             const ok = load.apply(this, arguments);
-            if (ok) omorids.backlog = [];
+            if (ok) { omorids.backlog = []; omorids.pendingLine = null; }
             return ok;
         };
         const newGame = DataManager.setupNewGame;
         DataManager.setupNewGame = function () {
             omorids.backlog = [];
+            omorids.pendingLine = null;
             return newGame.apply(this, arguments);
         };
     },
@@ -1390,6 +1595,216 @@ omorids.tapTarget = (kind, i) => {
     if (w.index() !== i) w.select(i);
     w.processOk();
 };
+// Tapping a foe (its sprite) or a friend (their status box) on the TOP screen while the game
+// asks for a target = the same as tapping it on the 2nd screen (player's ask, 2026-12-03; the
+// game itself ignores touch there). TouchInput is in game coordinates (640×480).
+omorids.touchTarget = (s, x, y) => {
+    const inside = (b) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+    // A follow-up bubble while the game waits for one.
+    if (omorids.chainWaiting()) {
+        for (const fw of s._faceWindows || []) {
+            for (const bub of (fw && fw._acsBubbleSprites) || []) {
+                if (bub && bub._arrowDirection && bub.worldVisible && inside(bub.getBounds())) {
+                    omorids.chainTap(bub._arrowDirection);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    // The other side than the one being picked, for an action that may target both (a skill on
+    // friends or foes): switch sides first, then pick, in one tap (player, 2026-12-03).
+    const action = BattleManager.inputtingAction ? BattleManager.inputtingAction() : null;
+    const canSwap = !!(action && action.canChangeTargetGroups && action.canChangeTargetGroups());
+    const ew = s._enemyWindow, aw = s._actorWindow;
+    if (canSwap && ((aw && aw.active && omorids.enemyAt(s, x, y)) || (ew && ew.active && omorids.faceAt(s, x, y)))) {
+        omorids.swapTargets();
+    }
+    if (ew && ew.active) {
+        const e = omorids.enemyAt(s, x, y);
+        const i = e ? (ew._enemies || []).indexOf(e) : -1;
+        if (i >= 0) { omorids.tapTarget("enemy", i); return true; }
+    }
+    if (aw && aw.active) {
+        const a = omorids.faceAt(s, x, y);
+        const n = $gameParty.battleMembers().length;
+        for (let i = 0; a && i < n; i++) {
+            if ($gameParty.memberAtStatusIndex(i) === a) { omorids.tapTarget("actor", i); return true; }
+        }
+    }
+    return false;
+};
+/** The enemy whose sprite is at game (x, y), front-most first (later sprites draw on top). */
+omorids.enemyAt = (s, x, y) => {
+    const sprites = (s._spriteset && s._spriteset._enemySprites) || [];
+    for (let k = sprites.length - 1; k >= 0; k--) {
+        const sp = sprites[k];
+        if (!sp || !sp._battler || !sp.visible || !sp.bitmap || !sp._battler.isAlive()) continue;
+        const b = sp.getBounds();
+        if (x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height) return sp._battler;
+    }
+    return null;
+};
+/** The friend whose battle status box is at game (x, y). */
+omorids.faceAt = (s, x, y) => {
+    for (const fw of s._faceWindows || []) {
+        if (!fw || !fw.actor || !fw.visible) continue;
+        if (x >= fw.x && x < fw.x + fw.width && y >= fw.y && y < fw.y + fw.height) return fw.actor();
+    }
+    return null;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-touch-targets",
+    patch: () => {
+        // OMORI leaves the game's TouchInput dead (checked: pointer events reach the page,
+        // TouchInput.x stays 0), so listen ourselves and convert with the game's own
+        // Graphics.pageToCanvasX/Y. The tap is handled on the next battle frame.
+        let pending = null;
+        document.addEventListener("pointerdown", (e) => {
+            try {
+                if (!(SceneManager._scene instanceof Scene_Battle)) return;
+                pending = { x: Graphics.pageToCanvasX(e.pageX), y: Graphics.pageToCanvasY(e.pageY) };
+            } catch (err) {}
+        }, true);
+        const update = Scene_Battle.prototype.update;
+        Scene_Battle.prototype.update = function () {
+            if (pending) {
+                const p = pending;
+                pending = null;
+                try { omorids.touchTarget(this, p.x, p.y); } catch (e) {}
+            }
+            return update.apply(this, arguments);
+        };
+    },
+});
+
+// SKILL / SNACK / TOY list on the 2nd screen (player's pick, 2026-12-03): the rows of the game's
+// own list window while it's open (Scene_Battle._skillWindow: Window_BattleSkill, _data = the
+// skills, isEnabled = enough JUICE; _itemWindow: Window_BattleItem, _category "snacks"/"toys").
+// One tap = select + OK, like the cursor + A (the game buzzes for a disabled row itself).
+omorids.listWindow = () => {
+    const s = SceneManager._scene;
+    if (!(s instanceof Scene_Battle)) return null;
+    if (s._skillWindow && s._skillWindow.active) return s._skillWindow;
+    if (s._itemWindow && s._itemWindow.active) return s._itemWindow;
+    return null;
+};
+omorids.listState = () => {
+    if (!omorids.commandsOnSecondScreen()) return null;
+    const w = omorids.listWindow();
+    if (!w) return null;
+    const skill = w === SceneManager._scene._skillWindow;
+    // Snack descriptions are "<heal line><br><flavour>": the first line only (player, 2026-12-04).
+    const clean = (t) => String(t || "").split(/<br\s*\/?>/i)[0].replace(/\\[a-z]+\[\d+\]/gi, "").replace(/\nCost: ?\d+\s*$/i, "").replace(/\s+/g, " ").trim();
+    return {
+        kind: skill ? "skill" : (w._category === "toys" ? "toys" : "snacks"),
+        index: w.index(),
+        items: (w._data || []).map((it, i) => it ? {
+            i: i,
+            name: String(it.name || "").trim(),
+            cost: skill && w._actor ? w._actor.skillMpCost(it) : -1,
+            count: skill ? -1 : $gameParty.numItems(it),
+            ok: !!w.isEnabled(it),
+            desc: clean(it.description),
+        } : null).filter((x) => x),
+    };
+};
+omorids.tapListItem = (i) => {
+    const w = omorids.listWindow();
+    if (!w || i < 0 || i >= w.maxItems()) return;
+    if (w.index() !== i) w.select(i);
+    w.processOk();
+};
+
+// Follow-ups (ACTIVE CHAIN SKILLS): after a friend's ATTACK the battle log waits 120 frames
+// (params.minimunInputTime) in _waitMode "chainSkillInput"; updateChainkSkillInput checks
+// Input.isTriggered(dir) for each of the chain window's _chainSkills ([dir, skill]) the friend can
+// use, then sets chainInput and selects the bubble. A tap (top-screen bubble or the 2nd screen)
+// feeds that one direction into the game's own check for one frame, so every rule stays the game's.
+omorids.CHAIN_DIRS = ["up", "right", "down", "left"];
+omorids.chainPending = null;
+// Open from the battle log's showChainSkillList (bubbles shown: an actor's skill with follow-ups,
+// switch 41 off) to its hideChainSkillList; the game checks the input during the whole attack
+// animation, not only in its short "chainSkillInput" wait (checked: 9 of 511 input frames).
+omorids.chainOpen = false;
+omorids.chainWaiting = () => {
+    const cw = BattleManager._activeChainSkillWindow;
+    return !!(omorids.chainOpen && SceneManager._scene instanceof Scene_Battle && cw && cw._chainSkills && cw._chainSkills.length);
+};
+omorids.chainState = () => {
+    if (!omorids.chainWaiting()) return null;
+    const cw = BattleManager._activeChainSkillWindow;
+    const a = cw._battler;
+    return {
+        actorId: a && a.actorId ? a.actorId() : 0,
+        picked: cw.chainInput || "",
+        options: cw._chainSkills.map((c) => ({
+            dir: c[0],
+            name: String(c[1].name).replace(/\s+CHECK\s*$/i, "").replace(/\s*\(\d\)\s*$/, "").trim(),
+            cost: Number(c[1].meta.EnergyCost) || 0,
+            ready: !!(a && a.canUse(c[1])),
+            // The game's bubble art (img/system/ACS_Bubble, 7x2), as setupACSBubbles picks it.
+            icon: (c[1].meta.ChainSkillEnergyRelease && $gameParty.stressEnergyCount >= 10)
+                ? ($gameParty.size() === 1 ? 3 : 2)
+                : (c[1].meta.ChainSkillIcon === undefined ? 0 : Number(c[1].meta.ChainSkillIcon) || 0),
+        })),
+    };
+};
+omorids.chainTap = (d) => {
+    const dir = typeof d === "number" ? omorids.CHAIN_DIRS[d] : d;
+    if (dir && omorids.chainWaiting() && !BattleManager._activeChainSkillWindow.chainInput) omorids.chainPending = dir;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-chain-taps",
+    patch: () => {
+        const owner = (name) => {
+            let p = Window_BattleLog.prototype;
+            while (p && !Object.prototype.hasOwnProperty.call(p, name)) p = Object.getPrototypeOf(p);
+            return p;
+        };
+        const showP = owner("showChainSkillList"), hideP = owner("hideChainSkillList");
+        if (showP) {
+            const show = showP.showChainSkillList;
+            showP.showChainSkillList = function (subject, skill) {
+                const r = show.apply(this, arguments);
+                try {
+                    const cw = BattleManager._activeChainSkillWindow;
+                    omorids.chainOpen = !$gameSwitches.value(41) && !!subject && subject.isActor() &&
+                        DataManager.isSkill(skill) && !!cw && cw._chainSkills.length > 0;
+                } catch (e) {}
+                return r;
+            };
+        }
+        if (hideP) {
+            const hide = hideP.hideChainSkillList;
+            hideP.hideChainSkillList = function () {
+                omorids.chainOpen = false;
+                return hide.apply(this, arguments);
+            };
+        }
+        const term = Scene_Battle.prototype.terminate;
+        Scene_Battle.prototype.terminate = function () {
+            omorids.chainOpen = false;
+            return term.apply(this, arguments);
+        };
+        const proto = owner("updateChainkSkillInput");
+        if (!proto) return;
+        const upd = proto.updateChainkSkillInput;
+        proto.updateChainkSkillInput = function () {
+            const dir = omorids.chainPending;
+            if (!dir) return upd.apply(this, arguments);
+            omorids.chainPending = null;
+            const trig = Input.isTriggered;
+            Input.isTriggered = function (k) { return k === dir || trig.apply(Input, arguments); };
+            try { return upd.apply(this, arguments); } finally { Input.isTriggered = trig; }
+        };
+    },
+});
+
 /** SWITCH SIDE: the game's own enemies ↔ friends swap (SHIFT), for actions that allow it. */
 omorids.swapTargets = () => {
     const s = SceneManager._scene;
@@ -1639,6 +2054,58 @@ nwcompat.patches.push({
     },
 });
 
+// ── 3n. Battle encounter transition on the 2nd screen ────────────────────────
+// Every "★ Encounter (…)" common event (85–97) plays the same way on the map: a transition
+// picture (68 / 69 / 80; bt_general = a dithered black curtain, bt_faraway, bt_blackspace,
+// battle_transition_curtain, humphrey_border, …) is shown and moved over the screen in 10–30
+// frames, the screen tone goes to black (Tint Screen -255), then Battle Processing. We mirror
+// it (player's ask, 2026-12-03): while such a picture is on screen during Scene_Map, its name,
+// position, scale and opacity, plus how dark the screen tone is, go to the app every frame they
+// change; "" once it's gone. The app keeps its screen black until the battle screen arrives.
+omorids.ENCOUNTER_PICTURE = /^(bt_|battle_transition|humphrey_border)/i;
+omorids.encounterState = () => {
+    const pics = [];
+    for (let id = 1; id <= $gameScreen.maxPictures(); id++) {
+        const p = $gameScreen.picture(id);
+        if (!p || !p.name() || !omorids.ENCOUNTER_PICTURE.test(p.name())) continue;
+        pics.push({
+            name: p.name(), x: Math.round(p.x()), y: Math.round(p.y()), origin: p.origin(),
+            sx: p.scaleX(), sy: p.scaleY(), opacity: Math.round(p.opacity()),
+        });
+    }
+    if (!pics.length) return null;
+    const t = $gameScreen.tone() || [0, 0, 0, 0];
+    const dark = Math.max(0, Math.min(1, -Math.max(t[0], t[1], t[2]) / 255));
+    return { pics: pics, dark: Math.round(dark * 100) / 100 };
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-encounter",
+    patch: () => {
+        if (!window.omoridsNative || !omoridsNative.encounter) return;
+        let last = "";
+        const send = (json) => {
+            if (json === last) return;
+            last = json;
+            omoridsNative.encounter(json);
+        };
+        const update = Scene_Map.prototype.update;
+        Scene_Map.prototype.update = function () {
+            update.apply(this, arguments);
+            try {
+                const s = omorids.encounterState();
+                send(s ? JSON.stringify(s) : "");
+            } catch (e) {}
+        };
+        const terminate = Scene_Map.prototype.terminate;
+        Scene_Map.prototype.terminate = function () {
+            send("");
+            return terminate.apply(this, arguments);
+        };
+    },
+});
+
 // ── 3m. RELEASE ENERGY's hits on the 2nd screen ──────────────────────────────
 // After the opening picture, RELEASE ENERGY (CE937 → Force Action skill 53/54/55) plays battle
 // animation 15 "ACS RELEASE ENERGY": a full-screen (position 3) RPG Maker animation, 102 frames,
@@ -1744,13 +2211,118 @@ omorids.classifyRun = () => {
     if (n >= omorids.LONG_LINES) return 2;
     return 0;
 };
+/**
+ * A video playing (ysp.VideoPlayer: the cutscene videos, e.g. "whitespace_something.webm" after
+ * OMORI's STAB in White Space; 129 uses over the maps, almost all as id 1). Videos have no
+ * dialogue lines, so the line count never saw them (player, 2026-12-03).
+ */
+omorids.videoPlaying = () => {
+    try {
+        const vp = window.ysp && ysp.VideoPlayer;
+        if (!vp || !vp.getVideoById) return false;
+        for (const id of [1, 2, 3, "video"]) {
+            const v = vp.getVideoById(id);
+            const src = v && v.texture && v.texture.baseTexture && v.texture.baseTexture.resource && v.texture.baseTexture.resource.source;
+            if (src && !src.paused && !src.ended) return true;
+        }
+    } catch (e) {}
+    return false;
+};
+/**
+ * A scene told in pictures: a full-screen picture the running event put up itself. Many scenes
+ * have no dialogue (or 1–3 lines), so the line count never saw them: the wake-ups after a STAB
+ * (omori_wakeup_night/day, cut into 640x480 frames), before-bed scenes, Kel at the door, the
+ * night living room with MARI at the window, horror pictures, BREAK interludes… (scan of all
+ * 609 events that show pictures, 2026-12-04).
+ * Not counted:
+ * - map-wide layers: overlays/gradients/lighting ("lighting_overlay" is framed 640x480 too and up
+ *   the whole time on PLAYER'S HOME (NIGHT)), parallax / ambience backgrounds, other blend modes;
+ * - plain black/white fade screens and borders (transitions, not scenes);
+ * - battle transitions (the encounter effect has its own handling);
+ * - look-at views, where the map stays (player's call, 2026-12-04): mirrors, telescope /
+ *   binocular / panorama views, area logos, drawings, signs, notes, photos, the laptop, the
+ *   White Space door and lightbulb.
+ * Only a picture shown during the current run counts (omorids.run.id), so a picture left up
+ * from earlier never turns a later conversation into a scene.
+ */
+omorids.LAYER_PICTURE = /overlay|gradient|lighting|parallax|^!|^SW_(Ambience|Wide|BG|Thorns)|^pluto_(platform|party)|raintown_sky|(black|white)_screen|border|^bt_|^battle_|^release_(energy|stress)/i;
+omorids.LOOK_PICTURE = /mirror|^view_|^area_logos$|^pictures_(fa|dw)_extra$|^DW_(bad_drawing|butt_certificate|cool_doodle|pluto_wanted|sw_quest_for_hearts|tvgirl_list)$|^dw_free_jobs$|^SW_Tier_List$|^(ancient_code|emotions_guide|recipe_for_disaster|pessis_thing|pessis_thing_no_bg|black_key)$|^family_photo_|^ws_(door|laptop)|^hangman_laptop$|^lightbulbs$/i;
+omorids.scenePicture = (p) => {
+    if (!p || !p._name || p.opacity() <= 0 || p.blendMode() !== 0) return false;
+    if (p._omoridsRun !== omorids.run.id) return false;
+    if (omorids.LAYER_PICTURE.test(p._name) || omorids.LOOK_PICTURE.test(p._name)) return false;
+    const b = ImageManager.loadPicture(p._name);
+    if (!b || !b.isReady()) return false;
+    const f = p._frameData && p._frameData.frames && p._frameData.frames[0];
+    const w = (f ? f.width : b.width) * Math.abs(p.scaleX()) / 100;
+    const h = (f ? f.height : b.height) * Math.abs(p.scaleY()) / 100;
+    return w >= 600 && h >= 440;
+};
+omorids.scenePicturePlaying = () => {
+    try {
+        if (typeof $gameScreen === "undefined" || !$gameScreen || !$gameMap.isEventRunning()) return false;
+        return $gameScreen._pictures.some(omorids.scenePicture);
+    } catch (e) {}
+    return false;
+};
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-scene-pictures",
+    patch: () => {
+        // Which run put each picture up (-1 = none: shown while no blocking event ran).
+        const show = Game_Screen.prototype.showPicture;
+        Game_Screen.prototype.showPicture = function (pictureId) {
+            const r = show.apply(this, arguments);
+            try {
+                const p = this.picture(pictureId);
+                if (p) p._omoridsRun = $gameMap && $gameMap.isEventRunning() ? omorids.run.id : -1;
+            } catch (e) {}
+            return r;
+        };
+    },
+});
+/**
+ * The STAB sequence is common events with no dialogue: CE34 "★ Stab Function" runs the stab
+ * sprite animation (CE174), full-screen picture slides ("-- Slide: Looking at Photos" /
+ * "Floating Sheets"), "★ Stab: Days Left", then "★ Wake: Night/Day" (player, 2026-12-04: the
+ * part before the name input). Any of these anywhere in the main event chain = a cutscene.
+ */
+omorids.sceneLists = null;
+omorids.sceneEventRunning = () => {
+    try {
+        if (!omorids.sceneLists) {
+            if (typeof $dataCommonEvents === "undefined" || !$dataCommonEvents) return false;
+            omorids.sceneLists = new Set($dataCommonEvents
+                .filter((c) => c && /^★ (Stab Function|Stab:|Wake:)|^-- Slide:/.test(c.name))
+                .map((c) => c.list));
+        }
+        let i = $gameMap._interpreter;
+        for (let d = 0; i && d < 20; d++) {
+            if (i.isRunning() && omorids.sceneLists.has(i._list)) return true;
+            i = i._childInterpreter;
+        }
+    } catch (e) {}
+    return false;
+};
 /** 0 none, 1 cutscene, 2 long dialogue — while the event runs, then for the grace period. */
 omorids.storyKind = () => {
     if (typeof $gameMap === "undefined" || !$gameMap) return 0;
+    if (omorids.videoPlaying() || omorids.sceneEventRunning()) {
+        omorids.storyLastKind = 1;
+        omorids.storyEndedAt = 0;
+        return 1;
+    }
     if ($gameMap.isEventRunning()) {
-        const k = omorids.classifyRun();
-        if (k) { omorids.storyLastKind = k; omorids.storyEndedAt = 0; }
-        return k;
+        // The line count first, so a long conversation over a picture keeps its running dialogue.
+        const k = omorids.classifyRun() || (omorids.scenePicturePlaying() ? 1 : 0);
+        if (k) { omorids.storyLastKind = k; omorids.storyEndedAt = 0; return k; }
+        // A scene is often a chain of events: the next one starts with 0 lines and only counts
+        // once its lines show, so the map flashed in between (outside BASIL's house, player
+        // 2026-12-03). While events keep running without a break, the scene keeps its kind.
+        if (omorids.storyLastKind && omorids.run.lines === 0) return omorids.storyLastKind;
+        if (omorids.storyLastKind === 1) return 1;
+        return 0;
     }
     if (omorids.storyLastKind && !omorids.storyEndedAt) omorids.storyEndedAt = performance.now();
     if (omorids.storyEndedAt && performance.now() - omorids.storyEndedAt < omorids.STORY_GRACE_MS) return omorids.storyLastKind;
@@ -1905,7 +2477,10 @@ nwcompat.patches.push({
                 // Traveling data, whenever a map is loaded (also behind the pause menu).
                 if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
                     omorids.pushMapIfChanged();
-                    state.player = [$gamePlayer.x, $gamePlayer.y, $gamePlayer.direction()];
+                    // Map coordinates relative to what was pushed (the player's room, 3a).
+                    const vb = omorids.mapCache.id === $gameMap.mapId() && omorids.mapCache.passable ? omorids.viewBox(omorids.mapCache) : [0, 0];
+                    state.player = [$gamePlayer.x - vb[0], $gamePlayer.y - vb[1], $gamePlayer.direction()];
+                    state.mapRoom = omorids.mapCache.id === $gameMap.mapId() ? omorids.mapCache.room : -1;
                     state.markers = omorids.markers();
                     state.questLog = omorids.questLogAvailable();
                     state.quests = omorids.quests();

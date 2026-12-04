@@ -79,13 +79,22 @@ data class BattleAnim(
 data class AnimFlash(val frame: Int, val color: IntArray, val duration: Int)
 
 /** One frame of a full-screen battle picture: image path, source rect, opacity 0–255. */
+/** A battle-encounter transition picture in game coordinates (640×480); origin 1 = centre. */
+data class EncounterPic(val path: String, val x: Int, val y: Int, val origin: Int, val sx: Float, val sy: Float, val opacity: Int)
+/** dark: how black the game's screen tone is, 0..1. */
+data class Encounter(val pics: List<EncounterPic>, val dark: Float)
+
 data class BattlePicture(val path: String, val x: Int, val y: Int, val w: Int, val h: Int, val opacity: Int)
 
 /** kind: "save", "shop", "npc" or "obj" (see omorids.markerKind). label: tap name tag, "" for none. */
 data class Marker(val x: Int, val y: Int, val kind: String, val label: String = "", val id: Int = 0)
 
-/** Fog-of-war map rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. */
-data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val rows: List<String>)
+/**
+ * Fog-of-war map rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. On maps made of
+ * separate rooms only the player's room is sent ([room] >= 0), cropped; player and markers
+ * come relative to it.
+ */
+data class MapLayout(val id: Int, val name: String, val w: Int, val h: Int, val rows: List<String>, val room: Int = -1)
 
 /**
  * text: \u0002…\u0003 marks the game's highlighted words.
@@ -181,7 +190,11 @@ data class PartyMember(
 /** An enemy's battle sprite sheet: frame w×h, motion row, frames per row. */
 data class EnemyArt(val sheet: String, val w: Int, val h: Int, val row: Int, val frames: Int)
 
-data class Enemy(val index: Int, val name: String, val emotion: Emotion?, val label: Int = 0, val art: EnemyArt? = null)
+data class Enemy(
+    val index: Int, val name: String, val emotion: Emotion?, val label: Int = 0, val art: EnemyArt? = null,
+    /** What its emotion does to its stats (paramRate), null if not sent. */
+    val rates: Rates? = null,
+)
 
 data class Command(val name: String, val enabled: Boolean)
 
@@ -207,6 +220,12 @@ data class TargetItem(
     val actorId: Int = 0, val dead: Boolean = false, val col: Int = 0, val row: Int = 0,
 )
 
+/** kind "skill" / "snacks" / "toys"; index = the game's cursor; cost -1 for items, count -1 for skills. */
+data class ListPick(val kind: String, val index: Int, val items: List<ListItem>)
+data class ListItem(val i: Int, val name: String, val cost: Int, val count: Int, val ok: Boolean, val desc: String)
+/** picked = the direction the player chose ("" until then). */
+data class ChainPick(val actorId: Int, val picked: String, val options: List<FollowUp>)
+
 data class Battle(
     /** Player owns item 136 "EMOTION CHART". */
     val emotionChart: Boolean = false,
@@ -215,13 +234,31 @@ data class Battle(
     val back: String? = null,
     /** Target picking (omorids.targetState), null while the game isn't asking for a target. */
     val target: TargetPick? = null,
+    /** The game's SKILL / SNACK / TOY list while it's open (omorids.listState). */
+    val list: ListPick? = null,
+    /** Follow-ups while the game waits ~2 s for one after an ATTACK (omorids.chainState). */
+    val chain: ChainPick? = null,
     val energy: Int,
     /** The game's energy bar art, only while the game shows its bar. */
     val energyBar: EnergyBarArt? = null,
     val actingActorId: Int,
+    /** The acting member's skills and follow-ups (omorids.turnInfo), null at FIGHT/RUN. */
+    val turn: TurnInfo? = null,
+    /** Predicted turn order, fastest first (omorids.turnOrder). */
+    val order: List<TurnSlot> = emptyList(),
+    /** The victory text lines while the game's victory runs (omorids.victoryLines), else null. */
+    val victory: List<String>? = null,
     val party: List<PartyMember>,
     val enemies: List<Enemy>,
 )
+
+/** ok = the game's canUse (enough JUICE, not sealed). */
+data class TurnSkill(val name: String, val cost: Int, val ok: Boolean)
+/** dir = the game's input (up / right / down / left); ready = the game's canUse (energy). */
+data class FollowUp(val dir: String, val name: String, val cost: Int, val ready: Boolean, val icon: Int = -1)
+data class TurnInfo(val skills: List<TurnSkill>, val followUps: List<FollowUp>)
+/** kind "actor" (id = actorId) or "enemy" (id = troop index). */
+data class TurnSlot(val kind: String, val id: Int, val speed: Int)
 
 /** Exposed to JS as `window.omoridsNative`. Called on the WebView's JS bridge thread. */
 class OmoriDsBridge(
@@ -244,6 +281,28 @@ class OmoriDsBridge(
             BattlePicture(
                 "img/pictures/" + o.getString("name"),
                 o.optInt("x"), o.optInt("y"), o.optInt("w"), o.optInt("h"), o.optInt("opacity", 255),
+            )
+        } catch (e: Exception) { null }
+    }
+
+    private val _encounter = MutableStateFlow<Encounter?>(null)
+    /** The battle encounter transition playing on the map right now (omorids.js 3n), or null. */
+    val encounter: StateFlow<Encounter?> = _encounter
+
+    @JavascriptInterface
+    fun encounter(json: String) {
+        _encounter.value = if (json.isBlank()) null else try {
+            val o = JSONObject(json)
+            val pa = o.optJSONArray("pics")
+            Encounter(
+                pics = List(pa?.length() ?: 0) { i ->
+                    val p = pa!!.getJSONObject(i)
+                    EncounterPic(
+                        "img/pictures/" + p.getString("name"), p.optInt("x"), p.optInt("y"), p.optInt("origin"),
+                        p.optDouble("sx", 100.0).toFloat(), p.optDouble("sy", 100.0).toFloat(), p.optInt("opacity", 255),
+                    )
+                },
+                dark = o.optDouble("dark", 0.0).toFloat(),
             )
         } catch (e: Exception) { null }
     }
@@ -325,6 +384,7 @@ class OmoriDsBridge(
             w = o.optInt("w"),
             h = o.optInt("h"),
             rows = (0 until rows.length()).map { rows.optString(it) },
+            room = o.optInt("room", -1),
         )
     }
 
@@ -484,6 +544,30 @@ class OmoriDsBridge(
             )
         }?.takeIf { it.fw > 0f && it.fh > 0f },
         actingActorId = b.optInt("actingActorId"),
+        turn = b.optJSONObject("turn")?.let { t ->
+            TurnInfo(
+                skills = t.optJSONArray("skills").objects().map { TurnSkill(it.optString("name"), it.optInt("cost"), it.optBoolean("ok")) },
+                followUps = t.optJSONArray("followUps").objects().map {
+                    FollowUp(it.optString("dir"), it.optString("name"), it.optInt("cost"), it.optBoolean("ready"))
+                },
+            )
+        },
+        order = b.optJSONArray("order").objects().map { TurnSlot(it.optString("kind"), it.optInt("id"), it.optInt("speed")) },
+        list = b.optJSONObject("list")?.let { l ->
+            ListPick(
+                l.optString("kind"), l.optInt("index"),
+                l.optJSONArray("items").objects().map {
+                    ListItem(it.optInt("i"), it.optString("name"), it.optInt("cost", -1), it.optInt("count", -1), it.optBoolean("ok"), it.optString("desc"))
+                },
+            )
+        },
+        chain = b.optJSONObject("chain")?.let { c ->
+            ChainPick(
+                c.optInt("actorId"), c.optString("picked"),
+                c.optJSONArray("options").objects().map { FollowUp(it.optString("dir"), it.optString("name"), it.optInt("cost"), it.optBoolean("ready"), it.optInt("icon", -1)) },
+            )
+        },
+        victory = b.optJSONArray("victory")?.let { a -> (0 until a.length()).map { a.optString(it) } },
         party = b.optJSONArray("party").objects().map { p ->
             PartyMember(
                 actorId = p.optInt("actorId"),
@@ -514,6 +598,9 @@ class OmoriDsBridge(
                 art = e.optJSONObject("art")?.let { a ->
                     EnemyArt(a.optString("sheet"), a.optInt("w"), a.optInt("h"), a.optInt("row"), a.optInt("frames", 1))
                         .takeIf { it.sheet.isNotEmpty() && it.w > 0 && it.h > 0 }
+                },
+                rates = e.optJSONObject("rates")?.let { r ->
+                    Rates(r.optDouble("atk", 1.0), r.optDouble("def", 1.0), r.optDouble("agi", 1.0), r.optDouble("luk", 1.0))
                 },
             )
         },

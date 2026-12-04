@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -31,7 +30,7 @@ private const val STAGE_H = 480f
 /**
  * Plays a mirrored RPG Maker battle animation (RELEASE ENERGY's hits, omorids.js 3m) over the
  * battle screen: the same cells from the player's img/animations sheets, at the game's rate and
- * speed, with its screen flashes. Each playback is a little different from the top screen
+ * speed, without its screen flashes. Each playback is a little different from the top screen
  * (player's wish): a random flip, a small shift, tilt and size change. Gone when it ends.
  */
 @Composable
@@ -51,8 +50,7 @@ fun BattleAnimOverlay(anim: BattleAnim) {
     // Game frames since the animation started (after its delay), at the game's speed.
     var gameFrame by remember(anim.seq) { mutableFloatStateOf(-anim.delay.toFloat()) }
     var done by remember(anim.seq) { mutableStateOf(false) }
-    val lastFlash = anim.flashes.maxOfOrNull { it.frame * anim.rate + it.duration } ?: 0
-    val endFrame = maxOf(anim.frames.size * anim.rate, lastFlash)
+    val endFrame = anim.frames.size * anim.rate
     LaunchedEffect(anim.seq) {
         // Counted from when it arrived (not from when this was drawn), so opening the backlog
         // mid-animation and closing it again doesn't replay it from the start.
@@ -64,7 +62,7 @@ fun BattleAnimOverlay(anim: BattleAnim) {
     }
     if (done) return
     Canvas(Modifier.fillMaxSize()) {
-        drawRect(Color.Black, alpha = 0.8f)
+        // No dim: the hits play straight over the battle page (player, 2026-12-04).
         if (gameFrame < 0) return@Canvas
         val s = minOf(size.width / STAGE_W, size.height / STAGE_H)
         val ox = (size.width - STAGE_W * s) / 2
@@ -87,16 +85,8 @@ fun BattleAnimOverlay(anim: BattleAnim) {
                 for (cell in anim.frames[fi]) drawCell(cell, img1, img2, mirror)
             }
         }
-        // Screen flashes (flashScope 2): the colour at its strength, fading out.
-        for (f in anim.flashes) {
-            val t = gameFrame - f.frame * anim.rate
-            if (t < 0 || t >= f.duration || f.duration <= 0) continue
-            val a = (f.color[3] / 255f) * (1f - t / f.duration)
-            drawRect(
-                Color(f.color[0] / 255f, f.color[1] / 255f, f.color[2] / 255f),
-                topLeft = Offset(ox, oy), size = Size(STAGE_W * s, STAGE_H * s), alpha = a.coerceIn(0f, 1f),
-            )
-        }
+        // The animation's screen flashes (purple/pink) are left out: only the hits themselves
+        // play here (player, 2026-12-03).
     }
 }
 

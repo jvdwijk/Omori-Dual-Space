@@ -166,12 +166,18 @@ class GameActivity : ComponentActivity() {
             webView?.evaluateJavascript("window.omorids && omorids.setCompanionBattleVisible && omorids.setCompanionBattleVisible($v)", null)
         }
         // Tap on a target while the game asks for one ("enemy" / "actor" + index), or "swap" =
-        // the game's own enemies ↔ friends switch.
+        // the game's own enemies ↔ friends switch, "list" + row = a SKILL / SNACK / TOY, "chain" +
+        // direction (0 up, 1 right, 2 down, 3 left) = a follow-up while the game waits for one.
         val onTarget: (String, Int) -> Unit = { kind, i ->
-            val js = if (kind == "swap") "omorids.swapTargets()" else "omorids.tapTarget(${org.json.JSONObject.quote(kind)}, $i)"
+            val js = when (kind) {
+                "swap" -> "omorids.swapTargets()"
+                "list" -> "omorids.tapListItem($i)"
+                "chain" -> "omorids.chainTap($i)"
+                else -> "omorids.tapTarget(${org.json.JSONObject.quote(kind)}, $i)"
+            }
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget, omorids.animation).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget, omorids.animation, omorids.encounter).also { it.show() }
     }
 
     /**

@@ -162,12 +162,12 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
         bmp.asImageBitmap()
     }
     // View: screen = pan + zoom * base, where base is the whole map fitted into the box.
-    var zoom by remember(map.id) { mutableFloatStateOf(1f) }
-    var pan by remember(map.id) { mutableStateOf(Offset.Zero) }
+    var zoom by remember(map.id, map.room) { mutableFloatStateOf(1f) }
+    var pan by remember(map.id, map.room) { mutableStateOf(Offset.Zero) }
     /** Keep the player centred while zoomed in; a drag/pinch by the player ends it. */
-    var follow by remember(map.id) { mutableStateOf(true) }
-    var placed by remember(map.id) { mutableStateOf(false) }
-    var selected by remember(map.id) { mutableStateOf<Int?>(null) }
+    var follow by remember(map.id, map.room) { mutableStateOf(true) }
+    var placed by remember(map.id, map.room) { mutableStateOf(false) }
+    var selected by remember(map.id, map.room) { mutableStateOf<Int?>(null) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val margin = with(density) { 10.dp.toPx() }
@@ -182,7 +182,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
     fun view(w: Float, h: Float) = MapView.fit(map, w, h, margin)
 
     // Big maps start zoomed in to a readable tile size, centred on the player.
-    LaunchedEffect(map.id, boxSize) {
+    LaunchedEffect(map.id, map.room, boxSize) {
         if (placed || boxSize == IntSize.Zero) return@LaunchedEffect
         val v = view(boxSize.width.toFloat(), boxSize.height.toFloat())
         zoom = if (v.cell < minCell && player != null) (minCell / v.cell).coerceAtMost(MAX_ZOOM) else 1f
@@ -203,7 +203,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
         Canvas(
             Modifier
                 .fillMaxSize()
-                .pointerInput(map.id) {
+                .pointerInput(map.id, map.room) {
                     // Pinch zoom + drag pan, the point under the fingers stays put.
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -225,7 +225,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                         } while (event.changes.any { it.pressed })
                     }
                 }
-                .pointerInput(map.id) {
+                .pointerInput(map.id, map.room) {
                     detectTapGestures(
                         onDoubleTap = { tap ->
                             // Toggle between the whole map and a close-up around the tap.

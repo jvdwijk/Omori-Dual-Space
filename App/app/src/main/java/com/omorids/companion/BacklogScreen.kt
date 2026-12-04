@@ -31,18 +31,18 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Dialogue backlog (Select on the controller). The last lines the game showed, newest at the
- * bottom, each drawn like OMORI's own message: a black box with a white frame, the speaker's
+ * top, each drawn like OMORI's own message: a black box with a white frame, the speaker's
  * name tag above it and the face box to its right. Scrolls by touch; opens at the newest line.
  */
 @Composable
 fun BacklogScreen(lines: List<BacklogLine>, onClose: () -> Unit) {
     val skin = LocalSkin.current
     val list = rememberLazyListState()
-    // reverseLayout: index 0 = newest, drawn at the bottom; stay there when a new line comes in.
+    // Index 0 = newest, drawn at the top; jump back there when a new line comes in.
     val newestFirst = lines.asReversed()
     LaunchedEffect(lines.lastOrNull()?.id) { list.scrollToItem(0) }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).padding(12.dp),
+        Modifier.fillMaxSize().worldBackdrop().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -55,25 +55,20 @@ fun BacklogScreen(lines: List<BacklogLine>, onClose: () -> Unit) {
                 }
             }
         }
-        if (lines.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("No dialogue yet.", color = skin.dim, fontSize = 16.sp)
-            }
-        } else {
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
-                state = list,
-                reverseLayout = true,
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
-            ) {
-                // A divider where a new conversation starts (above its first line).
-                items(newestFirst.size, key = { newestFirst[it].id }) { i ->
-                    val line = newestFirst[i]
-                    val older = newestFirst.getOrNull(i + 1)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (older != null && older.conv != line.conv) ConversationDivider()
-                        BacklogEntry(line)
-                    }
+        // Empty: nothing at all, the first line will come. Newest on top, so lines flow down
+        // from the game screen above into this one.
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            state = list,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // A divider between two conversations (below the newer one's oldest line).
+            items(newestFirst.size, key = { newestFirst[it].id }) { i ->
+                val line = newestFirst[i]
+                val older = newestFirst.getOrNull(i + 1)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BacklogEntry(line)
+                    if (older != null && older.conv != line.conv) ConversationDivider()
                 }
             }
         }
