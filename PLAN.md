@@ -51,6 +51,20 @@ Roadmap items (player, 2026-12-04):
   config.rpgsave like OPTIONS → FAST FORWARD; the badge follows via speedApplied, a short
   press-scale on tap. **Verified on device** (title screen, R2 on, 4 taps on the badge):
   1.5 → 2 → 3 → 4, saved each time; ended on the player's own X4.
+- **Still open from older sections (collected 2026-12-05, details at the section named):**
+  - **Widescreen / stretch the game to 16:9** (11.10 option 4; "still open" in 11.12). Ambient
+    sidebars are built; real widescreen isn't researched yet (menus, battle UI, pictures and
+    cutscenes are placed for 640 px; check for a community widescreen mod first).
+  - **Mods via OneLoader** (11.16 / 11.17): story / mechanics mods (REVERIE, THE DREAMER,
+    AUTUMN BREAK, NEMURI, CEP, Customisable Difficulty). nwcompat supports OneLoader.
+  - **Companion settings** (11.17: "later, once the 2nd screen has real content").
+  - **Small:** ambient sidebars miss `.webm` cutscenes (11.12); STRESS OUT animation on the 2nd
+    screen (I); one tap to open the game's quest log / bestiary (6.6 #2); save list wrap 1 ↔ 20
+    could snap (11.15).
+  - **On hold / parked:** photo album (11.17, discuss first), hidden built-in settings (find out
+    why OMORI hides them), best-target hint ("might be too cheaty"). Tap-to-walk scrapped.
+  - **Not proven yet:** a real new Steam achievement unlock in play; a save from here loading in
+    the PC game.
 - **Look-at views may change later.** Looking at a drawing, sign, photo, mirror, telescope view
   or area logo keeps the map for now (0.4.31, `omorids.LOOK_PICTURE`); the player tests them
   like this first and may want the logo (or something else) there later.
