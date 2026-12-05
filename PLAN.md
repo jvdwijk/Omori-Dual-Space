@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-05): 0.5.4, versionCode 114** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-05): 0.5.9, versionCode 119** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -37,8 +37,37 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   maps 14 / 18 / 78; shown as HOME (omorids.MAP_TITLES). 0.5.3 brought the door sprite back
   (0.5.2 only hid it because the scene picture switched the map to 4:3): while a scene picture is
   up, the black frame (all four sides) now sits over the pictures (after _pictureContainer, under
-  the screen fades), so outside 640×480 is black as in 4:3. Waiting for the player's test. Waiting for the
-  player's test. Still to discuss: the hangman puzzle and the global map you pick up.
+  the screen fades), so outside 640×480 is black as in 4:3. Door confirmed by the player (0.5.4).
+  0.5.6 (player's finds): the R1 world map and the hangman (L1) stretched the picture when opening
+  and closing (the size switched wide → 4:3 → wide around them), and after a few R1 opens the
+  party sat off centre: coming back, the map shifted the camera for the size change although the
+  camera was never placed for 4:3. Now both scenes keep the size they're opened from: built as at
+  640×480 (Graphics._width/_height swapped during create only), moved to the middle, the blurred
+  game behind them (the player wanted to see the game behind the hangman). The hangman's
+  all-letters "crash" run stays 4:3 (it closes the game and places a sprite by Graphics' size).
+  The camera now shifts only by the size it was placed for (omorids.cameraSize: set by
+  performTransfer and by every map build). Tested from save 6 in memory: 3× R1 and the hangman,
+  960×540 the whole time, camera unchanged.
+  0.5.7 (player): the R1 map got a frame like the hangman's windows (a Window_Base 640×480 in
+  the game's skin, background off) instead of floating on the blurred game. The key that opens
+  an overlay closes it: R1 ('pagedown') the map, L1 ('pageup') the hangman (same conditions as
+  their cancel; L1 no longer pages the hangman's letter list up, R1 still pages down). Tested
+  from save 6 in memory with simulated presses.
+  0.5.8 (player's pick of 3 ideas, the floating mirror in FOREST PLAYGROUND showed on the wide
+  map: it comes with a message, so the map couldn't switch to 4:3): open maps now stay wide
+  through full-screen scene pictures; while one is up, the map around 640×480 is dimmed (60%
+  black) and a window-skin frame sits round the picture, like the R1 map (omorids.updatePictureFrame,
+  over the pictures, under the fades). Pictures are clipped to 640×480 meanwhile (a sprite-sheet
+  picture showed its next frame beside it in a test). Night maps keep their black frame. Tested
+  with the mirror event's own commands from save 6 in memory: framed during the message, gone
+  after. 0.5.9 (player): after the mirror a white 640×480 box stayed over the map: PIXI makes a
+  mask renderable again when it is unset, so the clip mask drew itself; now kept
+  renderable = false. Checked with a screenshot after closing the mirror (0.5.8's test only
+  read flags). Waiting for the player's test.
+- **World map on the 2nd screen: built in 0.5.5, removed in 0.5.6** (player: not enough value).
+  The research stays useful: Omori BlackLetterMap.js draws img/system/blackletter_bg plus
+  per-area overlays (switches 23–29 / 900–906, names 30–36); letters = items 850–875 (common
+  event 160; variable 19 is reused elsewhere). The hangman stays in game only (L1).
   The player looked through all seven title looks with a temporary Y switch (0.4.44–0.5.0):
   approved; the switch was removed in 0.5.1.
   Research notes: existing mods give no usable code (mods.one "Omori Widescreen" page wouldn't

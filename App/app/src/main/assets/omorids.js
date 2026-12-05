@@ -431,10 +431,16 @@ nwcompat.patches.push({
 //       tiling background; player, 2026-12-05), the save / load screen (its scrolling
 //       background tiles too), and open maps (one room, at least 30×17 tiles: the
 //       wide view shows only more of the same place).
-//     - 4:3 with the SIDEBARS style: every other scene (menus, saves, shops, hangman,
+//     - Keep the size they're opened from: the R1 world map and the hangman (L1). Their 640×480
+//       content sits in the middle over the blurred game (player, 2026-12-05: switching size
+//       stretched the picture on open/close; "nice to see the game behind the hangman").
+//     - 4:3 with the SIDEBARS style: every other scene (menus, saves, shops,
 //       minigames, game over), maps with several rooms or smaller than the wide view (houses:
-//       the next room showed beside BASIL's), and while a full-screen scene picture is up
-//       (cutscenes, drawings, item views: their art is made for 640×480).
+//       the next room showed beside BASIL's).
+//     - Full-screen scene pictures (cutscenes, drawings, item views like the floating mirror; art
+//       made for 640×480) on a wide map: the map stays wide, the picture gets a frame (night
+//       maps: black bars; open maps: the map dimmed around a window frame, 0.5.8). Switching to
+//       4:3 for them was a visible jump and impossible while a message is open (player, 2026-12-05).
 //     OMORI's maps and scenes are built to show exactly 640×480; anything outside it (other
 //     rooms, sprites waiting just off screen) is only safe to show on open maps.
 //     A map changes size by being rebuilt (the same as closing the pause menu), without the
@@ -479,8 +485,17 @@ omorids.mapLetterboxed = () => {
 };
 // Night maps stay wide through their picture scenes (player, 2026-12-05: switching to 4:3 on the
 // stairs and back after the door scene "feels weird"); the picture gets black bars beside it.
-omorids.mapWantsWide = () => omorids.wideWanted() &&
-    (omorids.mapLetterboxed() || (omorids.mapCanBeWide() && !omorids.scenePictureUp()));
+omorids.mapWantsWide = () => omorids.wideWanted() && (omorids.mapLetterboxed() || omorids.mapCanBeWide());
+/** Overlay scenes that keep the size they're opened from (see 1h): the world map (R1), and the
+ *  hangman (L1) unless it is about to run its all-letters "crash" (it then closes the game and
+ *  moves a sprite around by Graphics' size: left at 4:3 as before). */
+omorids.keepsSize = (scene) => {
+    if (typeof Scene_OmoriBlackLetterMap !== "undefined" && scene instanceof Scene_OmoriBlackLetterMap) return true;
+    if (typeof Scene_OmoBlackLetterMenu !== "undefined" && scene instanceof Scene_OmoBlackLetterMenu) {
+        return !(scene._collectionState === 1 && !scene._inert);
+    }
+    return false;
+};
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -538,7 +553,7 @@ nwcompat.patches.push({
             if (next) {
                 skipSnap = false;
                 // Maps decide once their data is loaded (createDisplayObjects below).
-                if (!(next instanceof Scene_Map)) {
+                if (!(next instanceof Scene_Map) && !omorids.keepsSize(next)) {
                     const wide = omorids.wideWanted() && (next instanceof Scene_Battle || next instanceof Scene_Boot ||
                         // GALV_AnimatedSplashScreens (OMOCAT logo etc.): white fill at Graphics' size,
                         // images centred. Its class isn't global, so matched by name.
@@ -566,18 +581,107 @@ nwcompat.patches.push({
             try { wide = omorids.mapWantsWide(); } catch (e) {}
             const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
             const oldW = Graphics._width, oldH = Graphics._height;
-            if (oldW !== w || oldH !== h) {
-                setResolution(w, h);
-                // The transfer just centred the camera for the old size (performTransfer runs before
-                // this): move it by half the difference so the same spot stays in the middle.
+            if (oldW !== w || oldH !== h) setResolution(w, h);
+            // The camera was placed for omorids.cameraSize: by a transfer (performTransfer runs before
+            // this, at the old scene's size) or by the map last built. Move it by half the difference
+            // so the same spot stays in the middle. Only that size counts, not the scene before:
+            // coming back from a 4:3 overlay to a wide map the camera hasn't moved, and shifting
+            // it anyway walked the party off centre each time (player, 2026-12-05, R1 map).
+            const cam = omorids.cameraSize || [oldW, oldH];
+            if (cam[0] !== w || cam[1] !== h) {
                 try {
-                    $gameMap.setDisplayPos($gameMap.displayX() - (w - oldW) / 2 / $gameMap.tileWidth(),
-                        $gameMap.displayY() - (h - oldH) / 2 / $gameMap.tileHeight());
+                    $gameMap.setDisplayPos($gameMap.displayX() - (w - cam[0]) / 2 / $gameMap.tileWidth(),
+                        $gameMap.displayY() - (h - cam[1]) / 2 / $gameMap.tileHeight());
                 } catch (e) {}
             }
+            omorids.cameraSize = [w, h];
             this._omoridsWideSince = 0;
             return createDisplayObjects.apply(this, arguments);
         };
+        const performTransfer = Game_Player.prototype.performTransfer;
+        Game_Player.prototype.performTransfer = function () {
+            const moving = this.isTransferring();
+            performTransfer.apply(this, arguments);
+            if (moving) omorids.cameraSize = [Graphics._width, Graphics._height];
+        };
+
+        // Overlay scenes kept wide (keepsSize): built as at 640×480 (their windows place themselves
+        // by Graphics' size; only the backing fields change, so nothing is resized), then moved to
+        // the middle, the blurred game behind them.
+        const as640 = (fn) => {
+            const w = Graphics._width, h = Graphics._height;
+            Graphics._width = 640; Graphics._height = 480;
+            try { return fn(); } finally { Graphics._width = w; Graphics._height = h; }
+        };
+        if (typeof Scene_OmoBlackLetterMenu !== "undefined") {
+            const hmCreate = Scene_OmoBlackLetterMenu.prototype.create;
+            Scene_OmoBlackLetterMenu.prototype.create = function () {
+                if (!omorids.isWide()) return hmCreate.apply(this, arguments);
+                as640(() => hmCreate.apply(this, arguments));
+                const o = omorids.wideOffset();
+                if (this._windowContainer) { this._windowContainer.x = o.x; this._windowContainer.y = o.y; }
+            };
+        }
+        if (typeof Scene_OmoriBlackLetterMap !== "undefined") {
+            const wmCreate = Scene_OmoriBlackLetterMap.prototype.create;
+            Scene_OmoriBlackLetterMap.prototype.create = function () {
+                if (!omorids.isWide()) return wmCreate.apply(this, arguments);
+                as640(() => wmCreate.apply(this, arguments));
+                const o = omorids.wideOffset();
+                if (SceneManager._backgroundSprite) {
+                    const blur = new PIXI.filters.BlurFilter();
+                    blur.blur = 1;
+                    blur.padding = 0;
+                    this._omoridsBackdrop = SceneManager._backgroundSprite;
+                    this._omoridsBackdrop.filters = [blur];
+                    this.addChildAt(this._omoridsBackdrop, 0);
+                }
+                if (this._mapSprite) { this._mapSprite.x = o.x; this._mapSprite.y = o.y; }
+                // A frame like the hangman's windows (the game's window skin, background off) around
+                // the painting, so it doesn't float on the blurred game (player, 2026-12-05).
+                const frame = new Window_Base(o.x, o.y, 640, 480);
+                frame.backOpacity = 0;
+                this.addChild(frame);
+            };
+        }
+        // The key that opens them closes them too (player, 2026-12-05): R1 ('pagedown') the world
+        // map, L1 ('pageup') the hangman. Same conditions as their own cancel; on the hangman L1
+        // used to page its letter list up (R1 still pages down).
+        if (typeof Scene_OmoriBlackLetterMap !== "undefined") {
+            const wmUpdate = Scene_OmoriBlackLetterMap.prototype.update;
+            Scene_OmoriBlackLetterMap.prototype.update = function () {
+                if (Input.isTriggered("pagedown") && !this.isBusy()) {
+                    this.popScene();
+                    Input.clear();
+                    return Scene_Base.prototype.update.call(this);
+                }
+                return wmUpdate.apply(this, arguments);
+            };
+        }
+        if (typeof Scene_OmoBlackLetterMenu !== "undefined") {
+            const hmUpdate = Scene_OmoBlackLetterMenu.prototype.update;
+            Scene_OmoBlackLetterMenu.prototype.update = function () {
+                const failing = !this._inert && this._collectionState === 1;
+                if (!this._crashing && !failing && Input.isTriggered("pageup") && !this.isBusy()) {
+                    SceneManager.pop();
+                    Input.clear();
+                    TouchInput.clear();
+                }
+                return hmUpdate.apply(this, arguments);
+            };
+        }
+        if (typeof Sprite_OmoBlackLetterMap !== "undefined") {
+            // The overlays and the counter are made later (image load listeners), by Graphics' size.
+            const overlays = Sprite_OmoBlackLetterMap.prototype.createOverlaySprites;
+            Sprite_OmoBlackLetterMap.prototype.createOverlaySprites = function () {
+                return omorids.isWide() ? as640(() => overlays.apply(this, arguments)) : overlays.apply(this, arguments);
+            };
+            const counter = Sprite_OmoBlackLetterMap.prototype.createTextCounterSprite;
+            Sprite_OmoBlackLetterMap.prototype.createTextCounterSprite = function () {
+                return omorids.isWide() ? as640(() => counter.apply(this, arguments)) : counter.apply(this, arguments);
+            };
+        }
+
         // On a map, follow changes (a scene picture comes up or goes, the option changed): rebuild
         // the map at the other size. To 4:3 at once; back to wide after 1 s of wanting it.
         const mapUpdate = Scene_Map.prototype.update;
@@ -611,6 +715,7 @@ nwcompat.patches.push({
         const spritesetUpdate = Spriteset_Map.prototype.update;
         Spriteset_Map.prototype.update = function () {
             spritesetUpdate.apply(this, arguments);
+            omorids.updatePictureFrame(this);
             const on = omorids.isWide() && omorids.mapLetterboxed();
             if (!on && !this._omoridsLetterbox) return;
             if (!this._omoridsLetterbox) {
@@ -644,6 +749,61 @@ nwcompat.patches.push({
                 g.drawRect(W - padX, padY, padX, 480);
             }
             g.endFill();
+        };
+
+        // Scene picture on a wide open map (night maps have their black frame above): the map
+        // around the 640×480 picture dimmed to 40% brightness, and a frame in the game's window skin
+        // (background off) round the picture, like the R1 map (player's pick, 2026-12-05, the
+        // floating mirror in FOREST PLAYGROUND). Over the pictures, under the screen fades.
+        omorids.updatePictureFrame = (ss) => {
+            if (ss._omoridsPicUp === undefined || Graphics.frameCount % 5 === 0) ss._omoridsPicUp = omorids.scenePictureUp();
+            const on = omorids.isWide() && !omorids.mapLetterboxed() && ss._omoridsPicUp;
+            let c = ss._omoridsPicFrame;
+            // Pictures clipped to the frame meanwhile: a sprite sheet picture (more frames to its
+            // right) or any other art past 640×480 doesn't show beside it.
+            const pics = ss._pictureContainer;
+            if (!on) {
+                if (c) c.visible = false;
+                if (pics && pics.mask && pics.mask === ss._omoridsPicMask) pics.mask = null;
+                // PIXI makes a mask renderable again when it's unset: a white 640×480 box over the
+                // map after the floating mirror (player, 2026-12-05, 0.5.8). Kept hidden.
+                if (ss._omoridsPicMask) ss._omoridsPicMask.renderable = false;
+                return;
+            }
+            if (pics && !ss._omoridsPicMask) {
+                const o = omorids.wideOffset();
+                const m = new PIXI.Graphics();
+                m.beginFill(0xffffff);
+                m.drawRect(o.x, o.y, 640, 480);
+                m.endFill();
+                m.renderable = false;
+                ss._omoridsPicMask = m;
+                ss.addChild(m);
+            }
+            if (pics && !pics.mask) pics.mask = ss._omoridsPicMask;
+            if (!c) {
+                const W = Graphics._width, H = Graphics._height, o = omorids.wideOffset();
+                c = new PIXI.Container();
+                const dim = new PIXI.Graphics();
+                dim.beginFill(0x000000, 0.6);
+                dim.drawRect(0, 0, W, o.y);
+                dim.drawRect(0, o.y + 480, W, H - o.y - 480);
+                dim.drawRect(0, o.y, o.x, 480);
+                dim.drawRect(o.x + 640, o.y, W - o.x - 640, 480);
+                dim.endFill();
+                c.addChild(dim);
+                const frame = new Window_Base(o.x, o.y, 640, 480);
+                frame.backOpacity = 0;
+                c.addChild(frame);
+                ss._omoridsPicFrame = c;
+            }
+            const at = ss._pictureContainer ? ss.children.indexOf(ss._pictureContainer) + 1 : ss.children.length;
+            if (ss.children.indexOf(c) !== at) {
+                if (c.parent) c.parent.removeChild(c);
+                const i = ss._pictureContainer ? ss.children.indexOf(ss._pictureContainer) + 1 : ss.children.length;
+                ss.addChildAt(c, Math.max(0, Math.min(i, ss.children.length)));
+            }
+            c.visible = true;
         };
 
         // Pictures on a wide map / battle: the game's 640×480 coordinates, shifted to the centre;
