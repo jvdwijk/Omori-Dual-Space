@@ -26,6 +26,10 @@ data class GameState(
     val questMenu: QuestMenuText? = null,
     /** A logged quest's MARI line can play now (on the map, nothing else running). */
     val canTalk: Boolean = false,
+    /** OPTIONS → SYSTEM → DIM WHEN IDLE: minutes without a touch before this screen dims (0 = off). */
+    val dimIdle: Int = 0,
+    /** When the player last pressed anything in the game (ms, 10 s steps): activity for DIM WHEN IDLE. */
+    val activeAt: Long = 0,
     val party: List<Member> = emptyList(),
     /** Clams. */
     val gold: Int = 0,
@@ -445,6 +449,8 @@ class OmoriDsBridge(
             questLog = o.optBoolean("questLog"),
             questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },
             canTalk = o.optBoolean("canTalk"),
+            dimIdle = o.optInt("dimIdle"),
+            activeAt = o.optLong("activeAt"),
             snacks = o.optJSONArray("snacks").objects().map { n ->
                 Snack(
                     id = n.optInt("id"), name = n.optString("name"), count = n.optInt("count"),

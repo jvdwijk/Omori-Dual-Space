@@ -130,14 +130,34 @@ omorids.applySpeed = (toggle) => {
     }
 };
 
-// 1e. Our own entries in the game's OPTIONS → GENERAL list. Each is stored in the game's own
+// 1e. Our own entries in the game's OPTIONS: an EXTRAS tab, plus a few under SYSTEM (until 0.5.16
+//     all 13 were appended to GENERAL). Each is stored in the game's own
 //     config.rpgsave under `key` (the desktop game ignores unknown keys), reset by "restore
-//     defaults". Wraps nwcompat's makeOptionsList/processOptionCommand (which hide the
-//     resolution/fullscreen entries), so ours are appended after theirs and handled before
-//     their index shifting runs.
+//     defaults". GENERAL is the game's own list again (nwcompat still hides its
+//     resolution/fullscreen entries there).
 omorids.OPTIONS = [
+    // EXTRAS tab (our own, second after GENERAL; player, 2026-12-05).
+    {
+        key: "omoridsWidescreen",
+        tab: "extras",
+        header: "WIDESCREEN:",
+        labels: ["OFF", "ON"],
+        help: "Battles, open areas and their menus go wide. Rooms stay 4:3.",
+        spacing: 100,
+        def: 0,
+    },
+    {
+        key: "omoridsSidebars",
+        tab: "extras",
+        header: "SIDEBARS:",
+        labels: ["BLUR", "WORLD", "BLACK"],
+        help: "Beside the game: a blur of it, a pattern per world, or black.",
+        spacing: 130,
+        def: 0, // BLUR: what it was before this option existed
+    },
     {
         key: "omoridsFastForward",
+        tab: "extras",
         header: "FAST FORWARD (R2):",
         labels: omorids.FAST_LABELS,
         help: "Game speed while fast-forward is on. Press R2 to toggle it.",
@@ -145,107 +165,116 @@ omorids.OPTIONS = [
         def: omorids.FAST_DEFAULT,
     },
     {
-        key: "omoridsUnloggedQuests",
-        header: "UNLOGGED QUESTS (2ND SCREEN):",
-        labels: ["HIDE", "SHOW"],
-        help: "Show quests on the 2nd screen before MARI logs them.",
-        spacing: 100,
-        def: 0, // HIDE: same as the game
-    },
-    {
-        key: "omoridsClams",
-        header: "CLAMS:",
-        labels: ["TOP SCREEN", "2ND SCREEN"],
-        help: "Where the clam counter shows (menu, shops, messages).",
-        spacing: 170, // labels are 112 px at the options font (28); hand cursor sits 35 px left
-        def: 1, // 2ND SCREEN (player's choice 2026-11-30)
-    },
-    {
         key: "omoridsAutoText",
+        tab: "extras",
         header: "AUTO TEXT:",
         labels: ["OFF", "SLOW", "NORMAL", "FAST"],
+        order: [3, 2, 1, 0], // shown FAST → OFF, like the game's BATTLE TEXT (player, 2026-12-05)
         help: "Dialogue moves on by itself. Missed a line? Press SELECT.",
         spacing: 130, // "NORMAL" is ~80 px at the options font; hand cursor sits 35 px left
         def: 0, // OFF: same as the game
     },
     {
         key: "omoridsRumble",
+        tab: "extras",
         header: "RUMBLE:",
         labels: ["OFF", "LIGHT", "STRONG"],
-        help: "The handheld rumbles when the party is hit and when the screen shakes.",
+        help: "Rumble when the party is hit and when the screen shakes.",
         spacing: 130,
         def: 1, // LIGHT (player asked for rumble)
     },
+    // Was CLAMS + BATTLE BUTTONS + ENERGY BAR (TOP SCREEN), merged 2026-12-05: all three ask
+    // "on the top screen, or only on the 2nd screen?". MOVE = the old defaults. Hidden (player,
+    // 2026-12-05: "other players won't have to mess about with that setting"): always MOVE.
     {
-        key: "omoridsSidebars",
-        header: "SIDEBARS:",
-        labels: ["BLUR", "WORLD", "BLACK"],
-        help: "The bars beside the game: blurred game, a pattern per world, or black.",
+        key: "omoridsTopExtras",
+        tab: "extras",
+        hidden: true,
+        header: "TOP SCREEN EXTRAS:",
+        labels: ["SHOW", "MOVE", "MINIMAL"],
+        help: "Clams, battle buttons: top or bottom. MINIMAL: no energy bar.",
         spacing: 130,
-        def: 0, // BLUR: what it was before this option existed
+        def: 1,
     },
+    // Was CUTSCENES (2ND SCREEN) + LONG DIALOGUE (2ND SCREEN), merged 2026-12-05. Hidden too
+    // (player, 2026-12-05): always LOGO.
     {
-        key: "omoridsWidescreen",
-        header: "WIDESCREEN:",
-        labels: ["OFF", "ON"],
-        help: "Battles and open areas fill the screen. Rooms, menus and scenes stay 4:3.",
-        spacing: 100,
-        def: 0,
-    },
-    {
-        key: "omoridsClock",
-        header: "CLOCK & BATTERY:",
-        labels: ["OFF", "ON"],
-        help: "Time and battery in the left sidebar.",
-        spacing: 100,
-        def: 0, // OFF (player's choice 2026-12-01)
-    },
-    {
-        key: "omoridsBattleCommands",
-        header: "BATTLE BUTTONS:",
-        labels: ["TOP SCREEN", "2ND SCREEN"],
-        help: "Where FIGHT, RUN, ATTACK, SKILL, SNACK and TOY show.",
-        spacing: 170, // labels are 112 px at the options font (28); hand cursor sits 35 px left
-        def: 1, // 2ND SCREEN: the player asked for it
-    },
-    {
-        key: "omoridsStoryScenes",
-        header: "CUTSCENES (2ND SCREEN):",
-        labels: ["LOGO", "DIALOGUE", "NORMAL"],
-        help: "Cutscenes: a quiet logo, the running dialogue, or the usual screen.",
+        key: "omoridsStory",
+        tab: "extras",
+        hidden: true,
+        header: "STORY ON 2ND SCREEN:",
+        labels: ["LOGO", "DIALOGUE", "OFF"],
+        help: "Cutscenes: a quiet logo or the dialogue. Long talks: dialogue.",
         spacing: 170, // "DIALOGUE" is ~110 px at the options font; hand cursor sits 35 px left
         def: 0, // LOGO (player's idea 2026-12-01)
     },
     {
-        key: "omoridsLongDialogue",
-        header: "LONG DIALOGUE (2ND SCREEN):",
-        labels: ["DIALOGUE", "NORMAL"],
-        help: "Conversations of 3+ lines show the running dialogue on the 2nd screen.",
-        spacing: 170,
-        def: 0, // DIALOGUE (player's choice 2026-12-02)
+        key: "omoridsUnloggedQuests",
+        tab: "extras",
+        header: "UNLOGGED QUESTS (2ND SCREEN):",
+        labels: ["HIDE", "SHOW"],
+        help: "Show quests on the 2nd screen before MARI logs them.",
+        spacing: 100,
+        def: 0, // HIDE: same as the game
+    },
+    // SYSTEM tab, under the game's own commands (player, 2026-12-05).
+    {
+        key: "omoridsClock",
+        tab: "system",
+        header: "CLOCK & BATTERY",
+        labels: ["OFF", "ON"],
+        help: "Time and battery in the left sidebar.",
+        def: 0, // OFF (player's choice 2026-12-01)
     },
     {
-        key: "omoridsEnergyBarTop",
-        header: "ENERGY BAR (TOP SCREEN):",
-        labels: ["SHOW", "HIDE"],
-        help: "Hide the battle energy bar up top. The 2nd screen still shows it.",
-        spacing: 100,
-        def: 0, // SHOW: same as the game
+        key: "omoridsDimIdle",
+        tab: "system",
+        header: "DIM WHEN IDLE",
+        labels: ["OFF", "1 MIN", "5 MIN"],
+        help: "Darken the 2nd screen when you stop playing for a while.",
+        def: 0,
     },
     {
         key: "omoridsAchReshow",
-        header: "ACHIEVEMENT POPUPS:",
+        tab: "system",
+        header: "ACHIEVEMENT POPUPS",
         labels: ["NEW ONLY", "ALWAYS"],
-        help: "Show the popup for achievements your Steam account already has?",
-        spacing: 170,
+        help: "Show popups for achievements your Steam account already has?",
         def: 0, // NEW ONLY (player's choice 2026-12-02: a setting, quiet by default)
     },
 ];
+/**
+ * The options merged on 2026-12-05, still asked for by their old keys in the code: each one's
+ * value follows from the merged option (same meaning as before).
+ */
+omorids.OPTION_FROM = {
+    omoridsClams: ["omoridsTopExtras", (v) => (v >= 1 ? 1 : 0)], // TOP SCREEN / 2ND SCREEN
+    omoridsBattleCommands: ["omoridsTopExtras", (v) => (v >= 1 ? 1 : 0)], // TOP SCREEN / 2ND SCREEN
+    omoridsEnergyBarTop: ["omoridsTopExtras", (v) => (v === 2 ? 1 : 0)], // SHOW / HIDE
+    omoridsStoryScenes: ["omoridsStory", (v) => v], // LOGO / DIALOGUE / NORMAL
+    omoridsLongDialogue: ["omoridsStory", (v) => (v === 2 ? 1 : 0)], // DIALOGUE / NORMAL
+};
 /** Current index of one of our options (always valid). */
 omorids.option = (key) => {
+    const from = omorids.OPTION_FROM[key];
+    if (from) return from[1](omorids.option(from[0]));
     const o = omorids.OPTIONS.find((x) => x.key === key);
+    if (o.hidden) return o.def; // not in the menu: its default, whatever an older version saved
     const i = typeof ConfigManager !== "undefined" ? ConfigManager[key] : undefined;
     return i >= 0 && i < o.labels.length ? i : o.def;
+};
+/** An entry for the EXTRAS window. `order`: the labels in menu order, as stored values. */
+omorids.optionEntry = (o) => {
+    const order = o.order || o.labels.map((_, i) => i);
+    return {
+        header: o.header,
+        options: order.map((i) => o.labels[i]),
+        helpText: o.help,
+        spacing: o.spacing,
+        index: Math.max(0, order.indexOf(omorids.option(o.key))),
+        omorids: o.key,
+        order: order,
+    };
 };
 
 nwcompat.patches.push({
@@ -264,10 +293,21 @@ nwcompat.patches.push({
         const applyData = ConfigManager.applyData;
         ConfigManager.applyData = function (config) {
             applyData.apply(this, arguments);
-            // 0.4.41 had WIDESCREEN as SIDEBARS' third choice (now BLACK): moved to its own option.
-            if (config && config.omoridsWidescreen === undefined && config.omoridsSidebars === 2) {
-                config.omoridsWidescreen = 1;
-                config.omoridsSidebars = 0;
+            if (config) {
+                // 0.4.41 had WIDESCREEN as SIDEBARS' third choice (now BLACK): moved to its own option.
+                if (config.omoridsWidescreen === undefined && config.omoridsSidebars === 2) {
+                    config.omoridsWidescreen = 1;
+                    config.omoridsSidebars = 0;
+                }
+                // 0.5.17 merged five options into two: keep what the player had chosen.
+                if (config.omoridsTopExtras === undefined && (config.omoridsClams !== undefined ||
+                    config.omoridsBattleCommands !== undefined || config.omoridsEnergyBarTop !== undefined)) {
+                    config.omoridsTopExtras = config.omoridsEnergyBarTop === 1 ? 2
+                        : config.omoridsClams === 0 && config.omoridsBattleCommands === 0 ? 0 : 1;
+                }
+                if (config.omoridsStory === undefined && config.omoridsStoryScenes !== undefined) {
+                    config.omoridsStory = config.omoridsStoryScenes;
+                }
             }
             for (const o of omorids.OPTIONS) {
                 const i = config ? config[o.key] : undefined;
@@ -280,29 +320,144 @@ nwcompat.patches.push({
             for (const o of omorids.OPTIONS) this[o.key] = o.def;
         };
 
-        const W = Window_OmoMenuOptionsGeneral.prototype;
-        const makeOptionsList = W.makeOptionsList;
-        W.makeOptionsList = function () {
-            makeOptionsList.apply(this, arguments);
-            for (const o of omorids.OPTIONS) {
-                this._optionsList.push({
-                    header: o.header,
-                    options: o.labels.slice(),
-                    helpText: o.help,
-                    spacing: o.spacing,
-                    index: omorids.option(o.key),
-                    omorids: o.key,
-                });
+        // EXTRAS: a copy of the GENERAL window with only our entries (GENERAL is the game's own
+        // again). Rebuilt from ConfigManager on every refresh, so RESTORE CONFIG shows up in it.
+        const G = Window_OmoMenuOptionsGeneral.prototype;
+        function Window_OmoridsOptionsExtras() {
+            this.initialize.apply(this, arguments);
+        }
+        Window_OmoridsOptionsExtras.prototype = Object.create(G);
+        Window_OmoridsOptionsExtras.prototype.constructor = Window_OmoridsOptionsExtras;
+        Window_OmoridsOptionsExtras.prototype.makeOptionsList = function () {
+            this._optionsList = omorids.OPTIONS.filter((o) => o.tab === "extras" && !o.hidden).map(omorids.optionEntry);
+        };
+        Window_OmoridsOptionsExtras.prototype.refresh = function () {
+            if (this._optionsList) this.makeOptionsList();
+            G.refresh.call(this);
+        };
+        Window_OmoridsOptionsExtras.prototype.processOptionCommand = function () {
+            const data = this._optionsList[this.index()];
+            if (data && data.omorids) ConfigManager[data.omorids] = data.order[data.index]; // saved when the menu closes
+        };
+        window.Window_OmoridsOptionsExtras = Window_OmoridsOptionsExtras;
+
+        // The tab: "EXTRAS" second, after GENERAL (player, 2026-12-05); five columns.
+        const C = Window_OmoMenuOptionsCategory.prototype;
+        const catList = C.makeCommandList;
+        C.makeCommandList = function () {
+            catList.apply(this, arguments);
+            this._list.splice(1, 0, { name: "EXTRAS", symbol: "ok", enabled: true, ext: null });
+        };
+        C.maxCols = function () {
+            return 5;
+        };
+
+        // Both option screens (title and pause menu) get the window, listed second like its tab.
+        for (const S of [Scene_OmoMenuOptions, Scene_OmoriTitleScreen]) {
+            const P = S.prototype;
+            const createSystem = P.createSystemOptionsWindow;
+            P.createSystemOptionsWindow = function () {
+                createSystem.apply(this, arguments);
+                const g = this._generalOptionsWindow;
+                const w = new Window_OmoridsOptionsExtras();
+                w.setHandler("cancel", this.onOptionWindowCancel.bind(this));
+                w.deactivate();
+                w.visible = false;
+                w.x = g.x;
+                w.y = g.y;
+                if (g.height === 0) w.height = 0;
+                (g.parent || this).addChild(w);
+                this._omoridsExtrasWindow = w;
+            };
+            const optionWindows = P.optionWindows;
+            P.optionWindows = function () {
+                const list = optionWindows.apply(this, arguments);
+                if (this._omoridsExtrasWindow) list.splice(1, 0, this._omoridsExtrasWindow);
+                return list;
+            };
+            // The pause menu slides GENERAL's window open and closed (x, y, height): EXTRAS follows.
+            const update = P.update;
+            P.update = function () {
+                update.apply(this, arguments);
+                const g = this._generalOptionsWindow, w = this._omoridsExtrasWindow;
+                if (!g || !w) return;
+                if (w.x !== g.x) w.x = g.x;
+                if (w.y !== g.y) w.y = g.y;
+                if (w.height !== g.height) w.height = g.height;
+                if (w.openness !== g.openness) w.openness = g.openness;
+            };
+        }
+
+        // SYSTEM: our on/off entries under the game's commands. LEFT / RIGHT / OK change them.
+        const Sy = Window_OmoMenuOptionsSystem.prototype;
+        const SYS = () => omorids.OPTIONS.filter((o) => o.tab === "system" && !o.hidden);
+        const sysList = Sy.makeCommandList;
+        Sy.makeCommandList = function () {
+            sysList.apply(this, arguments);
+            for (const o of SYS()) this.addCommand(o.header, "omorids:" + o.key, true, o);
+        };
+        const sysHelp = Sy.getCommandHelpText;
+        Sy.getCommandHelpText = function (symbol = this.currentSymbol()) {
+            const o = SYS().find((x) => "omorids:" + x.key === symbol);
+            return o ? o.help : sysHelp.apply(this, arguments);
+        };
+        const sysDraw = Sy.drawItem;
+        Sy.drawItem = function (index) {
+            const o = this._list[index] && this._list[index].ext;
+            if (!o || !o.key) return sysDraw.apply(this, arguments);
+            const rect = this.itemRectForText(index);
+            this.resetTextColor();
+            this.drawText(o.header, rect.x, rect.y, rect.width);
+            // Right-aligned in rect cut the value off (the text rect runs past the contents).
+            const value = o.labels[omorids.option(o.key)];
+            const w = this.textWidth(value);
+            this.drawText(value, this.contentsWidth() - w - 24, rect.y, w + 4);
+        };
+        const ourEntry = (win) => {
+            const item = win._list[win.index()];
+            return item && item.ext && item.ext.key ? item.ext : null;
+        };
+        const step = (win, o, d) => {
+            const n = o.labels.length;
+            ConfigManager[o.key] = (omorids.option(o.key) + d + n) % n; // saved when the menu closes
+            SoundManager.playCursor();
+            win.redrawItem(win.index());
+            win.callUpdateHelp();
+        };
+        const sysRight = Sy.cursorRight, sysLeft = Sy.cursorLeft, sysOk = Sy.processOk;
+        Sy.cursorRight = function () {
+            const o = ourEntry(this);
+            return o ? step(this, o, 1) : sysRight.apply(this, arguments);
+        };
+        Sy.cursorLeft = function () {
+            const o = ourEntry(this);
+            return o ? step(this, o, -1) : sysLeft.apply(this, arguments);
+        };
+        Sy.processOk = function () {
+            const o = ourEntry(this);
+            return o ? step(this, o, 1) : sysOk.apply(this, arguments);
+        };
+    },
+});
+
+// Activity for DIM WHEN IDLE: any button held (controller, keys) or a touch on the top screen.
+omorids.lastActivity = Date.now();
+nwcompat.patches.push({
+    stage: "onload",
+    target: "common",
+    name: "omorids-activity",
+    patch: () => {
+        const inputUpdate = Input.update;
+        Input.update = function () {
+            inputUpdate.apply(this, arguments);
+            for (const k in this._currentState) {
+                if (this._currentState[k]) { omorids.lastActivity = Date.now(); return; }
             }
         };
-        const processOptionCommand = W.processOptionCommand;
-        W.processOptionCommand = function () {
-            const data = this._optionsList[this.index()];
-            if (data && data.omorids) {
-                ConfigManager[data.omorids] = data.index; // saved when the menu closes
-                return;
-            }
-            return processOptionCommand.apply(this, arguments);
+        const touchUpdate = TouchInput.update;
+        TouchInput.update = function () {
+            touchUpdate.apply(this, arguments);
+            if (this.isPressed()) omorids.lastActivity = Date.now();
         };
     },
 });
@@ -361,6 +516,68 @@ nwcompat.patches.push({
                 filter: "none",
             },
         };
+        // 4:3 ↔ wide transition (player, 2026-12-05: the switch "popped"). Two black curtains over
+        // the side bands, put up the moment the size flips: going wide they slide outwards, the
+        // view opening from 4:3; going 4:3 they fade, the sidebars fading in instead of popping.
+        const band = "calc((100vw - 133.333vh) / 2)";
+        const curtains = ["left", "right"].map((side) => {
+            const c = document.createElement("div");
+            Object.assign(c.style, { position: "fixed", top: "0", height: "100vh", [side]: "0", width: band,
+                background: "#000", zIndex: "5", pointerEvents: "none", opacity: "0" });
+            document.body.appendChild(c);
+            return c;
+        });
+        omorids.CURTAIN_MS = 380;
+        omorids.sideCurtain = (toWide) => {
+            const ms = omorids.CURTAIN_MS;
+            for (const c of curtains) {
+                c.style.transition = "none";
+                c.style.width = band;
+                c.style.opacity = "1";
+            }
+            void curtains[0].offsetWidth; // apply the start state before the transition
+            for (const c of curtains) {
+                if (toWide) {
+                    c.style.transition = `width ${ms}ms cubic-bezier(0.2, 0.7, 0.3, 1), opacity 0s ${ms}ms`;
+                    c.style.width = "0px";
+                } else {
+                    c.style.transition = `opacity ${ms}ms ease-out`;
+                }
+                c.style.opacity = "0";
+            }
+        };
+
+        // The sidebars (and clock) fade with the game: the screen fade of transfers, the scene's
+        // own fade (title → map) and OMORI's black_screen transition picture. A 4:3 → wide transfer
+        // then goes dark all over and opens up in the dark, instead of bright sidebars cutting to
+        // black at the switch (player, 2026-12-05: "still feels a bit abrupt").
+        omorids.gameBrightness = () => {
+            let k = 1;
+            try {
+                const s = SceneManager._scene;
+                if (s && typeof $gameScreen !== "undefined" && $gameScreen && (s instanceof Scene_Map || s instanceof Scene_Battle)) {
+                    k = Math.min(k, $gameScreen.brightness() / 255);
+                    for (const p of $gameScreen._pictures) {
+                        if (p && p._name && /^black_screen$/i.test(p._name)) k = Math.min(k, 1 - p.opacity() / 255);
+                    }
+                }
+                const f = s && s._fadeSprite;
+                if (f && f.visible !== false && f.opacity > 0) k = Math.min(k, 1 - f.opacity / 255);
+            } catch (e) {}
+            return Math.max(0, Math.min(1, k));
+        };
+        const fadeTick = () => {
+            const o = String(Math.round(omorids.gameBrightness() * 50) / 50);
+            if (bg.style.opacity !== o) {
+                bg.style.opacity = o;
+                world.style.opacity = o;
+                const clockEl = omorids.clockElement;
+                if (clockEl) clockEl.style.opacity = o;
+            }
+            requestAnimationFrame(fadeTick);
+        };
+        requestAnimationFrame(fadeTick);
+
         let shownWorld = null;
         omorids.updateSidebars = () => {
             const mode = omorids.isWide() ? 2 : omorids.option("omoridsSidebars");
@@ -392,6 +609,7 @@ nwcompat.patches.push({
             '<span style="position:absolute;right:-0.95vh;top:0.45vh;width:0.5vh;height:0.8vh;background:rgba(255,255,255,0.85);border-radius:0 0.2vh 0.2vh 0"></span>' +
             '</span><span data-p></span></div>';
         document.body.appendChild(clock);
+        omorids.clockElement = clock;
         const tEl = clock.querySelector("[data-t]"), fEl = clock.querySelector("[data-f]"), pEl = clock.querySelector("[data-p]");
         omorids.updateClock = () => {
             const on = omorids.option("omoridsClock") === 1 && !omorids.isWide() && innerWidth / innerHeight > 1.5; // only when there are sidebars
@@ -470,16 +688,29 @@ omorids.isFullScreenPicture = (pic) => {
  *  sheet shown when entering an area). Not scene pictures: no frame, no size switch (player,
  *  2026-12-05: the card's fade-out looked odd: 4:3 → wide before 0.5.8, the frame popping off since). */
 omorids.CARD_PICTURE = /^area_logos$/i;
+/** Fear effects over the map (spider legs, hands reaching in from the edges): not scenes, so no
+ *  frame; scaled up evenly to reach the wide screen's edges (player, 2026-12-05: PYREFLY FOREST's
+ *  "afraid of spiders" stayed in a dimmed 4:3 box, the dark overlay clipped with it). */
+omorids.FEAR_PICTURE = /^fear_[a-z]+_effect(_?\d)?$/i;
 /** A full-screen picture that isn't a layer (lighting, overlays, transitions) or a card is up. */
 omorids.scenePictureUp = () => {
     if (typeof $gameScreen === "undefined" || !$gameScreen) return false;
     return $gameScreen._pictures.some((p) => p && p._name && p.opacity() > 0 &&
-        !omorids.LAYER_PICTURE.test(p._name) && !omorids.CARD_PICTURE.test(p._name) && omorids.isFullScreenPicture(p));
+        !omorids.LAYER_PICTURE.test(p._name) && !omorids.CARD_PICTURE.test(p._name) &&
+        !omorids.FEAR_PICTURE.test(p._name) && omorids.isFullScreenPicture(p));
 };
 /** The current map can be wide: one room, at least the wide view in size. */
 omorids.mapCanBeWide = () => {
     const c = omorids.loadMap();
-    return !!c && !c.rooms && c.w >= 30 && c.h >= 17;
+    if (!c || c.rooms) return false;
+    if (c.w >= 30 && c.h >= 17) return true;
+    // A smaller room over a moving / looping background (parallax): that background fills the
+    // screen past the map's edges, so it can be wide once the map is the 4:3 view's size
+    // (player, 2026-12-05: NEIGHBOUR'S ROOM, map 88, 29×28 over the scrolling Space_parallax).
+    // Not a still parallax: that's usually the room's own art, which would repeat at the edges.
+    const d = $dataMap;
+    const moving = !!d && !!d.parallaxName && !!(d.parallaxLoopX || d.parallaxLoopY || d.parallaxSx || d.parallaxSy);
+    return moving && c.w >= 20 && c.h >= 15;
 };
 /** The night scene (player, 2026-12-05: "mostly worked" wide in 0.4.41): the night homes and
  *  FEAR OF HEIGHTS (omorids.mapMood, 3o) are wide despite their many rooms, which stay dark. At
@@ -500,6 +731,8 @@ omorids.keepsSize = (scene) => {
     if (typeof Scene_OmoriQuest !== "undefined" && scene instanceof Scene_OmoriQuest) return true;
     if (typeof Scene_OmoriBestiary !== "undefined" && scene instanceof Scene_OmoriBestiary) return true;
     if (typeof Scene_OmoMenuBase !== "undefined" && scene instanceof Scene_OmoMenuBase) return true;
+    // Shops: wide over a wide map (player, 2026-12-05); its windows go by Graphics' size.
+    if (typeof Scene_OmoriItemShop !== "undefined" && scene instanceof Scene_OmoriItemShop) return true;
     if (typeof Scene_OmoBlackLetterMenu !== "undefined" && scene instanceof Scene_OmoBlackLetterMenu) {
         return !(scene._collectionState === 1 && !scene._inert);
     }
@@ -515,6 +748,9 @@ nwcompat.patches.push({
         let skipSnap = false;
         const setResolution = (w, h) => {
             const dx = (Graphics._width - w) / 2, dy = (Graphics._height - h) / 2;
+            if ((Graphics._width > 640) !== (w > 640) && omorids.sideCurtain) {
+                try { omorids.sideCurtain(w > 640); } catch (e) {}
+            }
             SceneManager._screenWidth = w;
             SceneManager._screenHeight = h;
             SceneManager._boxWidth = w;
@@ -545,6 +781,24 @@ nwcompat.patches.push({
             }
         };
         omorids.setResolution = setResolution;
+
+        // Loading lamp (img/system/Loading.png: 640×480 black, the lamp in its bottom-right corner,
+        // drawn with "screen" blending so the black drops out). The game centres it, so wide it sat
+        // at the 4:3 corner: drawn here at the real bottom-right instead (player, 2026-12-05). Same
+        // fade-in as rpg_core's: after 20 frames, over 30.
+        const paintUpper = Graphics._paintUpperCanvas;
+        Graphics._paintUpperCanvas = function () {
+            const img = this._loadingImage;
+            if (!img || !img.width || (this._width <= img.width && this._height <= img.height)) return paintUpper.apply(this, arguments);
+            this._clearUpperCanvas();
+            if (this._loadingCount < 20) return;
+            this._upperCanvas.style.mixBlendMode = "screen";
+            const ctx = this._upperCanvas.getContext("2d");
+            ctx.save();
+            ctx.globalAlpha = ((this._loadingCount - 20) / 30).clamp(0, 1);
+            ctx.drawImage(img, this._width - img.width, this._height - img.height);
+            ctx.restore();
+        };
 
         let snapWrapped = false;
         const changeScene = SceneManager.changeScene;
@@ -583,6 +837,19 @@ nwcompat.patches.push({
             }
         };
 
+        // Boot: Scene_Boot is already running when this patch is applied, so changeScene above never
+        // sized it and the dark loading screen (lamp bottom-right) stayed 4:3 (player, 2026-12-05).
+        // While it's on screen the size follows the option each frame: the config loads during boot.
+        const updateScene = SceneManager.updateScene;
+        SceneManager.updateScene = function () {
+            if (this._scene instanceof Scene_Boot) {
+                const wide = omorids.wideWanted();
+                const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
+                if (Graphics._width !== w || Graphics._height !== h) setResolution(w, h);
+            }
+            return updateScene.apply(this, arguments);
+        };
+
         // Maps: the size is chosen once the map is set up, before its sprites and windows exist.
         const createDisplayObjects = Scene_Map.prototype.createDisplayObjects;
         Scene_Map.prototype.createDisplayObjects = function () {
@@ -596,11 +863,19 @@ nwcompat.patches.push({
             // so the same spot stays in the middle. Only that size counts, not the scene before:
             // coming back from a 4:3 overlay to a wide map the camera hasn't moved, and shifting
             // it anyway walked the party off centre each time (player, 2026-12-05, R1 map).
+            // With the camera on the player (Galv's camNorm, no scroll running) it is simply centred
+            // on the player again: a camera held at the map's edge at the old size isn't centred, and
+            // shifting it put the party 5 tiles off to the side (FOREST ALCOVES after a wide map,
+            // player 2026-12-05). Event cameras (camera target, map scroll) still get the shift.
             const cam = omorids.cameraSize || [oldW, oldH];
             if (cam[0] !== w || cam[1] !== h) {
                 try {
-                    $gameMap.setDisplayPos($gameMap.displayX() - (w - cam[0]) / 2 / $gameMap.tileWidth(),
-                        $gameMap.displayY() - (h - cam[1]) / 2 / $gameMap.tileHeight());
+                    if ($gameMap.camNorm !== false && !$gameMap.isScrolling() && !$gameMap._scrollTarget) {
+                        $gamePlayer.center($gamePlayer._realX, $gamePlayer._realY);
+                    } else {
+                        $gameMap.setDisplayPos($gameMap.displayX() - (w - cam[0]) / 2 / $gameMap.tileWidth(),
+                            $gameMap.displayY() - (h - cam[1]) / 2 / $gameMap.tileHeight());
+                    }
                 } catch (e) {}
             }
             omorids.cameraSize = [w, h];
@@ -944,6 +1219,20 @@ nwcompat.patches.push({
         const updateScale = Sprite_Picture.prototype.updateScale;
         Sprite_Picture.prototype.updateScale = function () {
             updateScale.apply(this, arguments);
+            const pic = this.picture();
+            if (pic && omorids.isWide() && !this._omoridsStretch && omorids.FEAR_PICTURE.test(pic._name || "")) {
+                // Even scale round the picture's own centre (origin 1; the spider legs: 666×666 at
+                // 320,210), so it keeps its shape and still reaches past the sides.
+                const k = Math.max(Graphics._width / 640, Graphics._height / 480);
+                this.scale.x *= k;
+                this.scale.y *= k;
+                if (pic.origin() === 0) {
+                    const [w, h] = omorids.pictureDrawnSize(pic);
+                    this.x -= w * (k - 1) / 2;
+                    this.y -= h * (k - 1) / 2;
+                }
+                return;
+            }
             if (!this._omoridsStretch || !omorids.isWide()) return;
             this.scale.x *= Graphics._width / 640;
             this.scale.y *= Graphics._height / 480;
@@ -1058,6 +1347,13 @@ nwcompat.patches.push({
         const updateCursor = Scene_OmoriFile.prototype.updateSaveIndexCursor;
         Scene_OmoriFile.prototype.updateSaveIndexCursor = function () {
             // Also the jump to the latest slot when the list opens (a slow scroll down to slot 15).
+            // Backing out of the list sets _saveIndex to -1 (no slot): no jump then, and the next
+            // time the list opens counts as a jump again (0.5.13–0.5.25 crashed here: isOutOfBounds
+            // reads the window of slot -1; player, 2026-12-05, after saving and going back).
+            if (!(this._saveIndex >= 0) || !this._fileWindows || !this._fileWindows[this._saveIndex]) {
+                this._omoridsIndex = undefined;
+                return updateCursor.apply(this, arguments);
+            }
             const prev = this._omoridsIndex;
             const wrapped = prev === undefined || Math.abs(this._saveIndex - prev) > 1;
             this._omoridsIndex = this._saveIndex;
@@ -1386,6 +1682,7 @@ omorids.loadMap = () => {
 // PYREFLY FOREST/II, SWEETHEART DUNGEON 1, LOST LIBRARY 1, ABANDONED HOUSE INTERIOR).
 omorids.ROOM_GAP = 3;
 omorids.ROOM_MARGIN = 2;
+omorids.ROOM_MIN = 20;
 omorids.findRooms = (c) => {
     const w = c.w, h = c.h, R = omorids.ROOM_GAP;
     const lab = new Int16Array(w * h).fill(-1);
@@ -1410,7 +1707,13 @@ omorids.findRooms = (c) => {
         const m = omorids.ROOM_MARGIN;
         boxes.push([Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(w - 1, b[2] + m), Math.min(h - 1, b[3] + m)]);
     }
-    c.rooms = boxes.length > 1 ? lab : null;
+    // Only real rooms count: PINWHEEL FOREST EAST (map 99, 87x50) has an 11-tile strip cut off
+    // at its left edge next to the open forest (1035 tiles), which made it "2 rooms" and kept it
+    // 4:3 (player, 2026-12-05). A map with at most one room of ROOM_MIN+ tiles is one open map.
+    const size = new Array(boxes.length).fill(0);
+    for (let i = 0; i < w * h; i++) if (lab[i] >= 0) size[lab[i]]++;
+    const real = size.filter((n) => n >= omorids.ROOM_MIN).length;
+    c.rooms = real > 1 ? lab : null;
     c.roomBoxes = boxes;
 };
 
@@ -1647,6 +1950,52 @@ nwcompat.patches.push({
         };
     },
 });
+/**
+ * Quests MARI's tracker would log right now: an addQuest('ID') whose every enclosing branch holds
+ * — an "if" that is true, or the "else" of one that is false — evaluated by the game's own
+ * Game_Interpreter.command111 (switches, items/armor, scripts, …). The start switch alone was not
+ * enough: HECTOR is only logged while you don't have the HECTOR rock (armor 50), and its nearest
+ * *switch* check was an unrelated outer one (player, 2026-12-05: HECTOR on the 2nd screen, not
+ * in MARI's menu). Returns {id: complete} for the first reachable addQuest per quest.
+ */
+omorids.questsMariWouldLog = () => {
+    const tracker = $dataCommonEvents.find((e) => e && /QUEST TRACKER/i.test(e.name));
+    const list = tracker ? tracker.list : [];
+    const it = new Game_Interpreter();
+    it._list = list;
+    const holds = (j) => {
+        it._index = j; it._indent = list[j].indent; it._params = list[j].parameters; it._branch = {};
+        try { it.command111(); } catch (e) { return false; }
+        return !!it._branch[list[j].indent];
+    };
+    const reachable = (i) => {
+        let ind = list[i].indent;
+        for (let j = i - 1; j >= 0 && ind > 0; j--) {
+            const p = list[j];
+            if (p.indent >= ind) continue;
+            ind = p.indent;
+            if (p.code === 111) { if (!holds(j)) return false; }
+            else if (p.code === 411) {
+                let k = j - 1;
+                while (k >= 0 && !(list[k].indent === p.indent && list[k].code === 111)) k--;
+                if (k < 0 || holds(k)) return false;
+            } else if (p.code !== 0) return false; // inside a choice / loop: can't tell
+        }
+        return true;
+    };
+    const out = {};
+    for (let i = 0; i < list.length; i++) {
+        const m = list[i].code === 355 && String(list[i].parameters[0]).match(/addQuest\('([^']+)'/);
+        if (!m || out[m[1]] !== undefined || !reachable(i)) continue;
+        let complete = false;
+        for (let k = i + 1; k < list.length && list[k].indent === list[i].indent && list[k].code === 355; k++) {
+            const c = String(list[k].parameters[0]).match(/setQuestCompleteState\('([^']+)',\s*(true|false)/);
+            if (c && c[1] === m[1]) complete = c[2] === "true";
+        }
+        out[m[1]] = complete;
+    }
+    return out;
+};
 omorids.questLogAvailable = () =>
     !!$gameSystem[omorids.QUEST_LOG_KEY] || omorids.option("omoridsUnloggedQuests") === 1;
 
@@ -1663,16 +2012,17 @@ omorids.quests = () => {
     // Not pending either: a quest that a logged one replaced (MARI logged Missing; BasilHouse's
     // start switch stays ON after its removeQuest, so it showed as a second BASIL quest).
     const pending = [];
+    let would = {};
     if (showUnlogged) {
-        const starts = omorids.loadQuestStartSwitches();
+        would = omorids.questsMariWouldLog();
         const replacesAll = omorids.loadQuestReplaces();
         const replaced = new Set();
         for (const q of list) {
             for (let id = replacesAll[q.id], n = 0; id && n < 10; id = replacesAll[id], n++) replaced.add(id);
         }
-        for (const id in starts) {
+        for (const id in would) {
             const data = $dataQuests.quests[id];
-            if (data && data.world === world && $gameSwitches.value(starts[id]) && !list.some((q) => q.id === id) && !replaced.has(id)) {
+            if (data && data.world === world && !list.some((q) => q.id === id) && !replaced.has(id)) {
                 pending.push(id);
             }
         }
@@ -1698,7 +2048,7 @@ omorids.quests = () => {
     }
     // Pending quests show only their name: the step text depends on the tracker's nested
     // switch logic, which only MARI's event evaluates.
-    const unlogged = pending.map((id) => ({ id: id, name: nameOf(id), complete: false, pending: true, updated: false, main: omorids.MAIN_QUESTS.includes(id), text: "" }));
+    const unlogged = pending.map((id) => ({ id: id, name: nameOf(id), complete: !!would[id], pending: true, updated: false, main: omorids.MAIN_QUESTS.includes(id), text: "" }));
     omorids.questCache.value = unlogged.concat(logged);
     omorids.questCache.sig = sig;
     return omorids.questCache.value;
@@ -2291,6 +2641,12 @@ omorids.backState = () => {
 omorids.tapBack = () => {
     const c = omorids.cancelWindow();
     if (c) c.window.processCancel();
+};
+/** Tap on the victory text (EXP, CLAMS, items): next line, the same as pressing A. */
+omorids.tapOk = () => {
+    if (!BattleManager._victoryPhase) return;
+    Input._currentState.ok = true;
+    setTimeout(() => { Input._currentState.ok = false; }, 100);
 };
 /** Tap on the companion: same as moving the cursor there and pressing OK. */
 omorids.tapCommand = (i) => {
@@ -3069,7 +3425,10 @@ omorids.videoPlaying = () => {
  * Only a picture shown during the current run counts (omorids.run.id), so a picture left up
  * from earlier never turns a later conversation into a scene.
  */
-omorids.LAYER_PICTURE = /overlay|gradient|lighting|parallax|^!|^SW_(Ambience|Wide|BG|Thorns)|^pluto_(platform|party)|raintown_sky|(black|white)_screen|border|^bt_|^battle_|^release_(energy|stress)/i;
+// breaktime_frame: the thin white border round the screen while playing cards with friends
+// (NEIGHBOUR'S ROOM): a layer, stretched to the screen edges (player, 2026-12-05: a framed,
+// dimmed 4:3 box in 0.5.32).
+omorids.LAYER_PICTURE = /overlay|gradient|lighting|parallax|^!|^SW_(Ambience|Wide|BG|Thorns)|^pluto_(platform|party)|raintown_sky|(black|white)_screen|border|^breaktime_frame$|^bt_|^battle_|^release_(energy|stress)/i;
 omorids.LOOK_PICTURE = /mirror|^view_|^area_logos$|^pictures_(fa|dw)_extra$|^DW_(bad_drawing|butt_certificate|cool_doodle|pluto_wanted|sw_quest_for_hearts|tvgirl_list)$|^dw_free_jobs$|^SW_Tier_List$|^(ancient_code|emotions_guide|recipe_for_disaster|pessis_thing|pessis_thing_no_bg|black_key)$|^family_photo_|^ws_(door|laptop)|^hangman_laptop$|^lightbulbs$/i;
 omorids.scenePicture = (p) => {
     if (!p || !p._name || p.opacity() <= 0 || p.blendMode() !== 0) return false;
@@ -3299,6 +3658,11 @@ nwcompat.patches.push({
                     backlog: omorids.backlog.slice(-30),
                 };
                 // Deeds (3n): the panel's selection while DEEDS is open; a fresh unlock for 8 s.
+                // OPTIONS → SYSTEM → DIM WHEN IDLE, in minutes (0 = off), and when the player last
+                // pressed anything in the game (10 s steps, so holding a button doesn't resend the
+                // state every tick). Playing counts as activity, not only touching the 2nd screen.
+                state.dimIdle = [0, 1, 5][omorids.option("omoridsDimIdle")] || 0;
+                state.activeAt = Math.floor(omorids.lastActivity / 10000) * 10000;
                 if (omorids.deedView) state.deed = omorids.deedView();
                 if (omorids.deedUnlock && Date.now() - omorids.deedUnlock.at < 8000) state.deedUnlock = omorids.deedUnlock;
                 // Traveling data, whenever a map is loaded (also behind the pause menu).

@@ -149,9 +149,13 @@ class GameActivity : ComponentActivity() {
         val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
             .firstOrNull { it.displayId != myDisplay } ?: return
         // Taps on the companion's battle buttons go into the page (main thread, like the game).
-        // -1 = BACK (the game's cancel, same as B).
+        // -1 = BACK (the game's cancel, same as B), -2 = A on the victory text.
         val onCommand: (Int) -> Unit = { i ->
-            val js = if (i < 0) "omorids.tapBack()" else "omorids.tapCommand($i)"
+            val js = when {
+                i == -2 -> "omorids.tapOk()"
+                i < 0 -> "omorids.tapBack()"
+                else -> "omorids.tapCommand($i)"
+            }
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
         // Gear on PARTY: preview a choice, or equip it (the game checks it is allowed now).

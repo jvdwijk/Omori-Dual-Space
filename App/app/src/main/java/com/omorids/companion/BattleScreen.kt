@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -153,7 +154,8 @@ fun BattleScreen(
     // A follow-up can be picked now (~2 s after a friend's ATTACK): big bubbles to tap.
     b.chain?.let { ChainOverlay(it, b, onTarget) }
     // The battle is won: the game's victory text (hidden up top), in the middle of this screen.
-    b.victory?.let { if (it.isNotEmpty()) VictoryText(it) }
+    // Tap anywhere on it for the next line, like A (player, 2026-12-05).
+    b.victory?.let { if (it.isNotEmpty()) VictoryText(it) { onCommand(-2) } }
     }
 }
 
@@ -298,9 +300,11 @@ private fun bubbleArrowAt(icon: Int, dir: String): Pair<Float, Float> {
  * a black box with a white frame, centred over a dimmed battle screen, newest line last.
  */
 @Composable
-private fun VictoryText(lines: List<String>) {
+private fun VictoryText(lines: List<String>, onTap: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).padding(24.dp),
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTap() }
+            .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
         // One fixed size for the whole victory (player, 2026-12-03: it grew and shrank with each
@@ -455,8 +459,8 @@ private val JuiceColor = Color(0xFF7FE0D0)
 /**
  * The game's own JUICE drop, cut from img/system/player_box (the battle status box, x 6-21,
  * y 145-158). In the game it sits on the box's white with a black outline, which on our dark
- * windows read as a white square (player, 2026-12-04): the white is cut away and the grey/black
- * outline is turned white, so it's a blue drop with a white line, like the game's ink inverted.
+ * windows read as a white square (player, 2026-12-04): the light grey is cut away, the game's
+ * dark-teal outline stays, so the drop sits cleanly on the dark windows.
  */
 @Composable
 private fun JuiceIcon(modifier: Modifier, dim: Boolean = false) {
@@ -478,12 +482,14 @@ private fun juiceDrop(src: ImageBitmap): ImageBitmap {
         val r = (c shr 16) and 0xFF
         val g = (c shr 8) and 0xFF
         val b = c and 0xFF
+        val avg = (r + g + b) / 3
         val neutral = maxOf(r, g, b) - minOf(r, g, b) < 40
         if (a < 40) px[i] = 0
-        else if (neutral) {
-            // Ink: the darker, the more opaque; drawn white.
-            val ink = 255 - (r + g + b) / 3
-            px[i] = if (ink < 50) 0 else (ink shl 24) or 0xFFFFFF
+        else if (neutral && avg > 0x60) {
+            // The box's light grey (0xDE) and the pixels blended with it at the edge: transparent,
+            // fading into the outline's dark teal (a white outline looked patchy, player 2026-12-05).
+            val alpha = ((0xDE - avg) * 255 / (0xDE - 0x60)).coerceIn(0, 255)
+            px[i] = if (alpha < 30) 0 else (alpha shl 24) or 0x072526
         }
     }
     return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()

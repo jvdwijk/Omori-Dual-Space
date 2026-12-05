@@ -8,6 +8,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -156,6 +160,32 @@ private fun CompanionScreen(
         LocalSkin provides Skin.forWorld(s.world),
     ) {
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = font)) {
+        // OPTIONS → SYSTEM → DIM WHEN IDLE: no activity for that many minutes → this screen goes
+        // dark (black overlay; the Thor's 2nd screen is AMOLED, so black pixels are off). Activity =
+        // a touch here or playing the game (any button, s.activeAt). Not in battle or the backlog,
+        // where the player uses it. A new context (battle, story, deed) wakes it too; a touch wakes
+        // it without reaching the button underneath.
+        var lastTouch by remember { mutableStateOf(System.currentTimeMillis()) }
+        var now by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(s.dimIdle) {
+            while (s.dimIdle > 0) { now = System.currentTimeMillis(); delay(1000) }
+        }
+        LaunchedEffect(context, s.deedUnlock?.seq) { lastTouch = System.currentTimeMillis() }
+        val dimmed = s.dimIdle > 0 && context != Ctx.BATTLE && context != Ctx.BACKLOG &&
+            now - maxOf(lastTouch, s.activeAt) > s.dimIdle * 60_000L
+        val dimAlpha by animateFloatAsState(if (dimmed) DIM_ALPHA else 0f, tween(if (dimmed) 1500 else 200), label = "dim")
+        Box(
+            Modifier.fillMaxSize().pointerInput(dimmed) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        lastTouch = System.currentTimeMillis()
+                        now = lastTouch
+                        if (dimmed) e.changes.forEach { it.consume() }
+                    }
+                }
+            },
+        ) {
         // Behind the switcher: during a cross-fade both screens are half transparent, and the
         // Presentation window's own (white) background flashed through on SELECT. Same backdrop
         // as the screens, so a switch between two backdrop screens shows no change at all.
@@ -205,9 +235,14 @@ private fun CompanionScreen(
         if (context == Ctx.BATTLE) HitOverlay(hits, lastBattle)
         // The game's battle encounter transition (omorids.js 3n), over everything.
         EncounterOverlay(encounter, context == Ctx.BATTLE)
+        if (dimAlpha > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
+        }
     }
     }
 }
+
+/** DIM WHEN IDLE: how dark the screen gets (not fully black, so it still looks on). */
+private const val DIM_ALPHA = 0.85f
 
 /**
  * The battle encounter transition, mirrored: the game's screen tone as black, then its

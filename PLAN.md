@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-05): 0.5.16, versionCode 126** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-05): 0.5.36, versionCode 146** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -80,7 +80,65 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   patching unsupported. Expected clashes: our 20 save slots, our OPTIONS entries, the battle
   screen. Ours should step aside where a mod covers the same thing. Not now: Omori en Español,
   Improved Save & Load Menu, Self-Cheat Guide.
-- **Companion settings** (parked "until the 2nd screen has real content", which it has now).
+- **Settings reorganised: BUILT in 0.5.17–0.5.18 (versionCode 128), 2026-12-05.** Player: no
+  settings on the 2nd screen ("not on both screens"), too many entries in GENERAL. Now:
+  - GENERAL: only the game's own entries again.
+  - New tab **EXTRAS** (second after GENERAL since 0.5.19, category window 5 columns): WIDESCREEN,
+    SIDEBARS, FAST FORWARD, AUTO TEXT, RUMBLE, TOP SCREEN EXTRAS, STORY ON 2ND SCREEN, UNLOGGED
+    QUESTS. A Window_OmoMenuOptionsGeneral subclass, in both option screens (title + pause menu);
+    in the pause menu it copies GENERAL's slide (x, y, height, openness) every frame.
+  - Merged: CLAMS + BATTLE BUTTONS + ENERGY BAR (TOP) → TOP SCREEN EXTRAS: SHOW / MOVE (old
+    defaults) / MINIMAL (also hides the energy bar); CUTSCENES + LONG DIALOGUE → STORY ON 2ND
+    SCREEN: LOGO / DIALOGUE / OFF. Old keys still answer via omorids.OPTION_FROM; saved choices
+    migrate in applyData.
+  - SYSTEM: CLOCK & BATTERY, **DIM WHEN IDLE** (new: OFF / 1 MIN / 5 MIN, no touch on the 2nd
+    screen for that long → 85% black overlay, not in battle or the backlog; a new context or a
+    touch wakes it, the waking touch doesn't reach the button), ACHIEVEMENT POPUPS. LEFT / RIGHT /
+    OK change them.
+  Checked: both option screens, all tabs (screenshots), dim after 1 min + tap to wake.
+  0.5.24–0.5.25 (player): TOP SCREEN EXTRAS and STORY ON 2ND SCREEN hidden (`hidden: true`,
+  omorids.option returns their default: MOVE, LOGO), so EXTRAS has 6 entries. DIM WHEN IDLE
+  counts playing as activity: any held button or top-screen touch sets omorids.lastActivity
+  (Input.update / TouchInput.update hooks), sent as state.activeAt in 10 s steps; the companion
+  dims after that long without a touch *and* without game input. Checked: lit after 80 s of
+  presses without touches, dark 75 s after the last press.
+  0.5.26–0.5.27 (player feedback): save list no longer crashes after saving and backing out
+  (_saveIndex -1 skipped in the jump code). Victory text on the 2nd screen is tappable (= A,
+  omorids.tapOk). AUTO TEXT listed FAST → OFF like BATTLE TEXT (`order` in OPTIONS; stored
+  values unchanged). JUICE drop: the light grey fades into the game's dark-teal outline (no
+  white edge). Widescreen rule: one room of 30×17+ tiles, or a night map. Walkable patches
+  under ROOM_MIN (20) tiles no longer count as a room, so PINWHEEL FOREST EAST (map 99, an
+  11-tile strip at its left edge) is wide. Checked: map 99 wide, home (night) still 8 rooms,
+  save list index -1 no error, auto text order.
+  0.5.28: wide → 4:3 map change re-centres the camera on the player (Galv camNorm, no scroll)
+  instead of shifting it by half the size difference: a camera held at the map edge at 960 wide
+  ended up 5 tiles off (FOREST ALCOVES, map 426). Event cameras still get the shift.
+  0.5.29–0.5.30 (player): the boot loading screen is wide. Scene_Boot already runs when our
+  onload patch lands, so SceneManager.updateScene sizes it from the option each frame (the
+  config loads during boot), and the lamp (Loading.png, 640×480, "screen" blend) is drawn at
+  the real bottom-right instead of centred. Shops (Scene_OmoriItemShop) keep the size they're
+  opened from (keepsSize): wide over wide maps; its windows go by Graphics' size. Checked: boot
+  recording, mailbox shop over PINWHEEL FOREST EAST (wide) and FOREST ALCOVES (4:3).
+  0.5.31: unlogged quests = what MARI's tracker (common event 63) would log right now: every
+  branch around an addQuest evaluated with Game_Interpreter.command111 (if true / else of a
+  false if), not just the nearest switch. HECTOR showed while holding the HECTOR rock (armor
+  50, which MARI's tracker checks first); its nearest switch was an unrelated outer one (1546).
+  Checked live: the result matches MARI's log, BasilHouse still dropped as replaced.
+  0.5.32 (player's idea): a one-room map over a moving / looping parallax (loopX/Y or Sx/Sy set)
+  can be wide from 20×15 tiles: the parallax fills past the map's edges (NEIGHBOUR'S ROOM, map
+  88, 29×28, Space_parallax). Still parallaxes stay out (often the room's own art).
+  0.5.33: breaktime_frame (the white border round the screen while playing cards with friends)
+  is a layer picture: stretched to the screen edges, no framed / dimmed 4:3 box.
+  0.5.34: fear effects over the map (FEAR_PICTURE: fear_spiders_effect, fear_hands_effect*)
+  aren't scene pictures: no frame, and scaled evenly ×1.5 round their centre so they reach the
+  wide edges (PYREFLY FOREST's spider legs; the dark overlay was clipped with the box).
+  0.5.35 (player): 4:3 ↔ wide transition. setResolution calls omorids.sideCurtain when the size
+  flips: two black curtains over the side bands; to wide they slide outwards (the view opens
+  from 4:3), to 4:3 they fade so the sidebars fade in. CURTAIN_MS = 380.
+  0.5.36 (player: "still a bit abrupt"): the sidebars and clock fade with the game
+  (omorids.gameBrightness: $gameScreen brightness on map/battle, the scene's _fadeSprite, the
+  black_screen picture), so transfers go dark all over before the size flips. Waiting for the feel.
+  Player declined: fear effects toggle, start tab, battle page choice. Waiting for the player's test.
 - **Look-at views.** Drawings, signs, photos, mirrors, telescope views and area logos keep the
   map (0.4.31, `omorids.LOOK_PICTURE`); the player tests it and may want something else there.
 - **Faraway errands** on the day card: skipped for now. Faraway has no quest log; errands exist
@@ -141,7 +199,9 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 - **Save list jump: FIXED in 0.5.13.** updatePlacement scrolled 28 px a frame, so wrapping 1 ↔ 20
   (or opening on a late latest slot) slid through the list. Any jump of more than one slot now
   lands at once (same end position). Checked: 1 → 20 and 20 → 1 within one frame.
-- **Small:** STRESS OUT (CE913 `release_stress[5x5]`) on the 2nd screen like RELEASE ENERGY.
+- **STRESS OUT: cut (2026-12-05).** CE913 "Release Stress" only fires for the real-world
+  character (actor 8 gets STRESSED OUT, Faraway battles), and its animation is mostly the
+  character, not a battle effect. Revisit only if Faraway shows something else.
 
 ### On hold / decided against
 - **Photo album:** on hold; some late-game photos shouldn't surface on a 2nd screen. Discuss first.
@@ -273,10 +333,10 @@ encounter transition and for achievements).
   (no fade); config migration.
 - **1d** Quit from the game's menu → `finishAndRemoveTask`. **1f** keep the last frame while a
   scene loads (`preserveDrawingBuffer`). **1g** 20 save slots.
-- **1e** OPTIONS → GENERAL entries (stored in `config.rpgsave`): FAST FORWARD, UNLOGGED QUESTS,
-  CLAMS (top / 2nd screen), AUTO TEXT, RUMBLE, SIDEBARS, CLOCK & BATTERY, BATTLE BUTTONS, STORY
-  SCENES, LONG DIALOGUE, ENERGY BAR (TOP SCREEN), ACHIEVEMENT POPUPS. Spacing per entry matters
-  (labels at x 100 + i·spacing).
+- **1e** Our options (stored in `config.rpgsave`, `tab` field): EXTRAS tab (WIDESCREEN, SIDEBARS,
+  FAST FORWARD, AUTO TEXT, RUMBLE, TOP SCREEN EXTRAS, STORY ON 2ND SCREEN, UNLOGGED QUESTS) and
+  SYSTEM (CLOCK & BATTERY, DIM WHEN IDLE, ACHIEVEMENT POPUPS). Spacing per EXTRAS entry matters
+  (labels at x 100 + i·spacing); help texts over ~65 characters lose their end in the help window.
 - **3b2 / 3b3** Clams and battle buttons off the top screen (recorded show/hide, `visible` forced
   false; input still works). The energy bar sits at H − 56 with buttons on the 2nd screen, H − 140
   above the game's buttons otherwise, and slides up to H − 140 while the SKILL / SNACK / TOY list
