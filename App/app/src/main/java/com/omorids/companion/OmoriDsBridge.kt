@@ -157,7 +157,8 @@ data class QuestMenuText(val header: String, val open: String, val done: String)
 /** An item icon cell: system sheet cut into cols × rows, cell [index] (Window_Base.drawItemIcon). */
 data class ItemIcon(val sheet: String, val index: Int, val rows: Int, val cols: Int)
 
-data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val main: Boolean, val text: String)
+/** updated: a newer quest replaces this one (omorids.js loadQuestReplaces) but MARI hasn't logged it yet. */
+data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val main: Boolean, val text: String, val updated: Boolean = false)
 
 data class Skill(val name: String, val cost: Int)
 
@@ -439,7 +440,7 @@ class OmoriDsBridge(
             playerDir = o.optJSONArray("player")?.optInt(2, 2) ?: 2,
             markers = o.optJSONArray("markers").arrays().map { Marker(it.optInt(0), it.optInt(1), it.optString(2, "obj"), it.optString(3, ""), it.optInt(4)) },
             quests = o.optJSONArray("quests").objects().map { q ->
-                Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optBoolean("main"), q.optString("text"))
+                Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optBoolean("main"), q.optString("text"), q.optBoolean("updated"))
             },
             questLog = o.optBoolean("questLog"),
             questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },

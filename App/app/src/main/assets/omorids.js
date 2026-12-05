@@ -431,7 +431,8 @@ nwcompat.patches.push({
 //       tiling background; player, 2026-12-05), the save / load screen (its scrolling
 //       background tiles too), and open maps (one room, at least 30×17 tiles: the
 //       wide view shows only more of the same place).
-//     - Keep the size they're opened from: the R1 world map and the hangman (L1). Their 640×480
+//     - Keep the size they're opened from: the pause menu and its pages (EQUIP, POCKET, SKILLS,
+//       OPTIONS; player, 2026-12-05), the R1 world map and the hangman (L1). Their 640×480
 //       content sits in the middle over the blurred game (player, 2026-12-05: switching size
 //       stretched the picture on open/close; "nice to see the game behind the hangman").
 //     - 4:3 with the SIDEBARS style: every other scene (menus, saves, shops,
@@ -465,11 +466,15 @@ omorids.isFullScreenPicture = (pic) => {
     const [w, h] = omorids.pictureDrawnSize(pic);
     return w >= 600 && h >= 440;
 };
-/** A full-screen picture that isn't a layer (lighting, overlays, transitions) is up. */
+/** Full-screen pictures that only float over the map: the area cards ("VAST FOREST", one sprite
+ *  sheet shown when entering an area). Not scene pictures: no frame, no size switch (player,
+ *  2026-12-05: the card's fade-out looked odd: 4:3 → wide before 0.5.8, the frame popping off since). */
+omorids.CARD_PICTURE = /^area_logos$/i;
+/** A full-screen picture that isn't a layer (lighting, overlays, transitions) or a card is up. */
 omorids.scenePictureUp = () => {
     if (typeof $gameScreen === "undefined" || !$gameScreen) return false;
     return $gameScreen._pictures.some((p) => p && p._name && p.opacity() > 0 &&
-        !omorids.LAYER_PICTURE.test(p._name) && omorids.isFullScreenPicture(p));
+        !omorids.LAYER_PICTURE.test(p._name) && !omorids.CARD_PICTURE.test(p._name) && omorids.isFullScreenPicture(p));
 };
 /** The current map can be wide: one room, at least the wide view in size. */
 omorids.mapCanBeWide = () => {
@@ -491,6 +496,9 @@ omorids.mapWantsWide = () => omorids.wideWanted() && (omorids.mapLetterboxed() |
  *  moves a sprite around by Graphics' size: left at 4:3 as before). */
 omorids.keepsSize = (scene) => {
     if (typeof Scene_OmoriBlackLetterMap !== "undefined" && scene instanceof Scene_OmoriBlackLetterMap) return true;
+    if (scene instanceof Scene_Menu) return true;
+    if (typeof Scene_OmoriQuest !== "undefined" && scene instanceof Scene_OmoriQuest) return true;
+    if (typeof Scene_OmoMenuBase !== "undefined" && scene instanceof Scene_OmoMenuBase) return true;
     if (typeof Scene_OmoBlackLetterMenu !== "undefined" && scene instanceof Scene_OmoBlackLetterMenu) {
         return !(scene._collectionState === 1 && !scene._inert);
     }
@@ -609,10 +617,69 @@ nwcompat.patches.push({
         // by Graphics' size; only the backing fields change, so nothing is resized), then moved to
         // the middle, the blurred game behind them.
         const as640 = (fn) => {
-            const w = Graphics._width, h = Graphics._height;
+            const w = Graphics._width, h = Graphics._height, bw = Graphics._boxWidth, bh = Graphics._boxHeight;
             Graphics._width = 640; Graphics._height = 480;
-            try { return fn(); } finally { Graphics._width = w; Graphics._height = h; }
+            Graphics._boxWidth = 640; Graphics._boxHeight = 480;
+            try { return fn(); } finally {
+                Graphics._width = w; Graphics._height = h;
+                Graphics._boxWidth = bw; Graphics._boxHeight = bh;
+            }
         };
+        // Pause menu and its pages, kept wide: everything but the blurred backdrop goes into a box
+        // at the 640×480 area's offset, and the scene sees a 640×480 screen whenever it runs
+        // (create, start, update, stop, terminate): its windows slide in and out by Graphics' size,
+        // and the pages take the command / party windows over from the menu.
+        const boxScene = (C) => {
+            if (!C) return;
+            const P = C.prototype;
+            const create = P.create;
+            P.create = function () {
+                if (!omorids.isWide()) return create.apply(this, arguments);
+                this._omoridsBoxed = true;
+                as640(() => create.apply(this, arguments));
+                const o = omorids.wideOffset();
+                const box = new Sprite();
+                box.x = o.x; box.y = o.y;
+                const addRoot = Stage.prototype.addChild, removeRoot = Stage.prototype.removeChild;
+                // The window layer clips its windows to its own rect in screen space, so it isn't
+                // boxed but moved (OPTIONS was cut off at x 640 inside the box).
+                let at = -1;
+                for (const c of this.children.slice()) {
+                    if (c === this._backgroundSprite || c instanceof ScreenSprite) continue;
+                    if (c instanceof WindowLayer) { c.move(c.x + o.x, c.y + o.y, c._width || 640, c._height || 480); continue; }
+                    if (at < 0) at = this.children.indexOf(c);
+                    box.addChild(c);
+                }
+                Stage.prototype.addChildAt.call(this, box, at < 0 ? this.children.length : Math.min(at, this.children.length));
+                // Clipped to 640×480: the game keeps a few bits just off screen (a cursor mark at
+                // the bottom left showed). A mask stays hidden while it is set (never unset here).
+                const clip = new PIXI.Graphics();
+                clip.beginFill(0xffffff);
+                clip.drawRect(o.x, o.y, 640, 480);
+                clip.endFill();
+                addRoot.call(this, clip);
+                box.mask = clip;
+                this._omoridsBox = box;
+                // Later additions (a page's windows, the transferred party window) go in the box too.
+                this.addChild = (c) => (c === this._backgroundSprite || c instanceof ScreenSprite ? addRoot.call(this, c) : box.addChild(c));
+                this.addChildAt = (c, i) => (c === this._backgroundSprite || c instanceof ScreenSprite
+                    ? Stage.prototype.addChildAt.call(this, c, i) : box.addChildAt(c, Math.max(0, Math.min(i, box.children.length))));
+                this.removeChild = (c) => (c && c.parent === box ? box.removeChild(c) : removeRoot.call(this, c));
+            };
+            for (const k of ["start", "update", "stop", "terminate"]) {
+                const fn = P[k];
+                if (!fn) continue;
+                P[k] = function () {
+                    return this._omoridsBoxed ? as640(() => fn.apply(this, arguments)) : fn.apply(this, arguments);
+                };
+            }
+        };
+        boxScene(Scene_Menu);
+        // MARI's advice (quest log): boxed like the pause menu (player, 2026-12-05).
+        if (typeof Scene_OmoriQuest === "function") boxScene(Scene_OmoriQuest);
+        for (const n of ["Scene_OmoMenuItem", "Scene_OmoMenuSkill", "Scene_OmoMenuEquip", "Scene_OmoMenuOptions"]) {
+            if (typeof window[n] === "function") boxScene(window[n]);
+        }
         if (typeof Scene_OmoBlackLetterMenu !== "undefined") {
             const hmCreate = Scene_OmoBlackLetterMenu.prototype.create;
             Scene_OmoBlackLetterMenu.prototype.create = function () {
@@ -1474,6 +1541,32 @@ omorids.loadQuestStartSwitches = () => {
     omorids.questStartSwitches = map;
     return map;
 };
+// Quests that replace another: the tracker's removeQuest('A') under "switch S is ON", where S is
+// also quest B's start switch → B replaces A (BASIL: switch 981 removes BasilHouse and adds
+// Missing). Until MARI logs B, the 2nd screen shows A once, marked UPDATED, instead of both
+// (player, 2026-12-05: two BASIL quests on the QUESTS tab, one in MARI's menu).
+omorids.questReplaces = null;
+omorids.loadQuestReplaces = () => {
+    if (omorids.questReplaces) return omorids.questReplaces;
+    const starts = omorids.loadQuestStartSwitches();
+    const out = {};
+    const tracker = $dataCommonEvents.find((e) => e && /QUEST TRACKER/i.test(e.name));
+    const list = tracker ? tracker.list : [];
+    for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        const m = c.code === 355 && String(c.parameters[0]).match(/removeQuest\('([^']+)'/);
+        if (!m) continue;
+        for (let j = i - 1; j >= 0; j--) {
+            const p = list[j];
+            if (p.code === 111 && p.indent < c.indent && p.parameters[0] === 0 && p.parameters[2] === 0) {
+                for (const id in starts) if (starts[id] === p.parameters[1] && id !== m[1]) out[id] = m[1];
+                break;
+            }
+        }
+    }
+    omorids.questReplaces = out;
+    return out;
+};
 
 // "Has the player seen the quest log?" — recorded the first time OMORI's quest screen opens.
 // Stored in $gameSystem, i.e. in the save file. (Earlier visits can't be detected.)
@@ -1503,12 +1596,19 @@ omorids.quests = () => {
     const world = SceneManager.currentWorldIndex ? SceneManager.currentWorldIndex() : 1;
     const showUnlogged = omorids.option("omoridsUnloggedQuests") === 1;
     // Pending = start switch ON but not logged by MARI yet (only when the option says SHOW).
+    // Not pending either: a quest that a logged one replaced (MARI logged Missing; BasilHouse's
+    // start switch stays ON after its removeQuest, so it showed as a second BASIL quest).
     const pending = [];
     if (showUnlogged) {
         const starts = omorids.loadQuestStartSwitches();
+        const replacesAll = omorids.loadQuestReplaces();
+        const replaced = new Set();
+        for (const q of list) {
+            for (let id = replacesAll[q.id], n = 0; id && n < 10; id = replacesAll[id], n++) replaced.add(id);
+        }
         for (const id in starts) {
             const data = $dataQuests.quests[id];
-            if (data && data.world === world && $gameSwitches.value(starts[id]) && !list.some((q) => q.id === id)) {
+            if (data && data.world === world && $gameSwitches.value(starts[id]) && !list.some((q) => q.id === id) && !replaced.has(id)) {
                 pending.push(id);
             }
         }
@@ -1524,11 +1624,17 @@ omorids.quests = () => {
             const data = $dataQuests.quests[q.id];
             const keys = (data.text && data.text[q.messageIndex]) || [];
             const text = keys.map((k) => omorids.cleanText((LanguageManager.getMessageData(k) || {}).text)).join(" ");
-            return { id: q.id, name: nameOf(q.id), complete: !!q.complete, pending: false, main: omorids.MAIN_QUESTS.includes(q.id), text: text };
+            return { id: q.id, name: nameOf(q.id), complete: !!q.complete, pending: false, updated: false, main: omorids.MAIN_QUESTS.includes(q.id), text: text };
         });
+    // A pending quest that replaces a logged, open one: that one gets UPDATED instead.
+    const replaces = showUnlogged ? omorids.loadQuestReplaces() : {};
+    for (let i = pending.length - 1; i >= 0; i--) {
+        const old = logged.find((q) => q.id === replaces[pending[i]] && !q.complete);
+        if (old) { old.updated = true; pending.splice(i, 1); }
+    }
     // Pending quests show only their name: the step text depends on the tracker's nested
     // switch logic, which only MARI's event evaluates.
-    const unlogged = pending.map((id) => ({ id: id, name: nameOf(id), complete: false, pending: true, main: omorids.MAIN_QUESTS.includes(id), text: "" }));
+    const unlogged = pending.map((id) => ({ id: id, name: nameOf(id), complete: false, pending: true, updated: false, main: omorids.MAIN_QUESTS.includes(id), text: "" }));
     omorids.questCache.value = unlogged.concat(logged);
     omorids.questCache.sig = sig;
     return omorids.questCache.value;

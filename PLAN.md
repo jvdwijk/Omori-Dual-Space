@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-05): 0.5.9, versionCode 119** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-05): 0.5.12, versionCode 122** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -15,10 +15,11 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 ## 1. Roadmap
 
-### Focus (player, 2026-12-03)
-1. **Polish the prologue** (Headspace up to the real world): fix what the player finds there.
-2. **Next big step: the real world (Faraway Town) and the night parts.** Night house + the
-   stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36). Faraway by day is not discussed yet.
+### Focus (player, 2026-12-05)
+1. **Polish the dream world (Headspace) sections** as the player plays them, plus the small
+   items below.
+2. **Later: Faraway Town by day** (the next big step, but the player won't reach it for a
+   while). Night house + the stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36).
 
 ### Open items
 - **Widescreen: selective version BUILT in 0.4.42 (versionCode 107), 2026-12-05**, details in
@@ -63,7 +64,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   after. 0.5.9 (player): after the mirror a white 640×480 box stayed over the map: PIXI makes a
   mask renderable again when it is unset, so the clip mask drew itself; now kept
   renderable = false. Checked with a screenshot after closing the mirror (0.5.8's test only
-  read flags). Waiting for the player's test.
+  read flags). Confirmed by the player: mirror, R1 map and hangman (0.5.9, committed de38b03).
 - **World map on the 2nd screen: built in 0.5.5, removed in 0.5.6** (player: not enough value).
   The research stays useful: Omori BlackLetterMap.js draws img/system/blackletter_bg plus
   per-area overlays (switches 23–29 / 900–906, names 30–36); letters = items 850–875 (common
@@ -84,6 +85,37 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   map (0.4.31, `omorids.LOOK_PICTURE`); the player tests it and may want something else there.
 - **Faraway errands** on the day card: skipped for now. Faraway has no quest log; errands exist
   only as ~140 "Q- … (Start) / (End)" switches with dev labels. Revisit once the player is there.
+- **Pause menu in widescreen: BUILT in 0.5.10 (versionCode 120), 2026-12-05** (player: on a
+  wide map the menu should stay wide). Scene_Menu and its pages (Scene_OmoMenuItem / Skill /
+  Equip / Options) keep the size (keepsSize). boxScene: built and run as at 640×480 (create,
+  start, update, stop, terminate under as640, which now also swaps Graphics._boxWidth /
+  _boxHeight), everything but the backdrop in a box at the 640×480 offset, clipped to it (the
+  game keeps a cursor mark just off screen); later addChild calls go into the box. The window
+  layer is moved, not boxed (it clips to its own screen rect: OPTIONS was cut off). Tested from
+  save 6 in memory: menu, EQUIP, POCKET, SKILLS, OPTIONS laid out right, camera unchanged after.
+  Player confirmed: "pause menu works".
+- **MARI's advice (quest log) in widescreen: BUILT in 0.5.12 (versionCode 122), 2026-12-05.**
+  Scene_OmoriQuest went 4:3 and stretched for a frame on exit. Now in keepsSize + boxScene like
+  the pause menu (its windows are direct children, the map snapshot is _backgroundSprite).
+  Checked save 5 in memory: opens centred over the wide map, closes with no stretch frame
+  (screenrecord), camera unchanged. Waiting for the player's test.
+- **Quest replaced by a newer one: BUILT in 0.5.10.** QUESTS showed two BASIL quests (BasilHouse
+  logged + Missing unlogged, with UNLOGGED QUESTS: SHOW); MARI's tracker removes BasilHouse when
+  it logs Missing (both under switch 981). omorids.loadQuestReplaces reads that from the tracker
+  (removeQuest under the same switch as another quest's start → replaced; finds Missing →
+  BasilHouse and Abandoned → Missing). The old quest shows once with UPDATED ("Something new
+  happened. Talk to MARI to update it."), the unlogged one is hidden.
+  0.5.12: player saw two BASIL quests again after MARI logged Missing (BasilHouse's start switch
+  1559 stays ON after its removeQuest). A start-switch-ON quest that a logged quest replaces
+  (following the chain, so Abandoned hides Missing and BasilHouse) is no longer pending. Checked
+  with the player's quest list in memory: one BASIL. Waiting for the player's test.
+- **Area card fade-out: FIXED in 0.5.11 (versionCode 121), 2026-12-05** (player: "seems a bit
+  odd"). The card ("VAST FOREST", picture area_logos, a sprite sheet shown by an autorun event
+  on entering an area) counted as a full-screen scene picture: before 0.5.8 the map switched
+  to 4:3 and back around it, since 0.5.8 it got the dim + frame, which popped off as it faded.
+  omorids.CARD_PICTURE excludes it from scenePictureUp. Recorded with screenrecord walking from
+  PATH TO BASIL (I) into PINWHEEL FOREST WEST (save 5 in memory): the card fades over the wide
+  map. Player: "looks nice".
 - **Small:** sidebars miss `.webm` cutscenes (separate `<video>` element); STRESS OUT (CE913
   `release_stress[5x5]`) on the 2nd screen like RELEASE ENERGY; one tap to open the game's quest
   log / bestiary (`SceneManager.push` on an idle map); save list wrap 1 ↔ 20 could snap.

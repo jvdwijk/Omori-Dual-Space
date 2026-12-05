@@ -283,13 +283,23 @@ private fun ObjectiveStrip(q: Quest, modifier: Modifier = Modifier) {
         Column {
             Text(q.name, color = MainAccent, fontSize = 11.sp, maxLines = 1)
             Text(
-                highlighted(if (q.pending) "Not logged yet. Talk to MARI to log it." else q.text, skin.text),
+                highlighted(
+                    when {
+                        q.pending -> "Not logged yet. Talk to MARI to log it."
+                        q.updated -> UPDATED_HINT
+                        else -> q.text
+                    },
+                    skin.text,
+                ),
                 color = skin.dim, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
+
+/** A logged quest that has moved on (Quest.updated): MARI's line for it is the old one. */
+private const val UPDATED_HINT = "Something new happened. Talk to MARI to update it."
 
 // MARI's quest menu colours (Window_OmoriQuestTypes.drawItem): INCOMPLETE red, COMPLETE green.
 private val QuestOpenRed = Color(0xFFE4320E)
@@ -380,6 +390,7 @@ private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit)
                 )
                 val badge = when {
                     q.pending -> Triple("NEW", Color(0xFFF2C94C), Color.Black)
+                    q.updated -> Triple("UPDATED", Color(0xFFF2C94C), Color.Black)
                     q.main && !q.complete -> Triple("MAIN", MainAccent, Color.Black)
                     else -> null
                 }
@@ -390,6 +401,7 @@ private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit)
             // No short descriptions exist in the game's data ($dataQuests has name + MARI's
             // lines only), and her lines now play on tap, so logged quests show their name only.
             if (q.pending) Text("Not logged yet. Talk to MARI to log it.", color = skin.dim, fontSize = 12.sp)
+            if (q.updated) Text(UPDATED_HINT, color = skin.dim, fontSize = 12.sp)
         }
     }
 }
