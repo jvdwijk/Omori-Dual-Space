@@ -498,6 +498,7 @@ omorids.keepsSize = (scene) => {
     if (typeof Scene_OmoriBlackLetterMap !== "undefined" && scene instanceof Scene_OmoriBlackLetterMap) return true;
     if (scene instanceof Scene_Menu) return true;
     if (typeof Scene_OmoriQuest !== "undefined" && scene instanceof Scene_OmoriQuest) return true;
+    if (typeof Scene_OmoriBestiary !== "undefined" && scene instanceof Scene_OmoriBestiary) return true;
     if (typeof Scene_OmoMenuBase !== "undefined" && scene instanceof Scene_OmoMenuBase) return true;
     if (typeof Scene_OmoBlackLetterMenu !== "undefined" && scene instanceof Scene_OmoBlackLetterMenu) {
         return !(scene._collectionState === 1 && !scene._inert);
@@ -660,6 +661,17 @@ nwcompat.patches.push({
                 addRoot.call(this, clip);
                 box.mask = clip;
                 this._omoridsBox = box;
+                // A few game windows ask their parent (= the scene, before boxing) for things:
+                // POCKET's USE / TOSS box calls this.parent.canUse (crash on any item in a wide
+                // menu, player, 2026-12-05: FOE FACTS!), the photo album this.parent.hasComment /
+                // _legendWindow. Scan of every this.parent.X in Window_/Sprite_ code: only these.
+                for (const n of ["canUse", "hasComment", "_legendWindow"]) {
+                    if (n in box) continue;
+                    Object.defineProperty(box, n, {
+                        configurable: true,
+                        get: () => (typeof this[n] === "function" ? this[n].bind(this) : this[n]),
+                    });
+                }
                 // Later additions (a page's windows, the transferred party window) go in the box too.
                 this.addChild = (c) => (c === this._backgroundSprite || c instanceof ScreenSprite ? addRoot.call(this, c) : box.addChild(c));
                 this.addChildAt = (c, i) => (c === this._backgroundSprite || c instanceof ScreenSprite
@@ -679,6 +691,30 @@ nwcompat.patches.push({
         if (typeof Scene_OmoriQuest === "function") boxScene(Scene_OmoriQuest);
         for (const n of ["Scene_OmoMenuItem", "Scene_OmoMenuSkill", "Scene_OmoMenuEquip", "Scene_OmoMenuOptions"]) {
             if (typeof window[n] === "function") boxScene(window[n]);
+        }
+        // FOE FACTS! (from POCKET or the 2nd screen) boxed too: at 4:3 it left POCKET 4:3 after it
+        // and the map stretched back on closing (2026-12-05). It has no background of its own (its
+        // windows cover 640×480), so the screen it came from shows around it, blurred like the R1 map.
+        if (typeof Scene_OmoriBestiary === "function") {
+            boxScene(Scene_OmoriBestiary);
+            const beCreate = Scene_OmoriBestiary.prototype.create;
+            Scene_OmoriBestiary.prototype.create = function () {
+                beCreate.apply(this, arguments);
+                if (!this._omoridsBoxed) return;
+                // No clip: the foe page clips its picture with its own rectangle mask, and nested in
+                // the box's mask that clip stayed on, so the name and list windows drawn after it
+                // were cut away (only the left page showed). The windows fill 640×480 exactly.
+                const clip = this._omoridsBox.mask;
+                this._omoridsBox.mask = null;
+                if (clip) { clip.renderable = false; clip.visible = false; }
+                if (!SceneManager._backgroundSprite) return;
+                const blur = new PIXI.filters.BlurFilter();
+                blur.blur = 1;
+                blur.padding = 0;
+                this._omoridsBackdrop = SceneManager._backgroundSprite;
+                this._omoridsBackdrop.filters = [blur];
+                Stage.prototype.addChildAt.call(this, this._omoridsBackdrop, 0);
+            };
         }
         if (typeof Scene_OmoBlackLetterMenu !== "undefined") {
             const hmCreate = Scene_OmoBlackLetterMenu.prototype.create;
@@ -799,7 +835,7 @@ nwcompat.patches.push({
             // reaches below the bottom edge; player, 2026-12-05). Otherwise only top and bottom, under
             // the pictures (lighting layers stretch over the full width).
             let sides = g._sides;
-            if (sides === null || Graphics.frameCount % 5 === 0) sides = omorids.scenePictureUp();
+            if (sides === null || Graphics.frameCount % 5 === 0) sides = omorids.scenePictureUp() || omorids.sceneVideoUp(this);
             if (sides === g._sides) return;
             g._sides = sides;
             this.removeChild(g);
@@ -822,8 +858,20 @@ nwcompat.patches.push({
         // around the 640×480 picture dimmed to 40% brightness, and a frame in the game's window skin
         // (background off) round the picture, like the R1 map (player's pick, 2026-12-05, the
         // floating mirror in FOREST PLAYGROUND). Over the pictures, under the screen fades.
+        // Cutscene videos (ysp.VideoPlayer: a sprite at 0,0 in the spriteset's _videosContainer, at
+        // the video's own 640×480 size) sat in the left 640 px of a wide map: moved to the middle
+        // and framed like a scene picture.
+        omorids.sceneVideoUp = (ss) => {
+            const vc = ss && ss._videosContainer;
+            return !!vc && vc.children.some((v) => v.visible && v.width >= 600 && v.height >= 400);
+        };
         omorids.updatePictureFrame = (ss) => {
-            if (ss._omoridsPicUp === undefined || Graphics.frameCount % 5 === 0) ss._omoridsPicUp = omorids.scenePictureUp();
+            if (ss._videosContainer) {
+                const o = omorids.isWide() ? omorids.wideOffset() : { x: 0, y: 0 };
+                ss._videosContainer.x = o.x;
+                ss._videosContainer.y = o.y;
+            }
+            if (ss._omoridsPicUp === undefined || Graphics.frameCount % 5 === 0) ss._omoridsPicUp = omorids.scenePictureUp() || omorids.sceneVideoUp(ss);
             const on = omorids.isWide() && !omorids.mapLetterboxed() && ss._omoridsPicUp;
             let c = ss._omoridsPicFrame;
             // Pictures clipped to the frame meanwhile: a sprite sheet picture (more frames to its
@@ -1003,6 +1051,22 @@ nwcompat.patches.push({
                 win.y = 28 + i * (win.height + 1);
                 this._fileWindows[i] = win;
                 this.addChild(win);
+            }
+        };
+        // Wrapping 20 → 1 (or 1 → 20) scrolled the whole list 28 px a frame (updatePlacement):
+        // jump straight to where that scrolling ends.
+        const updateCursor = Scene_OmoriFile.prototype.updateSaveIndexCursor;
+        Scene_OmoriFile.prototype.updateSaveIndexCursor = function () {
+            // Also the jump to the latest slot when the list opens (a slow scroll down to slot 15).
+            const prev = this._omoridsIndex;
+            const wrapped = prev === undefined || Math.abs(this._saveIndex - prev) > 1;
+            this._omoridsIndex = this._saveIndex;
+            updateCursor.apply(this, arguments);
+            if (!wrapped) return;
+            for (let n = 0; n < 400; n++) {
+                const step = this.isOutOfBounds();
+                if (!step) break;
+                for (const win of this._fileWindows) win.y += step;
             }
         };
         Scene_OmoriFile.prototype.onCommandWindowOk = function () {
@@ -1657,6 +1721,19 @@ omorids.playQuestLine = (id) => {
     if (!keys || !keys.length) return false;
     omorids.showQuestLine(keys[0]);
     omorids.questLineQueue = keys.slice(1);
+    return true;
+};
+// One tap on the 2nd screen opens the game's own screen on top (player, 2026-12-05): "quest" =
+// MARI's advice (what her events push), "foes" = FOE FACTS! (what using the book, item 128, does
+// from POCKET). Same rule as her lines: only on the map while the player is free.
+omorids.openGameScreen = (kind) => {
+    if (!omorids.canTalkToMari()) return false;
+    let scene = null;
+    if (kind === "quest" && typeof Scene_OmoriQuest === "function") scene = Scene_OmoriQuest;
+    if (kind === "foes" && typeof Scene_OmoriBestiary === "function" && $gameParty.hasItem($dataItems[128])) scene = Scene_OmoriBestiary;
+    if (!scene) return false;
+    SoundManager.playOk();
+    SceneManager.push(scene);
     return true;
 };
 // One quest line as a normal message. The lines end in \^ ("close without waiting"): in MARI's

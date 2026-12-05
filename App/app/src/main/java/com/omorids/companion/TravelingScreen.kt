@@ -136,7 +136,7 @@ fun TravelingScreen(
                     }
                     TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
                     TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack, s.gear, s.equipPreview, onGear)
-                    TravelTab.FOES -> s.foes?.let { FoesPanel(it) }
+                    TravelTab.FOES -> s.foes?.let { FoesPanel(it, s.canTalk) { onQuestLine(SCREEN_PREFIX + "foes") } }
                 }
             }
         }
@@ -298,6 +298,9 @@ private fun ObjectiveStrip(q: Quest, modifier: Modifier = Modifier) {
     }
 }
 
+/** onQuestLine id prefix that opens a game screen on top instead (omorids.openGameScreen). */
+internal const val SCREEN_PREFIX = "screen:"
+
 /** A logged quest that has moved on (Quest.updated): MARI's line for it is the old one. */
 private const val UPDATED_HINT = "Something new happened. Talk to MARI to update it."
 
@@ -324,7 +327,7 @@ private fun QuestsPanel(quests: List<Quest>, menu: QuestMenuText?, canTalk: Bool
     }
     val done = quests.filter { it.complete }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item(key = "header") { MariHeader(menu?.header?.ifBlank { null } ?: "MARI'S ADVICE", canTalk, quests.any { !it.pending }) }
+        item(key = "header") { MariHeader(menu?.header?.ifBlank { null } ?: "MARI'S ADVICE", canTalk, quests.any { !it.pending }) { onQuestLine(SCREEN_PREFIX + "quest") } }
         if (quests.isEmpty()) {
             item(key = "empty") { GameWindow(Modifier.fillMaxWidth()) { Text("No quests in this world yet.", color = skin.dim, fontSize = 13.sp) } }
         }
@@ -340,16 +343,18 @@ private fun QuestsPanel(quests: List<Quest>, menu: QuestMenuText?, canTalk: Bool
 }
 
 @Composable
-private fun MariHeader(title: String, canTalk: Boolean, anyLogged: Boolean) {
+private fun MariHeader(title: String, canTalk: Boolean, anyLogged: Boolean, onOpen: () -> Unit) {
     val skin = LocalSkin.current
-    GameWindow(Modifier.fillMaxWidth(), padding = 7.dp) {
+    // Tap → her own quest list on the top screen (omorids.openGameScreen).
+    val tappable = canTalk && anyLogged
+    GameWindow(Modifier.fillMaxWidth().then(if (tappable) Modifier.clickable { onOpen() } else Modifier), padding = 7.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MariFace(Modifier.size(52.dp))
             Column {
                 Text(title, color = skin.text, fontSize = 16.sp)
                 if (anyLogged) {
                     Text(
-                        if (canTalk) "Tap a quest to hear MARI's advice." else "MARI can talk once you're free to walk.",
+                        if (canTalk) "Tap a quest to hear MARI's advice, or here to open her list." else "MARI can talk once you're free to walk.",
                         color = skin.dim, fontSize = 11.sp,
                     )
                 }

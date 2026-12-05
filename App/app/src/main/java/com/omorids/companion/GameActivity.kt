@@ -164,8 +164,11 @@ class GameActivity : ComponentActivity() {
             webView?.evaluateJavascript("window.omorids && omorids.useSnack($item, $actor)", null)
         }
         // Tap on a logged quest: MARI says her line for it on the top screen (when the player is free).
+        // SCREEN_PREFIX + "quest" / "foes" instead opens MARI's advice / FOE FACTS! on the top screen.
         val onQuestLine: (String) -> Unit = { id ->
-            webView?.evaluateJavascript("window.omorids && omorids.playQuestLine(${org.json.JSONObject.quote(id)})", null)
+            val js = if (id.startsWith(SCREEN_PREFIX)) "omorids.openGameScreen(${org.json.JSONObject.quote(id.removePrefix(SCREEN_PREFIX))})"
+            else "omorids.playQuestLine(${org.json.JSONObject.quote(id)})"
+            webView?.evaluateJavascript("window.omorids && $js", null)
         }
         // Is the companion's BATTLE page on screen? If not, the game shows its own battle
         // buttons on the top screen again (omorids.js 3b3).

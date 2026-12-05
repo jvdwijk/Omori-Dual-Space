@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-05): 0.5.12, versionCode 122** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-05): 0.5.16, versionCode 126** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -116,9 +116,32 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   omorids.CARD_PICTURE excludes it from scenePictureUp. Recorded with screenrecord walking from
   PATH TO BASIL (I) into PINWHEEL FOREST WEST (save 5 in memory): the card fades over the wide
   map. Player: "looks nice".
-- **Small:** sidebars miss `.webm` cutscenes (separate `<video>` element); STRESS OUT (CE913
-  `release_stress[5x5]`) on the 2nd screen like RELEASE ENERGY; one tap to open the game's quest
-  log / bestiary (`SceneManager.push` on an idle map); save list wrap 1 ↔ 20 could snap.
+- **Cutscene videos in widescreen: FIXED in 0.5.13 (versionCode 123), 2026-12-05.** The old note
+  ("sidebars miss .webm cutscenes, separate <video> element") was wrong: ysp.VideoPlayer draws a
+  PIXI sprite into the spriteset's _videosContainer, so BLUR already copies it. The real gap: the
+  sprite sits at 0,0 at its 640×480 size, i.e. in the left part of a wide map. The container now
+  moves by wideOffset and omorids.sceneVideoUp gives it the scene-picture dim + frame (and side
+  bars on letterboxed maps). Checked on map 92 with whitespace_something.webm muted: centred,
+  framed, frame gone after stopVideoById. Waiting for a real video scene in play.
+- **Open MARI's advice / FOE FACTS! from the 2nd screen: BUILT in 0.5.13.** QUESTS: tap MARI's
+  header. FOE FACTS!: "OPEN ON TOP SCREEN" under the FILED count. omorids.openGameScreen pushes
+  Scene_OmoriQuest / Scene_OmoriBestiary (the book needs item 128), only while canTalkToMari (map,
+  free to walk). Checked (save 5 in memory): quest log opens wide, FOE FACTS! opens 4:3 like from
+  POCKET, both return to the wide map.
+- **POCKET crash in widescreen: FIXED in 0.5.14 (versionCode 124), 2026-12-05** (player: crash on
+  FOE FACTS! from POCKET, "this.parent.canUse is not a function"; since 0.5.10, any item). The
+  USE / TOSS box asks its parent (the scene before boxing) canUse. The box now passes canUse,
+  hasComment and _legendWindow through to the scene (scan of every this.parent.X in Window_/Sprite_
+  code: only these). Checked: the same onItemListOk call, then USE opens FOE FACTS!.
+- **FOE FACTS! in widescreen: BUILT in 0.5.16 (versionCode 126).** At 4:3 it left POCKET 4:3 after
+  it and the map stretched back on closing. Now keepsSize + boxScene, the screen it came from
+  blurred behind it, and the box's clip removed: the foe page's own rectangle mask nested inside
+  it kept clipping, so only the left page showed (0.5.15). Checked: from POCKET (back to a wide
+  POCKET) and from the 2nd screen, foe picture in place.
+- **Save list jump: FIXED in 0.5.13.** updatePlacement scrolled 28 px a frame, so wrapping 1 ↔ 20
+  (or opening on a late latest slot) slid through the list. Any jump of more than one slot now
+  lands at once (same end position). Checked: 1 → 20 and 20 → 1 within one frame.
+- **Small:** STRESS OUT (CE913 `release_stress[5x5]`) on the 2nd screen like RELEASE ENERGY.
 
 ### On hold / decided against
 - **Photo album:** on hold; some late-game photos shouldn't surface on a 2nd screen. Discuss first.

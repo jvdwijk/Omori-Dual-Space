@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
  * battle sprite, and the party's notes about it. Never shows foes the player hasn't met.
  */
 @Composable
-internal fun FoesPanel(facts: FoeFacts) {
+internal fun FoesPanel(facts: FoeFacts, canOpen: Boolean = false, onOpen: () -> Unit = {}) {
     val skin = LocalSkin.current
     if (facts.foes.isEmpty()) {
         GameWindow(Modifier.fillMaxWidth()) {
@@ -58,6 +58,11 @@ internal fun FoesPanel(facts: FoeFacts) {
             Column {
                 Text("${facts.foes.size} / ${facts.total} FILED", color = skin.dim, fontSize = 11.sp,
                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+                // The game's own FOE FACTS! on the top screen (what using the book from POCKET does).
+                if (canOpen) {
+                    Text("OPEN ON TOP SCREEN", color = skin.text, fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { onOpen() }.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
+                }
                 LazyColumn {
                     items(facts.foes, key = { it.id }) { f ->
                         val on = f.id == foe.id
