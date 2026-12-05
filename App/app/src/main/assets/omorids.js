@@ -1522,10 +1522,23 @@ nwcompat.patches.push({
             this._omoridsPartyUp = false;
             return hideParty.apply(this, arguments);
         };
+        // SKILL / SNACK / TOY list up (it slides in from below the screen into the bar's bottom
+        // spot): bar up to H − 140 like the game's own spot above the buttons, and back down
+        // when the list leaves (player, 2026-12-05). Only with the buttons on the 2nd screen:
+        // otherwise the game places the bar itself.
+        const listUp = (scene) => [scene._skillWindow, scene._itemWindow].some(
+            (w) => w && w.visible && w.isOpen() && w.y < Graphics.height - 20);
         const battleUpdate = Scene_Battle.prototype.update;
         Scene_Battle.prototype.update = function () {
             battleUpdate.apply(this, arguments);
-            if (!this._omoridsPartyUp) return;
+            const list = omorids.commandsOnSecondScreen() && listUp(this);
+            if (list !== !!this._omoridsListUp) {
+                this._omoridsListUp = list;
+                const second = omorids.commandsOnSecondScreen();
+                moveBar(this, Graphics.height - (list || (this._omoridsPartyUp && !second) ? 140 : 56));
+                return;
+            }
+            if (list || !this._omoridsPartyUp) return;
             const second = omorids.commandsOnSecondScreen();
             if (second === this._omoridsSecond) return;
             this._omoridsSecond = second;
@@ -2238,6 +2251,51 @@ nwcompat.patches.push({
                     frames: animation.frames,
                     flashes: (animation.timings || []).filter((t) => t.flashScope === 2)
                         .map((t) => ({ frame: t.frame, color: t.flashColor, duration: t.flashDuration })),
+                }));
+            } catch (e) {}
+        };
+    },
+});
+
+// ── 3p. Attack / skill effects on the 2nd screen ─────────────────────────────
+// Roadmap (player, 2026-12-04): the battle animations the top screen plays on a foe or friend
+// (OMORI BASIC ATTACK, KEL BASIC ATTACK, enemy hits "ATTACK SOLID" on a friend's face box, skill
+// effects…) also play on the 2nd screen, over a card of who got hit. Hooked at
+// Game_Battler.startAnimation, called once per target with the battler itself (checked live:
+// foe hits target a Sprite_Enemy child, friend hits a Sprite_BattleFaceAnimation, which has no
+// link back to its actor). Full-screen ones (position 3: RELEASE ENERGY…) keep 3m's route.
+// Rate = Yanfly.Param.AnimationRate (4), like Sprite_Animation.setupRate.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-battle-hits",
+    patch: () => {
+        if (!window.omoridsNative || !omoridsNative.battleHit) return;
+        const start = Game_Battler.prototype.startAnimation;
+        Game_Battler.prototype.startAnimation = function (animationId, mirror, delay) {
+            start.apply(this, arguments);
+            try {
+                const a = $dataAnimations[animationId];
+                if (!a || a.position === 3 || !a.frames || !a.frames.length || !$gameParty.inBattle()) return;
+                // Only a foe's attack on a friend (player, 2026-12-05): hits on foes are left to
+                // the top screen, the 2nd screen already has the follow-up bubbles then.
+                const subject = BattleManager._subject;
+                if (this.isEnemy() || !subject || !subject.isEnemy()) return;
+                const enemy = false;
+                omoridsNative.battleHit(JSON.stringify({
+                    id: a.id,
+                    sheet1: a.animation1Name ? "img/animations/" + a.animation1Name : "",
+                    sheet2: a.animation2Name ? "img/animations/" + a.animation2Name : "",
+                    position: a.position,
+                    rate: (window.Yanfly && Yanfly.Param && Yanfly.Param.AnimationRate) || 4,
+                    delay: delay || 0,
+                    mirror: !!mirror,
+                    speed: omorids.appliedSpeed || 1,
+                    frames: a.frames,
+                    flashes: [],
+                    target: enemy ? "enemy" : "actor",
+                    index: enemy ? this.index() : -1,
+                    actorId: enemy ? 0 : this.actorId(),
                 }));
             } catch (e) {}
         };

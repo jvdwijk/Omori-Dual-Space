@@ -184,7 +184,7 @@ class GameActivity : ComponentActivity() {
             }
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
-        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget, omorids.animation, omorids.encounter).also { it.show() }
+        companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget, omorids.animation, omorids.encounter, omorids.hits).also { it.show() }
     }
 
     /**

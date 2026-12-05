@@ -20,8 +20,31 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
    discuss what the 2nd screen should do there, then test it in-game.
 
 Roadmap items (player, 2026-12-04):
-- **Attack / skill effects on the 2nd screen.** The battle animations the top screen plays
-  (attacks, some skills) shown on the 2nd screen too, e.g. over the target's card.
+- **Attack / skill effects on the 2nd screen. BUILT in 0.4.38 (versionCode 103), 2026-12-05.**
+  The battle animations the top screen plays (attacks, some skills) shown on the 2nd screen too.
+  omorids.js 3p wraps `Game_Battler.prototype.startAnimation` (per target battler: foe hits land
+  on a child of Sprite_Enemy, friend hits on Sprite_BattleFaceAnimation with no actor link, so
+  the battler is the only reliable hook) and sends every non-full-screen animation (position ≠ 3)
+  to `omoridsNative.battleHit` with target "enemy"/"actor", index and actorId. The bridge keeps
+  the last 6 s (max 12) in `hits`; `HitOverlay` shows a card per target (foe sprite or friend
+  face + name, at most 4 side by side, centred) with the same cells played by
+  `BattleAnimOverlay(onCard = true)` (sized to the card, head / centre / feet, random flip and
+  tilt only). A card goes 18 frames after its animation ends. **Verified on device** (save 2 in
+  memory, troop 14): face cards for KEL and OMORI when the foe hit them, Forest Bunny cards with
+  OMORI's slash and KEL's ball hit.
+  **0.4.39 (versionCode 104), 2026-12-05: foe attacks only.** Player: hits on foes aren't wanted
+  here (the follow-up bubbles already fill the screen then), but the foe's attack on a friend is
+  (the bunny hitting a friend, face reacting). omorids.js 3p now sends only when the target is a
+  friend and `BattleManager._subject` is a foe (so heals/snacks on friends don't show either).
+  **Verified on device:** HERO's card when the bunny attacked, no cards during follow-ups.
+- **Energy bar over the SKILL / SNACK / TOY list. FIXED in 0.4.40 (versionCode 105), 2026-12-05.**
+  Player: the game's list on the top screen went under our energy bar. Cause: with BATTLE BUTTONS
+  = 2ND SCREEN we park the bar at H − 56 (y 424); the game slides `_skillWindow` /
+  `_itemWindow` (snacks and toys) in to y 415, and the bar sprite is drawn above the window layer.
+  Fix (player picked option 1 of 3): while either list is visible and on screen (y < H − 20), the
+  bar slides up to H − 140 (y 340, the game's own spot above the buttons, same
+  Object_Movement slide), back to 424 when the list leaves. **Verified on device:** 424 → 340
+  with SKILL open (whole list readable under the bar) → 424 on B; same with the snack list.
 - **Speed tier on tap. BUILT in 0.4.37 (versionCode 102), 2026-12-05.** Tapping the speed
   badge (top-right of the top screen, only shown while fast-forward is on) calls
   `omorids.nextFastSpeed()`: next of X1.5 / X2 / X3 / X4, X4 wraps to X1.5, stored in

@@ -78,7 +78,14 @@ data class BattleAnim(
     val flashes: List<AnimFlash>,
     /** System.nanoTime() when it arrived: playback counts from here, so it never replays. */
     val receivedAt: Long = System.nanoTime(),
-)
+    /** Who it plays on (omorids.js 3p): "enemy" (troop [targetIndex]) / "actor" ([targetActor]); "" = full screen. */
+    val target: String = "",
+    val targetIndex: Int = -1,
+    val targetActor: Int = 0,
+) {
+    /** Game frames from arrival to the end of the animation (its delay included). */
+    val lengthFrames: Float get() = delay + frames.size * rate.toFloat()
+}
 /** A screen flash at [frame]: RGBA (A = strength 0–255), fading over [duration] game frames. */
 data class AnimFlash(val frame: Int, val color: IntArray, val duration: Int)
 
@@ -327,7 +334,23 @@ class OmoriDsBridge(
 
     @JavascriptInterface
     fun battleAnimation(json: String) {
-        val o = try { JSONObject(json) } catch (e: Exception) { return }
+        _animation.value = parseAnim(json) ?: return
+    }
+
+    private val _hits = MutableStateFlow<List<BattleAnim>>(emptyList())
+    /** Attack / skill animations on single foes or friends (omorids.js 3p), newest last. */
+    val hits: StateFlow<List<BattleAnim>> = _hits
+
+    @JavascriptInterface
+    fun battleHit(json: String) {
+        val a = parseAnim(json) ?: return
+        // Keep the last few seconds only; the overlay drops what has finished playing.
+        val cutoff = System.nanoTime() - 6_000_000_000L
+        _hits.value = (_hits.value.filter { it.receivedAt > cutoff } + a).takeLast(12)
+    }
+
+    private fun parseAnim(json: String): BattleAnim? {
+        val o = try { JSONObject(json) } catch (e: Exception) { return null }
         val frames = o.optJSONArray("frames")?.let { fa ->
             List(fa.length()) { f ->
                 val cells = fa.optJSONArray(f)
@@ -336,8 +359,8 @@ class OmoriDsBridge(
                     FloatArray(8) { k -> cell?.optDouble(k, 0.0)?.toFloat() ?: 0f }
                 }
             }
-        } ?: return
-        _animation.value = BattleAnim(
+        } ?: return null
+        return BattleAnim(
             seq = ++animSeq,
             sheet1 = o.optString("sheet1"), sheet2 = o.optString("sheet2"),
             position = o.optInt("position"), rate = o.optInt("rate", 4).coerceAtLeast(1),
@@ -348,6 +371,7 @@ class OmoriDsBridge(
                 val c = t.optJSONArray("color")
                 AnimFlash(t.optInt("frame"), IntArray(4) { k -> c?.optInt(k) ?: 0 }, t.optInt("duration"))
             },
+            target = o.optString("target"), targetIndex = o.optInt("index", -1), targetActor = o.optInt("actorId"),
         )
     }
 

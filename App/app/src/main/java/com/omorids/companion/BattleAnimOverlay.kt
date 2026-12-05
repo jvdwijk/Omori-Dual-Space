@@ -34,7 +34,7 @@ private const val STAGE_H = 480f
  * (player's wish): a random flip, a small shift, tilt and size change. Gone when it ends.
  */
 @Composable
-fun BattleAnimOverlay(anim: BattleAnim) {
+fun BattleAnimOverlay(anim: BattleAnim, onCard: Boolean = false) {
     val img1 = rememberGameImage(anim.sheet1.ifEmpty { null })
     val img2 = rememberGameImage(anim.sheet2.ifEmpty { null })
     val look = remember(anim.seq) {
@@ -64,23 +64,38 @@ fun BattleAnimOverlay(anim: BattleAnim) {
     Canvas(Modifier.fillMaxSize()) {
         // No dim: the hits play straight over the battle page (player, 2026-12-04).
         if (gameFrame < 0) return@Canvas
-        val s = minOf(size.width / STAGE_W, size.height / STAGE_H)
-        val ox = (size.width - STAGE_W * s) / 2
-        val oy = (size.height - STAGE_H * s) / 2
-        // Where the animation sits on the 640×480 stage: screen centre for full-screen ones,
-        // else head / centre / feet height in the middle.
-        val (ax, ay) = when (anim.position) {
-            0 -> 320f to 160f
-            2 -> 320f to 330f
-            else -> 320f to 240f
-        }
         val fi = floor(gameFrame / anim.rate).toInt()
         val mirror = anim.mirror xor look.flip
+        // On a target card (omorids.js 3p): centred on the card, sized so a 192-px cell about
+        // fills it, head / centre / feet like the game; no random shift, only flip and tilt.
+        // Otherwise on the 640×480 stage fitted to the screen.
+        val tx: Float
+        val ty: Float
+        val sc: Float
+        if (onCard) {
+            sc = minOf(size.width, size.height) / 210f
+            tx = size.width / 2
+            ty = size.height / 2 + when (anim.position) { 0 -> -0.28f; 2 -> 0.28f; else -> 0f } * size.height
+        } else {
+            val s = minOf(size.width / STAGE_W, size.height / STAGE_H)
+            val ox = (size.width - STAGE_W * s) / 2
+            val oy = (size.height - STAGE_H * s) / 2
+            // Where the animation sits on the stage: screen centre for full-screen ones, else
+            // head / centre / feet height in the middle.
+            val (ax, ay) = when (anim.position) {
+                0 -> 320f to 160f
+                2 -> 320f to 330f
+                else -> 320f to 240f
+            }
+            sc = s
+            tx = ox + (ax + look.dx) * s
+            ty = oy + (ay + look.dy) * s
+        }
         if (fi in anim.frames.indices) {
             withTransform({
-                translate(ox + (ax + look.dx) * s, oy + (ay + look.dy) * s)
+                translate(tx, ty)
                 rotate(look.rotation, pivot = Offset.Zero)
-                scale(s * look.scale, s * look.scale, pivot = Offset.Zero)
+                scale(sc * look.scale, sc * look.scale, pivot = Offset.Zero)
             }) {
                 for (cell in anim.frames[fi]) drawCell(cell, img1, img2, mirror)
             }

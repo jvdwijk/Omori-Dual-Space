@@ -63,6 +63,7 @@ class CompanionPresentation(
     private val onTarget: (String, Int) -> Unit,
     private val battleAnim: StateFlow<BattleAnim?>,
     private val encounter: StateFlow<Encounter?>,
+    private val hits: StateFlow<List<BattleAnim>>,
 ) : Presentation(activity, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +71,7 @@ class CompanionPresentation(
         val view = ComposeView(context).apply {
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
-            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget, battleAnim, encounter) }
+            setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget, battleAnim, encounter, hits) }
         }
         setContentView(view)
     }
@@ -103,10 +104,12 @@ private fun CompanionScreen(
     onTarget: (String, Int) -> Unit,
     animationFlow: StateFlow<BattleAnim?>,
     encounterFlow: StateFlow<Encounter?>,
+    hitsFlow: StateFlow<List<BattleAnim>>,
 ) {
     val s by stateFlow.collectAsState()
     val animation by animationFlow.collectAsState()
     val encounter by encounterFlow.collectAsState()
+    val hits by hitsFlow.collectAsState()
     val picture by pictureFlow.collectAsState()
     val map by mapFlow.collectAsState()
     val backlogOpen by backlogFlow.collectAsState()
@@ -198,6 +201,8 @@ private fun CompanionScreen(
         // RELEASE ENERGY's hits (a mirrored battle animation), over the battle screen.
         val a = animation
         if (a != null && context == Ctx.BATTLE) androidx.compose.runtime.key(a.seq) { BattleAnimOverlay(a) }
+        // Attack and skill effects on target cards (omorids.js 3p).
+        if (context == Ctx.BATTLE) HitOverlay(hits, lastBattle)
         // The game's battle encounter transition (omorids.js 3n), over everything.
         EncounterOverlay(encounter, context == Ctx.BATTLE)
     }
