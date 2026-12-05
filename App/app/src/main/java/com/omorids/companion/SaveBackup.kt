@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Save backup / restore (PLAN 11.19). OMORI has no Steam Cloud (not in its store features; its
+ * Save backup / restore (PLAN: Save backup / restore). OMORI has no Steam Cloud (not in its store features; its
  * Steam plugin's cloud calls are never used), so saves only live in www/save on this device.
  * Back up = copy the game's save files into a new "OMORI saves <date time>" folder inside a
  * folder the player picks (Downloads, a USB stick, a Drive/OneDrive folder...). The files are

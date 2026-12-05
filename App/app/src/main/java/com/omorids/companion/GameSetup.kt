@@ -4,7 +4,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * First-run setup helpers (PLAN item N). Everything here reads the player's own install; nothing
+ * First-run setup helpers (PLAN: setup screen). Everything here reads the player's own install; nothing
  * from the game ships with the app. Root is only used when the player has it and only for:
  * copying OMORI out of DroidDeck's private folder, and reading the key from DroidDeck's Steam
  * data. Without root: the game folder is found in shared storage, the key comes from a copied

@@ -2676,7 +2676,7 @@ nwcompat.patches.push({
     },
 });
 
-// 3n. Achievements (PLAN 11.9). The list comes from Steam's own schema, cached by the app
+// 3n. Achievements (PLAN: Steam achievements). The list comes from Steam's own schema, cached by the app
 //     (AchievementList.kt); icons are served from the app's cache at omorids-ach/<file>.
 //     a) Re-unlocks: OMORI calls $gameSystem.unlockAchievement whenever a condition is met;
 //        nwcompat only stays quiet for ids in its own save. With OPTIONS → ACHIEVEMENT POPUPS:

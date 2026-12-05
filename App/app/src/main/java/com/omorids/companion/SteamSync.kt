@@ -6,7 +6,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Steam achievement sync (PLAN 11.9). Achievements OMORI unlocks in Omori Dual Space are only
+ * Steam achievement sync (PLAN: Steam achievements). Achievements OMORI unlocks in Omori Dual Space are only
  * recorded in www/save/nwcompat.json (nwcompat's Steam stand-in; there is no Steam on Android).
  * With root and OMORI installed in DroidDeck (which runs real Steam: checked 2026-12-02,
  * Steam starts and knows all 84 achievements), the app hands that list to DroidDeck's copy:

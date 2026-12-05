@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Setup (PLAN item N): checks everything by itself and offers one action per missing piece.
+ * Setup (PLAN: setup screen): checks everything by itself and offers one action per missing piece.
  *  1. Storage access (a system switch, no root).
  *  2. OMORI's www: found in shared storage automatically; if not, with root and OMORI in
  *     DroidDeck → "Copy OMORI from DroidDeck"; otherwise how to copy it from a PC.
@@ -230,7 +230,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         }
     }
 
-    // Steam achievements (PLAN 11.9): the ones OMORI unlocked here, handed to DroidDeck's copy
+    // Steam achievements (PLAN: Steam achievements): the ones OMORI unlocked here, handed to DroidDeck's copy
     // (which has real Steam) whenever this screen opens. Root is only asked when there is
     // something to send.
     var steamLocal by remember { mutableStateOf<List<String>>(emptyList()) }

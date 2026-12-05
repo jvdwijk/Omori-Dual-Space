@@ -36,7 +36,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The app as its own Steam client for OMORI's achievements (PLAN 11.9; read + write tested in
+ * The app as its own Steam client for OMORI's achievements (PLAN: Steam achievements; read + write tested in
  * 0.4.3/0.4.4). Sign in once with a QR code approved in the Steam phone app; the login token is
  * kept encrypted with an Android Keystore key (never leaves the device, never logged).
  * [sync] sends only achievements OMORI itself unlocked in this app (save/nwcompat.json) that
