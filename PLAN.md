@@ -22,8 +22,12 @@ the player's OMORI in a WebView on the top screen, companion on the bottom scree
 Roadmap items (player, 2026-12-04):
 - **Attack / skill effects on the 2nd screen.** The battle animations the top screen plays
   (attacks, some skills) shown on the 2nd screen too, e.g. over the target's card.
-- **Speed tier on tap.** With speed-up on, tapping the speed amount (2x, 4x…) moves to the next
-  tier: 1.5x > 2x > … > highest, then back to 1.5x.
+- **Speed tier on tap. BUILT in 0.4.37 (versionCode 102), 2026-12-05.** Tapping the speed
+  badge (top-right of the top screen, only shown while fast-forward is on) calls
+  `omorids.nextFastSpeed()`: next of X1.5 / X2 / X3 / X4, X4 wraps to X1.5, stored in
+  config.rpgsave like OPTIONS → FAST FORWARD; the badge follows via speedApplied, a short
+  press-scale on tap. **Verified on device** (title screen, R2 on, 4 taps on the badge):
+  1.5 → 2 → 3 → 4, saved each time; ended on the player's own X4.
 - **Look-at views may change later.** Looking at a drawing, sign, photo, mirror, telescope view
   or area logo keeps the map for now (0.4.31, `omorids.LOOK_PICTURE`); the player tests them
   like this first and may want the logo (or something else) there later.

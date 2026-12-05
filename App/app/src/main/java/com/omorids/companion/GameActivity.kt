@@ -60,6 +60,13 @@ class GameActivity : ComponentActivity() {
                 setColor(0xAA000000.toInt())
             }
             visibility = View.GONE
+            // Tap: next speed tier, 1.5× → 2× → 3× → 4× → 1.5× (omorids.nextFastSpeed).
+            setOnClickListener { v ->
+                v.animate().scaleX(0.85f).scaleY(0.85f).setDuration(70).withEndAction {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+                }.start()
+                webView?.evaluateJavascript("window.omorids && omorids.nextFastSpeed && omorids.nextFastSpeed()", null)
+            }
         }
         omorids = OmoriDsBridge(
             pad,

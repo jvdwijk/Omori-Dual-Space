@@ -103,6 +103,15 @@ omorids.FAST_SPEEDS = [1.5, 2, 3, 4];
 omorids.FAST_LABELS = ["X1.5", "X2", "X3", "X4"];
 omorids.FAST_DEFAULT = 1;
 omorids.fastIndex = () => omorids.option("omoridsFastForward");
+/**
+ * Tap on the speed badge (player, 2026-12-04): next tier, X4 wraps to X1.5. Stored like the
+ * OPTIONS entry (config.rpgsave), so the menu shows the same choice. The speed loop picks it
+ * up next frame, and the badge follows through speedApplied.
+ */
+omorids.nextFastSpeed = () => {
+    ConfigManager.omoridsFastForward = (omorids.fastIndex() + 1) % omorids.FAST_SPEEDS.length;
+    try { ConfigManager.save(); } catch (e) {}
+};
 omorids.appliedSpeed = 1;
 omorids.reportedSpeed = 1;
 /** `toggle` > 1 means R2 fast-forward is on (from the native side). */
