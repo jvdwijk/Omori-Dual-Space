@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-05): 0.4.40, versionCode 105.** Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-05): 0.5.1, versionCode 111** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -21,11 +21,18 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
    stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36). Faraway by day is not discussed yet.
 
 ### Open items
-- **Widescreen: stretch the game to 16:9.** The game renders 640×480 (1440×1080 on the
-  1920×1080 top screen, 240 px bars each side). Sidebars (blur / world / black + clock) are
-  built; real widescreen (e.g. 854×480 via Graphics / YEP_CoreEngine) isn't researched.
-  Risk: OMORI's menus, battle UI, pictures and cutscenes are placed for 640 px, small maps would
-  show their edges. Check first whether a community widescreen mod exists.
+- **Widescreen: selective version BUILT in 0.4.42 (versionCode 107), 2026-12-05**, details in
+  section 4 (1h). The 0.4.41 version made every scene wide; the player's test found the title
+  boxed in, the option only working after a restart, the next room showing beside Basil's house,
+  the hangman pickup looking wrong and the night-door sprite showing below the edge: OMORI's
+  content is made for 640×480. So now only battles, open maps, the title (0.4.43), the boot splashes and the save / load
+  screen (0.5.1) are wide. Waiting for the
+  player's test. Still to discuss: the hangman puzzle and the global map you pick up.
+  The player looked through all seven title looks with a temporary Y switch (0.4.44–0.5.0):
+  approved; the switch was removed in 0.5.1.
+  Research notes: existing mods give no usable code (mods.one "Omori Widescreen" page wouldn't
+  load; NotKurator/Omori-FullScreenFix has no source and forbids changes; Plus-Cloud/OmoriDS, another
+  Thor app with 960×540, has no license).
 - **Mods via OneLoader.** Player wants story / mechanics mods (REVERIE, THE DREAMER, AUTUMN BREAK,
   NEMURI, CEP, Customisable Difficulty). nwcompat supports OneLoader (fifomori's "Enable
   OneLoader": `index-oneloader.html`); limits: zipped mods must be unzipped, some XHR asset
@@ -135,7 +142,34 @@ encounter transition and for achievements).
   update. Suspended time doesn't count towards playtime.
 - **1b** Fast forward on R2 (X1.5 / X2 / X3 / X4 from OPTIONS; tap the badge to step through).
   Forced 1× in minigames (BlackJack, PetRocks, Snake, SpaceInvader) and map QTEs.
-- **1c** Sidebars (BLUR / WORLD / BLACK) + clock & battery.
+- **1c** Sidebars (BLUR / WORLD / BLACK) + clock & battery; both hidden while the game is wide.
+- **1h** Widescreen (own option WIDESCREEN: OFF / ON since 0.4.42; 0.4.41's SIDEBARS: WIDESCREEN
+  is migrated to ON + BLUR). 960×540 = 2× on the 1080p screen, only where it adds something:
+  battles, boot + splash logos, the title screen (0.4.43), save / load (0.5.1), and maps with one room of at least 30×17 tiles (`omorids.mapCanBeWide`, from
+  `findRooms`), unless a full-screen non-layer picture is up. Everything else is a real
+  640×480 with the sidebars. Non-map scenes are sized in a `SceneManager.changeScene` wrap,
+  maps in `Scene_Map.createDisplayObjects` (after the transfer, before sprites exist). On a
+  map a check every 10 frames rebuilds the map at the other size (`SceneManager.goto(Scene_Map)`
+  with the transfer fade skipped; to 4:3 at once, back to wide after 1 s; never during a
+  message or transfer). Resizing remakes nwcompat's backdrop render texture and, when shrinking,
+  renders the old scene into it centre-cropped (the pause menu over a wide map keeps its
+  blurred backdrop). Pictures keep 640×480 coordinates shifted to the centre; full-screen
+  `LAYER_PICTURE`s are stretched. Battle windows at x 140 move to the centre; the low-HP
+  overlay is stretched. Title (0.4.43): all seven looks (TITLEDATA, written on save from switches
+  444–448: 0/446 White, 444 Black, 445 Red, 447/449 Player ending, 448 Sky ending) have a flat or
+  tiling background, so they extend as is; the logo (x 167) moves to the middle, the A/B hints to
+  the corner, and OPTIONS / DEEDS stay 640 wide in the middle (the option windows report 620
+  instead of Graphics.width - 20 while a wide title is up). Verified on device: all seven looks at
+  960×540, OPTIONS, DEEDS, title → save screen (4:3) → title. Boot / splash (0.5.1): GALV_AnimatedSplashScreens' scene (not global, matched by
+  constructor name) centres its logos; its background is an 816×624 white picture, so a white
+  fill goes behind it. Save / load (0.5.1): the SAVE_MENU_BG parallax tiles; command box and file
+  list move 160 px; the list scrolls by Graphics' height, so it shows a little more. Verified on
+  device: OMOCAT logo and CAUTION screen full width; save screen, scroll to file 20, prompt
+  centred. **Verified on device** (save 2,
+  0.4.42): title 4:3; Forest Playground wide;
+  pause menu backdrop; Basil's real-world house (46) and the Old Shoe interior (98, Headspace
+  Basil's house) 4:3 with no neighbouring room; battle wide; live option toggle on the map
+  (no fade); config migration.
 - **1d** Quit from the game's menu → `finishAndRemoveTask`. **1f** keep the last frame while a
   scene loads (`preserveDrawingBuffer`). **1g** 20 save slots.
 - **1e** OPTIONS → GENERAL entries (stored in `config.rpgsave`): FAST FORWARD, UNLOGGED QUESTS,

@@ -185,6 +185,14 @@ omorids.OPTIONS = [
         def: 0, // BLUR: what it was before this option existed
     },
     {
+        key: "omoridsWidescreen",
+        header: "WIDESCREEN:",
+        labels: ["OFF", "ON"],
+        help: "Battles and open areas fill the screen. Rooms, menus and scenes stay 4:3.",
+        spacing: 100,
+        def: 0,
+    },
+    {
         key: "omoridsClock",
         header: "CLOCK & BATTERY:",
         labels: ["OFF", "ON"],
@@ -256,6 +264,11 @@ nwcompat.patches.push({
         const applyData = ConfigManager.applyData;
         ConfigManager.applyData = function (config) {
             applyData.apply(this, arguments);
+            // 0.4.41 had WIDESCREEN as SIDEBARS' third choice (now BLACK): moved to its own option.
+            if (config && config.omoridsWidescreen === undefined && config.omoridsSidebars === 2) {
+                config.omoridsWidescreen = 1;
+                config.omoridsSidebars = 0;
+            }
             for (const o of omorids.OPTIONS) {
                 const i = config ? config[o.key] : undefined;
                 this[o.key] = i >= 0 && i < o.labels.length ? i : o.def;
@@ -321,7 +334,7 @@ nwcompat.patches.push({
 
         // SIDEBARS option: BLUR (the canvas above) / WORLD (our own CSS patterns, no game art,
         // chosen by var 22 like the 2nd screen's skins: ≤ 1 Headspace, 2 Faraway, ≥ 3 Black
-        // Space) / BLACK (nothing; the page is black).
+        // Space) / BLACK. Hidden while the game is wide (section 1h): it fills the page.
         const world = document.createElement("div");
         Object.assign(world.style, { position: "fixed", left: "0", top: "0", width: "100vw", height: "100vh", zIndex: "0", pointerEvents: "none", display: "none" });
         bg.after(world);
@@ -350,7 +363,7 @@ nwcompat.patches.push({
         };
         let shownWorld = null;
         omorids.updateSidebars = () => {
-            const mode = omorids.option("omoridsSidebars");
+            const mode = omorids.isWide() ? 2 : omorids.option("omoridsSidebars");
             bg.style.display = mode === 0 ? "" : "none";
             world.style.display = mode === 1 ? "" : "none";
             if (mode !== 1) return;
@@ -381,7 +394,7 @@ nwcompat.patches.push({
         document.body.appendChild(clock);
         const tEl = clock.querySelector("[data-t]"), fEl = clock.querySelector("[data-f]"), pEl = clock.querySelector("[data-p]");
         omorids.updateClock = () => {
-            const on = omorids.option("omoridsClock") === 1 && innerWidth / innerHeight > 1.5; // only when there are sidebars
+            const on = omorids.option("omoridsClock") === 1 && !omorids.isWide() && innerWidth / innerHeight > 1.5; // only when there are sidebars
             clock.style.display = on ? "" : "none";
             if (!on) return;
             let info = {};
@@ -407,6 +420,249 @@ nwcompat.patches.push({
             try {
                 ctx.drawImage(src, 0, 0, bg.width, bg.height);
             } catch (e) {}
+        };
+    },
+});
+
+// 1h. Widescreen (OPTIONS → WIDESCREEN: OFF / ON). The game renders 960×540 (exactly 2× on the
+//     Thor's 1080p screen) instead of 640×480, but only where it adds something (player,
+//     2026-12-05, after a first version that made every map and scene wide):
+//     - Wide: battles, booting and the splash logos, the title screen (all seven of its looks have a flat or
+//       tiling background; player, 2026-12-05), the save / load screen (its scrolling
+//       background tiles too), and open maps (one room, at least 30×17 tiles: the
+//       wide view shows only more of the same place).
+//     - 4:3 with the SIDEBARS style: every other scene (menus, saves, shops, hangman,
+//       minigames, game over), maps with several rooms or smaller than the wide view (houses:
+//       the next room showed beside BASIL's), and while a full-screen scene picture is up
+//       (cutscenes, drawings, item views: their art is made for 640×480).
+//     OMORI's maps and scenes are built to show exactly 640×480; anything outside it (other
+//     rooms, sprites waiting just off screen) is only safe to show on open maps.
+//     A map changes size by being rebuilt (the same as closing the pause menu), without the
+//     transfer fade, and never while a message is open.
+//     Checked live: maps, the message box and battles lay themselves out by Graphics' size; a few
+//     battle windows the game centres for 640 (x 140) are moved to the middle.
+omorids.WIDE_W = 960;
+omorids.WIDE_H = 540;
+omorids.wideWanted = () => omorids.option("omoridsWidescreen") === 1;
+omorids.isWide = () => typeof Graphics !== "undefined" && Graphics._width > 640;
+/** Offset of the 640×480 game area inside the current resolution. */
+omorids.wideOffset = () => ({ x: (Graphics._width - 640) / 2, y: (Graphics._height - 480) / 2 });
+/** A picture's size as drawn in 640×480 game space (custom frame or bitmap × scale). */
+omorids.pictureDrawnSize = (pic) => {
+    const b = ImageManager.loadPicture(pic._name);
+    if (!b || !b.isReady()) return [0, 0];
+    const f = pic._frameData && pic._frameData.frames && pic._frameData.frames[0];
+    return [(f ? f.width : b.width) * Math.abs(pic.scaleX()) / 100, (f ? f.height : b.height) * Math.abs(pic.scaleY()) / 100];
+};
+omorids.isFullScreenPicture = (pic) => {
+    if (!pic || !pic._name) return false;
+    const [w, h] = omorids.pictureDrawnSize(pic);
+    return w >= 600 && h >= 440;
+};
+/** A full-screen picture that isn't a layer (lighting, overlays, transitions) is up. */
+omorids.scenePictureUp = () => {
+    if (typeof $gameScreen === "undefined" || !$gameScreen) return false;
+    return $gameScreen._pictures.some((p) => p && p._name && p.opacity() > 0 &&
+        !omorids.LAYER_PICTURE.test(p._name) && omorids.isFullScreenPicture(p));
+};
+/** The current map can be wide: one room, at least the wide view in size. */
+omorids.mapCanBeWide = () => {
+    const c = omorids.loadMap();
+    return !!c && !c.rooms && c.w >= 30 && c.h >= 17;
+};
+omorids.mapWantsWide = () => omorids.wideWanted() && omorids.mapCanBeWide() && !omorids.scenePictureUp();
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-widescreen",
+    patch: () => {
+        // Snapshot for the next scene's backdrop, taken now (the old scene, centre-cropped when
+        // the size shrinks); nwcompat's own snapForBackground is skipped once after this.
+        let skipSnap = false;
+        const setResolution = (w, h) => {
+            const dx = (Graphics._width - w) / 2, dy = (Graphics._height - h) / 2;
+            SceneManager._screenWidth = w;
+            SceneManager._screenHeight = h;
+            SceneManager._boxWidth = w;
+            SceneManager._boxHeight = h;
+            if (window.Yanfly && Yanfly.Param) {
+                Yanfly.Param.ScreenWidth = w;
+                Yanfly.Param.ScreenHeight = h;
+            }
+            Graphics.width = w;
+            Graphics.height = h;
+            Graphics.boxWidth = w;
+            Graphics.boxHeight = h;
+            try { omorids.updateSidebars(); omorids.updateClock(); } catch (e) {}
+            // nwcompat's menu backdrop (performance.js) is a render texture made once at boot
+            // size: made anew at the new size (resizing it in place left it cut off).
+            if (SceneManager._renderTexture) {
+                SceneManager._renderTexture = PIXI.RenderTexture.create({ width: w, height: h });
+                SceneManager._backgroundSprite = new PIXI.Sprite(SceneManager._renderTexture);
+                const scene = SceneManager._scene;
+                if (scene && Graphics._renderer && dx > 0) {
+                    try {
+                        const m = new PIXI.Matrix();
+                        m.translate(-dx, -dy);
+                        Graphics._renderer.render(scene, { renderTexture: SceneManager._renderTexture, transform: m });
+                        skipSnap = true;
+                    } catch (e) {}
+                }
+            }
+        };
+        omorids.setResolution = setResolution;
+
+        let snapWrapped = false;
+        const changeScene = SceneManager.changeScene;
+        SceneManager.changeScene = function () {
+            if (!snapWrapped) {
+                // Wrapped late: nwcompat replaces snapForBackground in its own onload patch.
+                snapWrapped = true;
+                const snap = SceneManager.snapForBackground;
+                SceneManager.snapForBackground = function () {
+                    if (skipSnap) { skipSnap = false; return; }
+                    return snap.apply(this, arguments);
+                };
+            }
+            const next = this.isSceneChanging() && !this.isCurrentSceneBusy() ? this._nextScene : null;
+            if (next) {
+                skipSnap = false;
+                // Maps decide once their data is loaded (createDisplayObjects below).
+                if (!(next instanceof Scene_Map)) {
+                    const wide = omorids.wideWanted() && (next instanceof Scene_Battle || next instanceof Scene_Boot ||
+                        // GALV_AnimatedSplashScreens (OMOCAT logo etc.): white fill at Graphics' size,
+                        // images centred. Its class isn't global, so matched by name.
+                        (next.constructor && next.constructor.name === "Scene_SplashScreens") ||
+                        next instanceof Scene_OmoriTitleScreen || next instanceof Scene_OmoriFile);
+                    const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
+                    if (Graphics._width !== w || Graphics._height !== h) setResolution(w, h);
+                }
+            }
+            changeScene.apply(this, arguments);
+            // The splash background is an 816×624 white picture (img/system/splashBg): white fill
+            // behind it for the full width.
+            const scene = next && this._scene === next ? next : null;
+            if (scene && omorids.isWide() && scene.constructor && scene.constructor.name === "Scene_SplashScreens") {
+                const fill = new Sprite(new Bitmap(Graphics._width, Graphics._height));
+                fill.bitmap.fillAll("#ffffff");
+                scene.addChildAt(fill, 0);
+            }
+        };
+
+        // Maps: the size is chosen once the map is set up, before its sprites and windows exist.
+        const createDisplayObjects = Scene_Map.prototype.createDisplayObjects;
+        Scene_Map.prototype.createDisplayObjects = function () {
+            let wide = false;
+            try { wide = omorids.mapWantsWide(); } catch (e) {}
+            const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
+            if (Graphics._width !== w || Graphics._height !== h) setResolution(w, h);
+            this._omoridsWideSince = 0;
+            return createDisplayObjects.apply(this, arguments);
+        };
+        // On a map, follow changes (a scene picture comes up or goes, the option changed): rebuild
+        // the map at the other size. To 4:3 at once; back to wide after 1 s of wanting it.
+        const mapUpdate = Scene_Map.prototype.update;
+        Scene_Map.prototype.update = function () {
+            mapUpdate.apply(this, arguments);
+            if (Graphics.frameCount % 10 !== 0 || !this.isActive() || this.isBusy()) return;
+            if (SceneManager.isSceneChanging() || $gamePlayer.isTransferring() || $gameMessage.isBusy()) return;
+            let want = false;
+            try { want = omorids.mapWantsWide(); } catch (e) { return; }
+            if (want === omorids.isWide()) { this._omoridsWideSince = 0; return; }
+            if (want) {
+                if (!this._omoridsWideSince) { this._omoridsWideSince = Graphics.frameCount; return; }
+                if (Graphics.frameCount - this._omoridsWideSince < 60) return;
+            }
+            omorids.rebuildingMap = true;
+            SceneManager.goto(Scene_Map);
+        };
+        // That rebuild skips the map's transfer fade (Scene_Map.stop fades out when the next
+        // scene is a map).
+        const mapStop = Scene_Map.prototype.stop;
+        Scene_Map.prototype.stop = function () {
+            if (omorids.rebuildingMap) {
+                omorids.rebuildingMap = false;
+                return Scene_Base.prototype.stop.call(this);
+            }
+            return mapStop.apply(this, arguments);
+        };
+
+        // Pictures on a wide map / battle: the game's 640×480 coordinates, shifted to the centre;
+        // full-screen layers (lighting, overlays, transitions) stretched over the whole screen.
+        const updatePosition = Sprite_Picture.prototype.updatePosition;
+        Sprite_Picture.prototype.updatePosition = function () {
+            updatePosition.apply(this, arguments);
+            const pic = this.picture();
+            if (!pic || !omorids.isWide()) { this._omoridsStretch = false; return; }
+            this._omoridsStretch = omorids.LAYER_PICTURE.test(pic._name) && omorids.isFullScreenPicture(pic);
+            if (this._omoridsStretch) {
+                this.x = pic.x() * Graphics._width / 640;
+                this.y = pic.y() * Graphics._height / 480;
+            } else {
+                const off = omorids.wideOffset();
+                this.x += off.x;
+                this.y += off.y;
+            }
+        };
+        const updateScale = Sprite_Picture.prototype.updateScale;
+        Sprite_Picture.prototype.updateScale = function () {
+            updateScale.apply(this, arguments);
+            if (!this._omoridsStretch || !omorids.isWide()) return;
+            this.scale.x *= Graphics._width / 640;
+            this.scale.y *= Graphics._height / 480;
+        };
+
+        // Title: the logo (x 167) moves to the middle, the A/B hints to the right corner (their
+        // bitmap is boxWidth / 2.8 wide, text drawn from its left). OPTIONS, DEEDS and the quit
+        // prompt stay 640 wide in the middle: the option windows are Graphics.width - 20 wide,
+        // so on a wide title they report 620 instead, and their container moves along.
+        const titleWide = () => SceneManager._scene instanceof Scene_OmoriTitleScreen && omorids.isWide();
+        for (const name of ["Window_OmoMenuOptionsCategory", "Window_OmoMenuOptionsGeneral", "Window_OmoMenuOptionsAudio",
+            "Window_OmoMenuOptionsControls", "Window_OmoMenuOptionsSystem", "Window_OmoMenuOptionsHelp"]) {
+            const P = window[name] && window[name].prototype;
+            if (!P || !P.hasOwnProperty("windowWidth")) continue;
+            const windowWidth = P.windowWidth;
+            P.windowWidth = function () {
+                return titleWide() ? 620 : windowWidth.apply(this, arguments);
+            };
+        }
+        const titleCreate = Scene_OmoriTitleScreen.prototype.create;
+        Scene_OmoriTitleScreen.prototype.create = function () {
+            titleCreate.apply(this, arguments);
+            const dx = (Graphics._width - 640) / 2;
+            if (dx <= 0) return;
+            if (this._titleTextContainerSprite) this._titleTextContainerSprite.x += dx;
+            if (this._commandHints) this._commandHints.x = Graphics._width - Math.ceil(640 / 2.8);
+            if (this._optionsWindowsContainer) this._optionsWindowsContainer.x += dx;
+            if (this._achPanel) this._achPanel.x = dx;
+        };
+
+        // Save / load: the command box (x 42) and the file list move to the middle; the list
+        // shows more files on the taller screen (it scrolls by Graphics' height). The prompt and
+        // "saving..." boxes centre themselves.
+        const fileCreate = Scene_OmoriFile.prototype.create;
+        Scene_OmoriFile.prototype.create = function () {
+            fileCreate.apply(this, arguments);
+            const dx = (Graphics._width - 640) / 2;
+            if (dx <= 0) return;
+            if (this._commandWindow) this._commandWindow.x += dx;
+            for (const w of this._fileWindows || []) w.x += dx;
+        };
+
+        // Battle: the game centres these for 640 (x 140, 360 wide); move them to the middle.
+        const battleCreate = Scene_Battle.prototype.create;
+        Scene_Battle.prototype.create = function () {
+            battleCreate.apply(this, arguments);
+            const dx = (Graphics._width - 640) / 2;
+            if (dx <= 0) return;
+            for (const k of ["_logWindow", "_partyCommandWindow", "_actorCommandWindow", "_helpWindow", "_skillWindow", "_itemWindow", "_snatchWindow", "_stressBar"]) {
+                const o = this[k];
+                if (o && o.x === 140) o.x += dx;
+            }
+            if (this._lowHpOverlay) {
+                this._lowHpOverlay.scale.x = Graphics._width / 640;
+                this._lowHpOverlay.scale.y = Graphics._height / 480;
+            }
         };
     },
 });
@@ -2940,7 +3196,7 @@ nwcompat.patches.push({
             const p = new Sprite();
             p.y = -Graphics.height;
             p._target = p.y;
-            const W = Graphics.width - 20;
+            const W = 620; // 640 wide, centred on a wide title (section 1h)
             // Below the title's version text and A/B hints (top ~36 px), which stay on top.
             const top = 40;
             const gridH = 36 + 72 * 3;
