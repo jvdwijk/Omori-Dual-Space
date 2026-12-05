@@ -427,7 +427,7 @@ nwcompat.patches.push({
 // 1h. Widescreen (OPTIONS → WIDESCREEN: OFF / ON). The game renders 960×540 (exactly 2× on the
 //     Thor's 1080p screen) instead of 640×480, but only where it adds something (player,
 //     2026-12-05, after a first version that made every map and scene wide):
-//     - Wide: battles, booting and the splash logos, the title screen (all seven of its looks have a flat or
+//     - Wide: battles, the night scene (letterboxed: see mapLetterboxed), booting and the splash logos, the title screen (all seven of its looks have a flat or
 //       tiling background; player, 2026-12-05), the save / load screen (its scrolling
 //       background tiles too), and open maps (one room, at least 30×17 tiles: the
 //       wide view shows only more of the same place).
@@ -470,7 +470,17 @@ omorids.mapCanBeWide = () => {
     const c = omorids.loadMap();
     return !!c && !c.rooms && c.w >= 30 && c.h >= 17;
 };
-omorids.mapWantsWide = () => omorids.wideWanted() && omorids.mapCanBeWide() && !omorids.scenePictureUp();
+/** The night scene (player, 2026-12-05: "mostly worked" wide in 0.4.41): the night homes and
+ *  FEAR OF HEIGHTS (omorids.mapMood, 3o) are wide despite their many rooms, which stay dark. At
+ *  960×540 the camera shows 30 px more above and below the game's 640×480 view, where the
+ *  night door scene keeps a sprite out of sight; black bars there keep the original height. */
+omorids.mapLetterboxed = () => {
+    try { return !!omorids.mapMood(); } catch (e) { return false; }
+};
+// Night maps stay wide through their picture scenes (player, 2026-12-05: switching to 4:3 on the
+// stairs and back after the door scene "feels weird"); the picture gets black bars beside it.
+omorids.mapWantsWide = () => omorids.wideWanted() &&
+    (omorids.mapLetterboxed() || (omorids.mapCanBeWide() && !omorids.scenePictureUp()));
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -555,7 +565,16 @@ nwcompat.patches.push({
             let wide = false;
             try { wide = omorids.mapWantsWide(); } catch (e) {}
             const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
-            if (Graphics._width !== w || Graphics._height !== h) setResolution(w, h);
+            const oldW = Graphics._width, oldH = Graphics._height;
+            if (oldW !== w || oldH !== h) {
+                setResolution(w, h);
+                // The transfer just centred the camera for the old size (performTransfer runs before
+                // this): move it by half the difference so the same spot stays in the middle.
+                try {
+                    $gameMap.setDisplayPos($gameMap.displayX() - (w - oldW) / 2 / $gameMap.tileWidth(),
+                        $gameMap.displayY() - (h - oldH) / 2 / $gameMap.tileHeight());
+                } catch (e) {}
+            }
             this._omoridsWideSince = 0;
             return createDisplayObjects.apply(this, arguments);
         };
@@ -587,13 +606,56 @@ nwcompat.patches.push({
             return mapStop.apply(this, arguments);
         };
 
+        // Letterbox for the night scene (see mapLetterboxed): black bars over the 30 px above and
+        // below the 640×480 view, over the map and its characters, under windows.
+        const spritesetUpdate = Spriteset_Map.prototype.update;
+        Spriteset_Map.prototype.update = function () {
+            spritesetUpdate.apply(this, arguments);
+            const on = omorids.isWide() && omorids.mapLetterboxed();
+            if (!on && !this._omoridsLetterbox) return;
+            if (!this._omoridsLetterbox) {
+                const at = this._baseSprite ? this.children.indexOf(this._baseSprite) + 1 : 0;
+                this._omoridsLetterbox = new PIXI.Graphics();
+                this._omoridsLetterbox._sides = null;
+                this.addChildAt(this._omoridsLetterbox, Math.max(0, at));
+            }
+            const g = this._omoridsLetterbox;
+            g.visible = on;
+            if (!on) return;
+            // While a full-screen scene picture is up, bars at the sides too, and the whole frame goes
+            // over the pictures: outside 640×480 is black, as in 4:3 (the night door scene's picture
+            // reaches below the bottom edge; player, 2026-12-05). Otherwise only top and bottom, under
+            // the pictures (lighting layers stretch over the full width).
+            let sides = g._sides;
+            if (sides === null || Graphics.frameCount % 5 === 0) sides = omorids.scenePictureUp();
+            if (sides === g._sides) return;
+            g._sides = sides;
+            this.removeChild(g);
+            const anchor = sides ? this._pictureContainer : this._baseSprite;
+            const at = anchor ? this.children.indexOf(anchor) + 1 : (sides ? this.children.length : 0);
+            this.addChildAt(g, Math.max(0, Math.min(at, this.children.length)));
+            const W = Graphics._width, H = Graphics._height, padY = (H - 480) / 2, padX = (W - 640) / 2;
+            g.clear();
+            g.beginFill(0x000000);
+            g.drawRect(0, 0, W, padY);
+            g.drawRect(0, H - padY, W, padY);
+            if (sides) {
+                g.drawRect(0, padY, padX, 480);
+                g.drawRect(W - padX, padY, padX, 480);
+            }
+            g.endFill();
+        };
+
         // Pictures on a wide map / battle: the game's 640×480 coordinates, shifted to the centre;
         // full-screen layers (lighting, overlays, transitions) stretched over the whole screen.
         const updatePosition = Sprite_Picture.prototype.updatePosition;
         Sprite_Picture.prototype.updatePosition = function () {
             updatePosition.apply(this, arguments);
             const pic = this.picture();
-            if (!pic || !omorids.isWide()) { this._omoridsStretch = false; return; }
+            // Pictures pinned to the map (pinPictureToMap, e.g. the night house's
+            // dark_road_path_gradient) are drawn at map coordinates (Omori BASE: x − displayX · 48):
+            // already right at any size.
+            if (!pic || !omorids.isWide() || pic._pinnedToMap) { this._omoridsStretch = false; return; }
             this._omoridsStretch = omorids.LAYER_PICTURE.test(pic._name) && omorids.isFullScreenPicture(pic);
             if (this._omoridsStretch) {
                 this.x = pic.x() * Graphics._width / 640;
@@ -1140,7 +1202,7 @@ omorids.pushMapIfChanged = () => {
         rows.push(r);
     }
     omoridsNative.pushMap(JSON.stringify({
-        id: c.id, room: c.room, name: $gameMap.displayName() || "", w: x1 - x0 + 1, h: y1 - y0 + 1, rows: rows,
+        id: c.id, room: c.room, name: omorids.mapTitle(), w: x1 - x0 + 1, h: y1 - y0 + 1, rows: rows,
     }));
 };
 
@@ -1452,6 +1514,11 @@ omorids.rumble = (ms, amp) => {
 //     darkens and the light shrinks with depth = how far down the walkable part Sunny is (the
 //     game moves its hands closer the same way: var 111 = 3·y − 120), plus a heartbeat on the
 //     motor that speeds up with depth and stops while Sunny faces back up.
+/** The map's name for the 2nd screen. The game's own display name is left over on a few maps
+ *  (it never shows it): all of the player's house (day 14, sunset 18, night 78) says "MOM'S ROOM"
+ *  (player, 2026-12-05). */
+omorids.MAP_TITLES = { 14: "HOME", 18: "HOME", 78: "HOME" };
+omorids.mapTitle = () => omorids.MAP_TITLES[$gameMap.mapId()] || $gameMap.displayName() || "";
 omorids.mapMood = () => {
     const name = (($dataMapInfos[$gameMap.mapId()] || {}).name) || "";
     if (/FEAR OF HEIGHTS/i.test(name)) return { kind: "stairs", depth: omorids.stairsDepth() };
@@ -2824,6 +2891,9 @@ omorids.farawayPhase = () => {
         if (m) return m[1];
         info = $dataMapInfos[info.parentId];
     }
+    // The night scene's maps without a (NIGHT) name (FEAR OF HEIGHTS, where the FA NIGHT switch
+    // is off: it said DAY; player, 2026-12-05).
+    try { if (omorids.mapMood()) return "NIGHT"; } catch (e) {}
     if ($gameSwitches.value(464)) return "NIGHT";
     if ($gameSwitches.value(159)) return "SUNSET";
     return "DAY";

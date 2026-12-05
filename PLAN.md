@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-05): 0.5.1, versionCode 111** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-05): 0.5.4, versionCode 114** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -26,7 +26,18 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   boxed in, the option only working after a restart, the next room showing beside Basil's house,
   the hangman pickup looking wrong and the night-door sprite showing below the edge: OMORI's
   content is made for 640×480. So now only battles, open maps, the title (0.4.43), the boot splashes and the save / load
-  screen (0.5.1) are wide. Waiting for the
+  screen (0.5.1) and the night scene (0.5.2) are wide. Picking up the hangman puzzle
+  works fine (player). Night door scene confirmed fixed by the player (0.5.2). 0.5.3: night maps no longer
+  switch to 4:3 for scene pictures (the stairs, and the 4:3 → wide jump after the door, "felt
+  weird"): they stay wide and the picture gets black bars at the sides. Waiting for the
+  player's test.
+  0.5.4 (player's finds): the Faraway day card said DAY on FEAR OF HEIGHTS (no (NIGHT) in its
+  name, FA NIGHT switch off there): night-scene maps (mapMood) now count as NIGHT. The map title
+  said "MOM'S ROOM" all over the player's house: that is the game's own leftover display name on
+  maps 14 / 18 / 78; shown as HOME (omorids.MAP_TITLES). 0.5.3 brought the door sprite back
+  (0.5.2 only hid it because the scene picture switched the map to 4:3): while a scene picture is
+  up, the black frame (all four sides) now sits over the pictures (after _pictureContainer, under
+  the screen fades), so outside 640×480 is black as in 4:3. Waiting for the player's test. Waiting for the
   player's test. Still to discuss: the hangman puzzle and the global map you pick up.
   The player looked through all seven title looks with a temporary Y switch (0.4.44–0.5.0):
   approved; the switch was removed in 0.5.1.
@@ -145,7 +156,7 @@ encounter transition and for achievements).
 - **1c** Sidebars (BLUR / WORLD / BLACK) + clock & battery; both hidden while the game is wide.
 - **1h** Widescreen (own option WIDESCREEN: OFF / ON since 0.4.42; 0.4.41's SIDEBARS: WIDESCREEN
   is migrated to ON + BLUR). 960×540 = 2× on the 1080p screen, only where it adds something:
-  battles, boot + splash logos, the title screen (0.4.43), save / load (0.5.1), and maps with one room of at least 30×17 tiles (`omorids.mapCanBeWide`, from
+  battles, the night scene (0.5.2: omorids.mapMood maps, letterboxed), boot + splash logos, the title screen (0.4.43), save / load (0.5.1), and maps with one room of at least 30×17 tiles (`omorids.mapCanBeWide`, from
   `findRooms`), unless a full-screen non-layer picture is up. Everything else is a real
   640×480 with the sidebars. Non-map scenes are sized in a `SceneManager.changeScene` wrap,
   maps in `Scene_Map.createDisplayObjects` (after the transfer, before sprites exist). On a
@@ -160,7 +171,13 @@ encounter transition and for achievements).
   tiling background, so they extend as is; the logo (x 167) moves to the middle, the A/B hints to
   the corner, and OPTIONS / DEEDS stay 640 wide in the middle (the option windows report 620
   instead of Graphics.width - 20 while a wide title is up). Verified on device: all seven looks at
-  960×540, OPTIONS, DEEDS, title → save screen (4:3) → title. Boot / splash (0.5.1): GALV_AnimatedSplashScreens' scene (not global, matched by
+  960×540, OPTIONS, DEEDS, title → save screen (4:3) → title. Night scene (0.5.2): the night homes and FEAR OF HEIGHTS are wide despite their many rooms
+  (they stay dark), with 30 px black bars above and below so the view keeps the game's 480 px
+  height (the night door scene keeps a sprite just below it). Fixed along the way: the camera was
+  centred for the old size (performTransfer runs before createDisplayObjects), so it now moves
+  by half the size change; pictures pinned to the map are drawn at map coordinates and are no
+  longer shifted or stretched. Verified on device with save 4 (in memory): Sunny centred,
+  bedroom centred. Boot / splash (0.5.1): GALV_AnimatedSplashScreens' scene (not global, matched by
   constructor name) centres its logos; its background is an 816×624 white picture, so a white
   fill goes behind it. Save / load (0.5.1): the SAVE_MENU_BG parallax tiles; command box and file
   list move 160 px; the list scrolls by Graphics' height, so it shows a little more. Verified on
