@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-05): 0.5.36, versionCode 146** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-06): 0.5.49, versionCode 159** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -137,7 +137,79 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   from 4:3), to 4:3 they fade so the sidebars fade in. CURTAIN_MS = 380.
   0.5.36 (player: "still a bit abrupt"): the sidebars and clock fade with the game
   (omorids.gameBrightness: $gameScreen brightness on map/battle, the scene's _fadeSprite, the
-  black_screen picture), so transfers go dark all over before the size flips. Waiting for the feel.
+  black_screen picture), so transfers go dark all over before the size flips. Player: "much
+  smoother". Committed as ec1bb60.
+  0.5.37 (player): GAME OVER wide (Scene_Gameover in the wide list). Its RETRY? question and
+  YES / NO use 4:3 numbers: moved by the wide offset after createRetryWindows.
+  0.5.38: a room also needs ROOM_SIDE (4) tiles both ways: CATTAIL FIELD (map 119, 99x55) had
+  its bottom row walkable and cut off (99 tiles, 99x1), which made it 2 rooms and kept it 4:3.
+  0.5.39 (player): SKILL / SNACK / TOY cards all the same height (description minLines 2). A
+  long list scrolls on its own below the turn card (card stays at its spot from the buttons
+  layout, remembered via onGloballyPositioned), BACK pinned under it; the game's cursor row is
+  kept in view (BringIntoViewRequester). Player asked pages vs scroll: scroll picked.
+  0.5.40 (player): telescope / binoculars views (MASK_PICTURE: view_telescope, view_binoculars,
+  black masks with a hole) extend their black over the sides on a wide map: the scene-picture
+  dim goes to full black and the frame hides while the mask shows (VIEW: OTHERWORLD, map 490).
+  0.5.41 (player): the battle list scrolls to the cursor on every move, not only on open (one
+  BringIntoViewRequester per row, after a frame). The speed badge uses OMORI_GAME2.ttf.
+  0.5.42 (player): full-screen animations on a friend (Sprite_BattleFaceAnimation layer): the
+  face cells (second sheet, pattern 100+, e.g. 0_face_transition) move out by the wide offset
+  towards their corner, onto the portrait. AUBREY's HEADBUTT (anim 30) flashed a square beside
+  her box. Checked by recording a staged battle (in memory).
+  0.5.43 (player asked to check every attack): audit of all 45 full-screen battle animations.
+  0.5.42 missed real skills (they play on the target's layer) and would have split OMORI's face
+  grid. Now per sheet, worked out from the cells (omorids.animSheetKinds): "portrait" sheets
+  (60%+ cells on the face boxes: HEADBUTT, HERO's CHARM/CAPTIVATE/MESMERIZE/SMILE/SNACK TIME/
+  LOOK AT HERO, KEL's RALLY, foes' FIRE MAGIC, SWING MACE, BREAD ROLL, HOOLIGANS, BULLET HELL,
+  SNOW STORM, EVIL COOKIES, SPROUT TRAIN hits) move towards their corner; their other sheet
+  follows off the middle row ("near": RALLY's hat; SPROUT TRAIN's sprouts stay joined); "grid"
+  pictures (a frame with 10+ points of the 4×3 tile grid: CALM DOWN/FOCUS/PERSIST/OVERCOME and
+  BROKEN versions, FINAL ATTACK, VAPORS, PEPPER SPRAY, SPIDER WEBS, BLAST MUSIC) scale evenly to
+  cover the screen. The rest (big art in the middle, things flying across) stays as drawn.
+  0.5.44 (player: "OH YEAH" next to KEL?): "row" kind, a friend animation drawn in one row
+  beside a box row. KEL's FLEX (arm out of his box + "OH YEAH", y 135) moves rigidly towards
+  his box; HERO's CALL OMORI/AUBREY/KEL and LOOK AT HERO speech bubbles (y -96) move towards
+  their side. Not yet seen on screen (built while the player had the game open).
+  Also 0.5.44 (player): title screen shows "DUAL SPACE V<app version>" under the game's V1.0.8
+  (createVersionText wrapper, omoridsNative.appVersion() = BuildConfig.VERSION_NAME), drawn
+  under the DEEDS panel. Checked live on the title screen.
+  Also 0.5.44 (player: HEADBUTT worse in 0.5.43, AUBREY shown twice): her art is one picture
+  of 6 tiles; "near" moved the lower tiles only. Tiled sheets (omorids.isTiledSheet: two cells
+  in a row/column 150-260 px apart in a frame) no longer follow the boxes. "near" is now only
+  LOOK AT HERO 2 / SNACK TIME bubbles, RALLY's hat, CHARM's sparkle. Hot-fixed live in the
+  running game too (helpers redefined over CDP).
+  0.5.45-0.5.46 (player: HEADBUTT's box cover missing): friend skills play full-screen
+  animations in the battle field (Spriteset_Battle), under the face boxes, so cells meant for a
+  box were hidden, in 4:3 too (only a sliver showed). "portrait" cells from an animation in the
+  battle field are drawn by a twin sprite in an overlay at the top of the scene
+  (omorids.cellOnTop; twins removed in Sprite_Animation.remove). The target of a position-3
+  animation is a plain Sprite_Base, so 0.5.45's "target is Sprite_Enemy" test never matched;
+  0.5.46 goes by the layer (omorids.inBattleField). Checked on the player's save 9, troop 40:
+  HEADBUTT's black-to-white cover sits exactly on AUBREY's face square, CHARM's smiling HERO on
+  his box (also hidden before), FLEX's arm + OH YEAH out of KEL's box.
+  0.5.47 (player: turn card too big with 3 U.F.O.s, squeezing the skill list): same foe with the
+  same edge is one row "vs U.F.O. ×3"; while the skill/snack list is open the card leaves out
+  its skills and follow-ups rows (TurnCard compact), the list gets that room.
+  0.5.48 (player: JUNKYARD (I), map 142, 29×30, not wide): maps 28-29 wide can be wide when
+  their biggest walkable piece spans 20+ tiles (c.mainRoomW from findRooms); MV centres a map
+  narrower than the screen (16-32 px black each side). Scanned all 517 maps (.KEL read via
+  Encryption.decrypt, then visited in a throwaway new game): newly wide JUNKYARD (I)/(VIII),
+  MARINA HALL TO BOSS, HUMPHREY BOSS ROOM, SPROUTMOLE TOWN 4, MARI COFFIN (all six screenshotted,
+  fine); RECITAL STAGE, LIGHTHOUSE, Mari's Tree stay 4:3 (2+ rooms); tiny rooms/corridors
+  (SHRINKING/VERY SMALL/SMALL REPEATING ROOM, GATES TO THE TREE, TRAIN STATION, BAKING ROOM)
+  stay 4:3 by the 20-tile rule. The 14 moving-background ones were already allowed.
+  0.5.49 (player: "move to corner"): HUD_PICTURE (junk_key_N, at 590,12) keeps its corner on a
+  wide screen (x + 2·offset when right of 320, y likewise below 240). Checked live in the
+  player's JUNKYARD (I) (display-only patch over CDP): top-right, same margin as in 4:3.
+  Also 0.5.49 (player: "remove the frame for the tag pictures"): the JUNKYARD tag photos
+  (DW_T_JY, the photo's own sky/junk background, transparent around it, + DW_T_HEROKEL etc.)
+  are CARD_PICTUREs: no frame or dim, they float over the wide map. Set live in the player's
+  game; the photo had closed before a screenshot.
+  Also 0.5.49 (player: picnic conversations, 5+ lines, never used the logo/backlog): BREAK TIME
+  (cooler → CE399) chat comes from "breaktime_chatter", shown by the map's parallel "BreakCam"
+  event (JUNKYARD (IV), map 145, EV15 page 1, 8 lines), not the main event, so the line count
+  never saw it. Any breaktime_chatter line is now a long dialogue (kind 2) from its first line,
+  while its message is open + the grace (omorids.breakChatKind).
   Player declined: fear effects toggle, start tab, battle page choice. Waiting for the player's test.
 - **Look-at views.** Drawings, signs, photos, mirrors, telescope views and area logos keep the
   map (0.4.31, `omorids.LOOK_PICTURE`); the player tests it and may want something else there.

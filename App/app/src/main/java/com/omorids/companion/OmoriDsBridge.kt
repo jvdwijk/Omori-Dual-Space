@@ -402,6 +402,10 @@ class OmoriDsBridge(
     @JavascriptInterface
     fun padState(): String = pad.state()
 
+    /** This app's version, shown under the game's version on the title screen. */
+    @JavascriptInterface
+    fun appVersion(): String = BuildConfig.VERSION_NAME
+
     /** The game asked to exit (title screen "Quit", or the in-game quit option). */
     @JavascriptInterface
     fun quit() = onQuit()

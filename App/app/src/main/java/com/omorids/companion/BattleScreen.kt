@@ -61,6 +61,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -164,18 +169,38 @@ fun BattleScreen(
  * name, JUICE cost (skills) or how many you have (items), the description below. Greyed when
  * the game wouldn't allow it; the game's cursor row gets its hand. One tap = select + OK.
  */
+// Scrolls on its own between the turn card and BACK (player, 2026-12-06: a long SNACKS list ran
+// off the screen); the game's cursor row is kept in view, so moving with the pad scrolls it too.
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: Modifier) {
     val skin = LocalSkin.current
     val hand = rememberGameImage("img/system/cursor_menu")
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GAP)) {
+    // One requester per row; on every cursor move (not only when the list opens: player,
+    // 2026-12-06) the cursor's row is scrolled into view once the layout has settled.
+    val rows = l.items.chunked(2)
+    val rowViews = remember(rows.size) { List(rows.size) { BringIntoViewRequester() } }
+    LaunchedEffect(l.index, rows.size) {
+        val r = rows.indexOfFirst { row -> row.any { it.i == l.index } }
+        if (r < 0) return@LaunchedEffect
+        withFrameMillis { }
+        runCatching { rowViews[r].bringIntoView() }
+    }
+    Column(
+        // (verticalScroll clips only top / bottom, plus ~30 dp at the sides: room for the hand)
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(GAP),
+    ) {
         if (l.items.isEmpty()) {
             GameWindow(Modifier.fillMaxWidth(), padding = 10.dp) {
                 Text(if (l.kind == "skill") "No skills." else "Nothing here.", color = skin.dim, fontSize = 13.sp)
             }
         }
-        for (row in l.items.chunked(2)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) {
+        for ((r, row) in rows.withIndex()) {
+            Row(
+                Modifier.fillMaxWidth().bringIntoViewRequester(rowViews[r]),
+                horizontalArrangement = Arrangement.spacedBy(GAP),
+            ) {
                 for (it in row) {
                     Box(Modifier.weight(1f)) {
                         GameWindow(Modifier.fillMaxWidth().clickable { onTarget("list", it.i) }, padding = 7.dp) {
@@ -192,9 +217,12 @@ private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: M
                                         Text("×${it.count}", color = skin.dim, fontSize = 12.sp)
                                     }
                                 }
-                                if (it.desc.isNotBlank()) {
-                                    Text(it.desc, color = skin.dim, fontSize = 10.sp, maxLines = 2, lineHeight = 12.sp, overflow = TextOverflow.Ellipsis)
-                                }
+                                // Always two lines' room, so every card is the same height
+                                // (player, 2026-12-06: HEADBUTT's two lines next to COUNTER's one).
+                                Text(
+                                    it.desc, color = skin.dim, fontSize = 10.sp, minLines = 2, maxLines = 2,
+                                    lineHeight = 12.sp, overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                         if (it.i == l.index && hand != null) {
@@ -348,12 +376,28 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
     val buttonH = (gridW - GAP * 2) / 2 * (55f / 178f)
     val below = buttonH * 2 + GAP * 2 + 12.dp + 56.dp
     val fixed = acting != null
+    // SKILL / SNACK / TOY list: it takes everything below the card, which stays where the buttons
+    // had it (its top remembered from that layout), with BACK pinned under the list.
+    val listUp = c == null && (back == "skill" || back == "item") && b.list != null
+    var cardTop by remember { mutableStateOf<Dp?>(null) }
+    val density = LocalDensity.current
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (acting != null) {
-            Spacer(Modifier.weight(1f))
-            TurnCard(acting, b.enemies, b.turn, width)
+            val top = cardTop
+            if (listUp && top != null) Spacer(Modifier.height(top)) else Spacer(Modifier.weight(1f))
+            TurnCard(acting, b.enemies, b.turn, compact = listUp, modifier = width.onGloballyPositioned {
+                if (!listUp) cardTop = with(density) { it.positionInParent().y.toDp() }
+            })
             Spacer(Modifier.height(16.dp))
         }
+        if (listUp) {
+            Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                ListPicker(b.list!!, onTarget, width.weight(1f, fill = false))
+                Spacer(Modifier.height(12.dp))
+                BackButton { onCommand(-1) }
+                Spacer(Modifier.height(12.dp))
+            }
+        } else {
         Box(
             if (fixed) Modifier.height(below).fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = if (fixed) Alignment.TopCenter else Alignment.Center,
@@ -367,8 +411,6 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
                 c != null -> CommandGrid(c, onCommand, width)
                 // Picking a target: tap it (one tap = pick + OK, like moving the cursor + A).
                 back == "target" && b.target != null -> TargetPicker(b, b.target, onTarget, width)
-                // The game's SKILL / SNACK / TOY list: tap a row to use it (player's pick, 2026-12-03).
-                (back == "skill" || back == "item") && b.list != null -> ListPicker(b.list, onTarget, width)
                 back != null -> Text(
                     when (back) {
                         "skill" -> "Pick a skill on the top screen."
@@ -385,6 +427,7 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
         }
         }
         if (fixed) Spacer(Modifier.weight(1f))
+        }
     }
     }
 }
@@ -395,12 +438,14 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TurnCard(p: PartyMember, enemies: List<Enemy>, turn: TurnInfo?, modifier: Modifier) {
+private fun TurnCard(p: PartyMember, enemies: List<Enemy>, turn: TurnInfo?, compact: Boolean = false, modifier: Modifier) {
     val skin = LocalSkin.current
+    // Same foe, same edge: one row with a count (player, 2026-12-06: three U.F.O.s made three
+    // identical rows and squeezed the skill list).
     val edges = enemies.mapNotNull { e ->
         val m = p.vs.firstOrNull { it.enemyIndex == e.index } ?: return@mapNotNull null
         if (m.dealt == 1.0 && m.taken == 1.0) null else e to m
-    }
+    }.groupBy { (e, m) -> Triple(e.name, m.dealt, m.taken) }.values.map { it.first() to it.size }
     GameWindow(modifier.fillMaxWidth(), padding = 8.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             FaceTile(p, Modifier.size(72.dp))
@@ -413,10 +458,11 @@ private fun TurnCard(p: PartyMember, enemies: List<Enemy>, turn: TurnInfo?, modi
                 if (edges.isEmpty()) {
                     Text("Even match with every foe.", color = skin.dim, fontSize = 11.sp)
                 }
-                for ((e, m) in edges) {
+                for ((em, count) in edges) {
+                    val (e, m) = em
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "vs ${e.name}", color = skin.text, fontSize = 11.sp, maxLines = 1,
+                            "vs ${e.name}" + if (count > 1) " ×$count" else "", color = skin.text, fontSize = 11.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.4f),
                         )
                         Multiplier("hits", m.dealt, higherIsGood = true, Modifier.weight(1f))
@@ -426,7 +472,8 @@ private fun TurnCard(p: PartyMember, enemies: List<Enemy>, turn: TurnInfo?, modi
                 // Equipped skills with JUICE cost (dim when the game wouldn't allow it), and the
                 // follow-ups after ATTACK with their energy cost (lit once there's enough energy).
                 // Rows wrap rather than cut a name off (OMORI's RELEASE ENERGY).
-                if (turn != null && turn.skills.isNotEmpty()) {
+                // Left out while the skill/snack list is open below: it shows them already.
+                if (!compact && turn != null && turn.skills.isNotEmpty()) {
                     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (s in turn.skills) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -439,7 +486,7 @@ private fun TurnCard(p: PartyMember, enemies: List<Enemy>, turn: TurnInfo?, modi
                         }
                     }
                 }
-                if (turn != null && turn.followUps.isNotEmpty()) {
+                if (!compact && turn != null && turn.followUps.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (f in turn.followUps) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

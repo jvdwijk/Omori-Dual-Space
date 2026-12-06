@@ -687,11 +687,92 @@ omorids.isFullScreenPicture = (pic) => {
 /** Full-screen pictures that only float over the map: the area cards ("VAST FOREST", one sprite
  *  sheet shown when entering an area). Not scene pictures: no frame, no size switch (player,
  *  2026-12-05: the card's fade-out looked odd: 4:3 → wide before 0.5.8, the frame popping off since). */
-omorids.CARD_PICTURE = /^area_logos$/i;
+// Also the tag photos (DW_T_JY behind DW_T_HEROKEL etc., JUNKYARD tag game; player 2026-12-06:
+// "remove the frame for the tag pictures").
+omorids.CARD_PICTURE = /^(area_logos|DW_T_[A-Z]+)$/i;
+/** Corner counters (JUNKYARD's key count, junk_key_0..): kept in their corner on a wide screen. */
+omorids.HUD_PICTURE = /^junk_key_\d+$/i;
 /** Fear effects over the map (spider legs, hands reaching in from the edges): not scenes, so no
  *  frame; scaled up evenly to reach the wide screen's edges (player, 2026-12-05: PYREFLY FOREST's
  *  "afraid of spiders" stayed in a dimmed 4:3 box, the dark overlay clipped with it). */
 omorids.FEAR_PICTURE = /^fear_[a-z]+_effect(_?\d)?$/i;
+/** Look-through masks (black with a hole): on a wide map their black fills the sides, no frame. */
+omorids.MASK_PICTURE = /^view_(telescope|binoculars)$/i;
+/** How a full-screen (position 3) battle animation draws each of its two sheets, for widescreen:
+ *  "grid"     one 640×480 picture tiled from cells (OMORI's CALM DOWN faces, VAPORS, SPIDER WEBS):
+ *             a frame holds 10+ points of the 4×3 tile grid;
+ *  "portrait" drawn on the four face boxes (HEADBUTT's face wipe, HERO's CHARM, FIRE MAGIC):
+ *             60%+ of its cells sit in a corner zone;
+ *  "near"     the other sheet of a "portrait" animation: follows the boxes off the middle row;
+ *  "row"      a friend animation drawn in one row beside a box row (KEL's FLEX, speech bubbles);
+ *  null       anything else (big art in the middle, things flying across): stays as drawn.
+ *  Worked out once per animation from its cells, cached on it. */
+omorids.animSheetKinds = (a) => {
+    if (a._omoridsKinds) return a._omoridsKinds;
+    const st = {};
+    for (const f of a.frames) {
+        const fg = {};
+        for (const c of f) {
+            if (!c || c[0] < 0) continue;
+            const k = c[0] < 100 ? 1 : 2;
+            const s = st[k] = st[k] || { n: 0, zone: 0, grid: 0 };
+            s.n++;
+            const ax = Math.abs(c[1]), ay = Math.abs(c[2]);
+            if (omorids.inFaceZone(c[1], c[2])) s.zone++;
+            const gx = c[1] <= -230 ? 0 : c[1] < -20 ? 1 : c[1] <= 180 ? 2 : 3;
+            const gy = c[2] <= -150 ? 0 : c[2] < 120 ? 1 : 2;
+            const onX = gx === 0 || gx === 3 ? ax >= 230 : ax >= 40 && ax <= 180;
+            const onY = gy === 1 ? ay <= 40 : ay >= 150;
+            if (onX && onY) (fg[k] = fg[k] || new Set()).add(gx * 3 + gy);
+        }
+        for (const k in fg) st[k].grid = Math.max(st[k].grid, fg[k].size);
+    }
+    const kinds = {};
+    for (const k in st) kinds[k] = st[k].grid >= 10 ? "grid" : st[k].zone >= 0.6 * st[k].n ? "portrait" : null;
+    // One sheet on the face boxes makes the other sheet follow the boxes too, off the middle row
+    // (KEL's RALLY: the blower is on his box, the party hat drops onto it from just above; SPROUT
+    // TRAIN's sprouts run along the middle and stay joined).
+    // Not a picture tiled from cells ~200 px apart (AUBREY's HEADBUTT art: 6 tiles; moving only
+    // the lower ones split her in two, player 2026-12-06): that stays as drawn.
+    if (kinds[1] === "portrait" || kinds[2] === "portrait") {
+        for (const k in kinds) if (!kinds[k] && !omorids.isTiledSheet(a, +k)) kinds[k] = "near";
+    }
+    // "row": a friend animation drawn in one row beside a box row (KEL's FLEX: the arm reaches out
+    // of his box with "OH YEAH" next to it, y 135; HERO's CALL/LOOK AT HERO speech bubbles,
+    // y -96). Off centre as a whole (FLEX) it moves rigidly towards that box, so arm and text stay
+    // together; balanced (bubbles on both sides) each cell moves towards its own side.
+    else if (!kinds[1] && !kinds[2] && !/^e_/i.test(a.animation1Name + "") && !/^e_/i.test(a.animation2Name + "")) {
+        let n = 0, sx = 0, minY = 1e9, maxY = -1e9;
+        for (const f of a.frames) for (const c of f) {
+            if (!c || c[0] < 0) continue;
+            n++; sx += c[1];
+            minY = Math.min(minY, c[2]); maxY = Math.max(maxY, c[2]);
+        }
+        if (n && maxY - minY <= 40 && (minY >= 60 || maxY <= -60)) {
+            for (const k in kinds) kinds[k] = "row";
+            kinds.dx = Math.abs(sx / n) >= 60 ? Math.sign(sx) : 0;
+            kinds.dy = Math.sign(minY);
+        }
+    }
+    return (a._omoridsKinds = kinds);
+};
+/** A sheet (1 or 2) that builds one picture from tiles: in some frame two of its cells sit in a
+ *  row or column 150-260 px apart. */
+omorids.isTiledSheet = (a, sheet) => {
+    for (const f of a.frames) {
+        const cs = f.filter((c) => c && c[0] >= 0 && (sheet === 1 ? c[0] < 100 : c[0] >= 100));
+        for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+            const dx = Math.abs(cs[i][1] - cs[j][1]), dy = Math.abs(cs[i][2] - cs[j][2]);
+            if ((dy < 4 && dx >= 150 && dx <= 260) || (dx < 4 && dy >= 150 && dy <= 260)) return true;
+        }
+    }
+    return false;
+};
+/** A cell position (from the 640×480 centre) on one of the four face boxes. */
+omorids.inFaceZone = (x, y) => {
+    const ax = Math.abs(x), ay = Math.abs(y);
+    return ax >= 190 && ax <= 300 && ay >= 100 && ay <= 220;
+};
 /** A full-screen picture that isn't a layer (lighting, overlays, transitions) or a card is up. */
 omorids.scenePictureUp = () => {
     if (typeof $gameScreen === "undefined" || !$gameScreen) return false;
@@ -704,6 +785,13 @@ omorids.mapCanBeWide = () => {
     const c = omorids.loadMap();
     if (!c || c.rooms) return false;
     if (c.w >= 30 && c.h >= 17) return true;
+    // One or two tiles short of the 30-wide view (player, 2026-12-06: JUNKYARD (I), map 142,
+    // 29×30): the game centres a map narrower than the screen, a 16-32 px black edge each side.
+    // Only when the room itself spans 20+ tiles: tiny rooms and corridors in a big dark map
+    // (SHRINKING ROOM, VERY SMALL ROOM, GATES TO THE TREE, BAKING ROOM...) stay 4:3. Checked all
+    // 517 maps: newly wide are JUNKYARD (I)/(VIII), MARINA HALL TO BOSS, HUMPHREY BOSS ROOM,
+    // SPROUTMOLE TOWN 4, MARI COFFIN; RECITAL STAGE, LIGHTHOUSE, Mari's Tree have 2+ rooms.
+    if (c.w >= 28 && c.h >= 17 && c.mainRoomW >= 20) return true;
     // A smaller room over a moving / looping background (parallax): that background fills the
     // screen past the map's edges, so it can be wide once the map is the 4:3 view's size
     // (player, 2026-12-05: NEIGHBOUR'S ROOM, map 88, 29×28 over the scrolling Space_parallax).
@@ -821,7 +909,8 @@ nwcompat.patches.push({
                         // GALV_AnimatedSplashScreens (OMOCAT logo etc.): white fill at Graphics' size,
                         // images centred. Its class isn't global, so matched by name.
                         (next.constructor && next.constructor.name === "Scene_SplashScreens") ||
-                        next instanceof Scene_OmoriTitleScreen || next instanceof Scene_OmoriFile);
+                        next instanceof Scene_OmoriTitleScreen || next instanceof Scene_OmoriFile ||
+                        next instanceof Scene_Gameover);
                     const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
                     if (Graphics._width !== w || Graphics._height !== h) setResolution(w, h);
                 }
@@ -848,6 +937,112 @@ nwcompat.patches.push({
                 if (Graphics._width !== w || Graphics._height !== h) setResolution(w, h);
             }
             return updateScene.apply(this, arguments);
+        };
+
+        // GAME OVER wide (player, 2026-12-06). Background, GAME OVER text and OMORI place themselves
+        // by Graphics' size; the RETRY? question (y 332) and its YES / NO (x boxWidth / 2.6 + i·100,
+        // y 380) are 4:3 numbers: moved into the middle of the wide screen.
+        const gameoverRetry = Scene_Gameover.prototype.createRetryWindows;
+        Scene_Gameover.prototype.createRetryWindows = function () {
+            gameoverRetry.apply(this, arguments);
+            if (!omorids.isWide()) return;
+            const o = omorids.wideOffset();
+            if (this._retryQuestion) this._retryQuestion.y += o.y;
+            (this._retryWindows || []).forEach((win, i) => {
+                win.x = Math.floor(640 / 2.6) + i * 100 + o.x;
+                win.y = 380 + o.y;
+            });
+        };
+
+        // Full-screen (position 3) battle animations are drawn for 640×480 around the centre. Wide
+        // (audit of all 45 such skills, 2026-12-06; player first saw AUBREY's HEADBUTT flash a
+        // square beside her portrait), per sheet (omorids.animSheetKinds):
+        //  - "portrait" cells (HEADBUTT's face wipe, HERO's CHARM/CAPTIVATE/MESMERIZE/SMILE/SNACK
+        //    TIME, KEL's RALLY, foes' FIRE MAGIC, SWING MACE...) move out by the wide offset towards
+        //    their corner, where the face boxes now are; the whole sheet, so a speech bubble next
+        //    to HERO's box ("THINK FAST!") stays next to it;
+        //  - "grid" pictures (OMORI's CALM DOWN/FOCUS/PERSIST/OVERCOME faces, FINAL ATTACK, VAPORS,
+        //    SPIDER WEBS, BLAST MUSIC) scale up evenly to cover the wide screen, tiles stay joined
+        //    (shifting them split the face down the middle);
+        //  - the rest stays as drawn.
+        // Real skills play these on the target (HEADBUTT: "animation 30: target", the foe's
+        // layer), so this goes by the animation's cells, not by the layer.
+        const updateCell = Sprite_Animation.prototype.updateCellSprite;
+        Sprite_Animation.prototype.updateCellSprite = function (sprite, cell) {
+            updateCell.apply(this, arguments);
+            if (sprite._omoridsTwin) sprite._omoridsTwin.visible = false;
+            const a = this._animation;
+            if (!omorids.isWide() || !a || a.position !== 3 || !sprite.visible || !cell || cell[0] < 0) return;
+            if (!(SceneManager._scene instanceof Scene_Battle)) return;
+            const kinds = omorids.animSheetKinds(a);
+            const kind = kinds[cell[0] < 100 ? 1 : 2];
+            if (kind === "row") {
+                const o = omorids.wideOffset();
+                const dx = kinds.dx ? (this._mirror ? -kinds.dx : kinds.dx) : Math.sign(sprite.x) * Math.min(1, Math.abs(sprite.x) / 60);
+                sprite.x += dx * o.x;
+                sprite.y += kinds.dy * o.y;
+            } else if (kind === "grid") {
+                const k = Math.max(Graphics.width / 640, Graphics.height / 480);
+                sprite.x *= k;
+                sprite.y *= k;
+                sprite.scale.x *= k;
+                sprite.scale.y *= k;
+            } else if (kind === "portrait" || kind === "near") {
+                // Ease in over the middle 60 px, so nothing jumps where a cell crosses the centre;
+                // "near" cells only move once 20-60 px off the middle row.
+                const o = omorids.wideOffset();
+                const ease = (v, from) => Math.min(1, Math.max(0, (Math.abs(v) - from) / 40));
+                const gate = kind === "near" ? ease(sprite.y, 20) : 1;
+                sprite.x += Math.sign(sprite.x) * Math.min(1, Math.abs(sprite.x) / 60) * gate * o.x;
+                sprite.y += Math.sign(sprite.y) * Math.min(1, Math.abs(sprite.y) / 60) * gate * o.y;
+                // A friend's skill plays on the foe, whose layer is under the face boxes: cells
+                // meant for a box (HEADBUTT's cover: AUBREY's box goes dark while she's out, then
+                // opens again) were hidden by the box. Drawn by a twin above the boxes instead
+                // (player, 2026-12-06: "the box cover seems to be missing").
+                // (Full-screen animations target a plain Sprite_Base: go by the layer, the battle
+                // field in Spriteset_Battle, not by the target.)
+                if (kind === "portrait" && omorids.inBattleField(this)) omorids.cellOnTop(sprite);
+            }
+        };
+
+        omorids.inBattleField = (node) => {
+            for (let p = node.parent; p; p = p.parent) if (p instanceof Spriteset_Battle) return true;
+            return false;
+        };
+        // Twins of animation cells drawn above the face boxes (see updateCellSprite above).
+        omorids.cellOnTop = (sprite) => {
+            const scene = SceneManager._scene;
+            if (!sprite.parent || !sprite._frame) return;
+            if (!scene._omoridsAnimTop || scene._omoridsAnimTop.parent !== scene) {
+                scene._omoridsAnimTop = new Sprite();
+                scene.addChild(scene._omoridsAnimTop);
+            }
+            let t = sprite._omoridsTwin;
+            if (!t) {
+                t = sprite._omoridsTwin = new Sprite();
+                t.anchor.set(0.5, 0.5);
+            }
+            if (t.parent !== scene._omoridsAnimTop) scene._omoridsAnimTop.addChild(t);
+            t.bitmap = sprite.bitmap;
+            const f = sprite._frame;
+            t.setFrame(f.x, f.y, f.width, f.height);
+            const g = sprite.parent.toGlobal(new PIXI.Point(sprite.x, sprite.y));
+            t.position.set(g.x, g.y);
+            t.scale.set(sprite.scale.x, sprite.scale.y);
+            t.rotation = sprite.rotation;
+            t.opacity = sprite.opacity;
+            t.blendMode = sprite.blendMode;
+            if (sprite._blendColor) t.setBlendColor(sprite._blendColor);
+            if (sprite._colorTone) t.setColorTone(sprite._colorTone);
+            t.visible = true;
+            sprite.visible = false;
+        };
+        const animRemove = Sprite_Animation.prototype.remove;
+        Sprite_Animation.prototype.remove = function () {
+            (this._cellSprites || []).forEach((s) => {
+                if (s._omoridsTwin && s._omoridsTwin.parent) s._omoridsTwin.parent.removeChild(s._omoridsTwin);
+            });
+            return animRemove.apply(this, arguments);
         };
 
         // Maps: the size is chosen once the map is set up, before its sprites and windows exist.
@@ -1175,7 +1370,7 @@ nwcompat.patches.push({
                 const W = Graphics._width, H = Graphics._height, o = omorids.wideOffset();
                 c = new PIXI.Container();
                 const dim = new PIXI.Graphics();
-                dim.beginFill(0x000000, 0.6);
+                dim.beginFill(0x000000, 1);
                 dim.drawRect(0, 0, W, o.y);
                 dim.drawRect(0, o.y + 480, W, H - o.y - 480);
                 dim.drawRect(0, o.y, o.x, 480);
@@ -1185,8 +1380,18 @@ nwcompat.patches.push({
                 const frame = new Window_Base(o.x, o.y, 640, 480);
                 frame.backOpacity = 0;
                 c.addChild(frame);
+                c._omoridsDim = dim;
+                c._omoridsFrame = frame;
                 ss._omoridsPicFrame = c;
             }
+            // Telescope / binoculars: a black mask with a round hole. Its black is extended over the
+            // whole screen instead of a frame round a dimmed map (player, 2026-12-06).
+            let maskOp = 0;
+            for (const p of $gameScreen._pictures) {
+                if (p && p._name && omorids.MASK_PICTURE.test(p._name)) maskOp = Math.max(maskOp, p.opacity() / 255);
+            }
+            c._omoridsDim.alpha = Math.max(0.6, maskOp);
+            c._omoridsFrame.visible = maskOp === 0;
             const at = ss._pictureContainer ? ss.children.indexOf(ss._pictureContainer) + 1 : ss.children.length;
             if (ss.children.indexOf(c) !== at) {
                 if (c.parent) c.parent.removeChild(c);
@@ -1210,6 +1415,12 @@ nwcompat.patches.push({
             if (this._omoridsStretch) {
                 this.x = pic.x() * Graphics._width / 640;
                 this.y = pic.y() * Graphics._height / 480;
+            } else if (omorids.HUD_PICTURE.test(pic._name)) {
+                // Counters in a corner of the screen keep that corner (player, 2026-12-06: the
+                // JUNKYARD key counter sat 160 px in from the right edge).
+                const off = omorids.wideOffset();
+                this.x += pic.x() >= 320 ? off.x * 2 : 0;
+                this.y += pic.y() >= 240 ? off.y * 2 : 0;
             } else {
                 const off = omorids.wideOffset();
                 this.x += off.x;
@@ -1683,10 +1894,12 @@ omorids.loadMap = () => {
 omorids.ROOM_GAP = 3;
 omorids.ROOM_MARGIN = 2;
 omorids.ROOM_MIN = 20;
+omorids.ROOM_SIDE = 4;
 omorids.findRooms = (c) => {
     const w = c.w, h = c.h, R = omorids.ROOM_GAP;
     const lab = new Int16Array(w * h).fill(-1);
     const boxes = [];
+    const raw = []; // walkable extent per room, without the margin
     for (let i = 0; i < w * h; i++) {
         if (!c.passable[i] || lab[i] >= 0) continue;
         const n = boxes.length;
@@ -1705,16 +1918,26 @@ omorids.findRooms = (c) => {
             }
         }
         const m = omorids.ROOM_MARGIN;
+        raw.push(b);
         boxes.push([Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(w - 1, b[2] + m), Math.min(h - 1, b[3] + m)]);
     }
     // Only real rooms count: PINWHEEL FOREST EAST (map 99, 87x50) has an 11-tile strip cut off
     // at its left edge next to the open forest (1035 tiles), which made it "2 rooms" and kept it
     // 4:3 (player, 2026-12-05). A map with at most one room of ROOM_MIN+ tiles is one open map.
+    // Thin strips don't count either, however long: CATTAIL FIELD (map 119, 99x55) has its whole
+    // bottom row walkable, cut off by tall grass, 99 tiles in one line (player, 2026-12-06). A room
+    // needs ROOM_SIDE+ tiles both ways.
     const size = new Array(boxes.length).fill(0);
     for (let i = 0; i < w * h; i++) if (lab[i] >= 0) size[lab[i]]++;
-    const real = size.filter((n) => n >= omorids.ROOM_MIN).length;
+    const S = omorids.ROOM_SIDE;
+    const real = size.filter((n, r) => n >= omorids.ROOM_MIN &&
+        raw[r][2] - raw[r][0] + 1 >= S && raw[r][3] - raw[r][1] + 1 >= S).length;
     c.rooms = real > 1 ? lab : null;
     c.roomBoxes = boxes;
+    // Walkable width of the biggest piece (mapCanBeWide: maps a tile or two short of the wide view).
+    let big = -1;
+    size.forEach((n, r) => { if (big < 0 || n > size[big]) big = r; });
+    c.mainRoomW = big < 0 ? 0 : raw[big][2] - raw[big][0] + 1;
 };
 
 /** The room the player is in (nearest walkable tile's room if standing elsewhere), -1 = whole map. */
@@ -3488,9 +3711,24 @@ omorids.sceneEventRunning = () => {
     } catch (e) {}
     return false;
 };
+// BREAK TIME at a picnic (cooler → CE399): the friends' chat comes from "breaktime_chatter",
+// shown by the map's parallel "BreakCam" event (JUNKYARD (IV), map 145, EV15 page 1), not the
+// main event, so the line count never saw it (player, 2026-12-06: "most picnic conversations are
+// 5+ lines" but kept the map). Any line from that file is a long dialogue from its first line,
+// while its message is open and for the grace period after.
+omorids.BREAK_FILE = /^breaktime_chatter$/i;
+omorids.breakChatAt = 0;
+omorids.breakChatKind = () => {
+    if (!omorids.breakChatAt) return 0;
+    if (typeof $gameMessage !== "undefined" && $gameMessage && $gameMessage.isBusy()) omorids.breakChatAt = performance.now();
+    if (performance.now() - omorids.breakChatAt < omorids.STORY_GRACE_MS) return 2;
+    omorids.breakChatAt = 0;
+    return 0;
+};
 /** 0 none, 1 cutscene, 2 long dialogue — while the event runs, then for the grace period. */
 omorids.storyKind = () => {
     if (typeof $gameMap === "undefined" || !$gameMap) return 0;
+    if (omorids.breakChatKind()) return 2;
     if (omorids.videoPlaying() || omorids.sceneEventRunning()) {
         omorids.storyLastKind = 1;
         omorids.storyEndedAt = 0;
@@ -3543,6 +3781,7 @@ nwcompat.patches.push({
         if (!show) return;
         Game_Interpreter.prototype.commandShowLanguageMessage = function (code) {
             try {
+                if (omorids.BREAK_FILE.test(String(code || "").split(".")[0])) omorids.breakChatAt = performance.now();
                 if (omorids.inMainEvent(this)) {
                     const r = omorids.run;
                     r.lines++;
@@ -3948,6 +4187,26 @@ nwcompat.patches.push({
                 status: status,
                 unlocked: on,
             };
+        };
+
+        // --- app version under the game's version (player, 2026-12-06) ---
+        const createVersionText = Scene_OmoriTitleScreen.prototype.createVersionText;
+        Scene_OmoriTitleScreen.prototype.createVersionText = function () {
+            createVersionText.call(this);
+            const game = this._gameVersion;
+            let v = "";
+            try { v = window.omoridsNative ? omoridsNative.appVersion() : ""; } catch (e) { v = ""; }
+            if (!game || !v) return;
+            const b = new Bitmap(280, 32);
+            b.fontSize = game.bitmap.fontSize;
+            b.drawText("DUAL SPACE V" + v, 4, 4, b.width, 16, "left");
+            this._omoridsAppVersion = new Sprite(b);
+            this._omoridsAppVersion.position.set(game.x, game.y + Math.max(14, b.fontSize + 2));
+            // Under the DEEDS panel (it slides over it from y 40); the game's own line stays on top.
+            const panel = this._achHeader && this._achHeader.parent;
+            const at = panel ? this.children.indexOf(panel) : -1;
+            if (at >= 0) this.addChildAt(this._omoridsAppVersion, at);
+            else this.addChild(this._omoridsAppVersion);
         };
 
         // --- title command ---

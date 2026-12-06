@@ -53,7 +53,11 @@ class GameActivity : ComponentActivity() {
             text = "2×"
             textSize = 22f
             setTextColor(android.graphics.Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            // The game's own font, like the rest of the screen (player, 2026-12-06).
+            typeface = runCatching {
+                java.io.File(gameDir, "fonts/OMORI_GAME2.ttf").takeIf { it.isFile }
+                    ?.let { android.graphics.Typeface.createFromFile(it) }
+            }.getOrNull() ?: android.graphics.Typeface.DEFAULT_BOLD
             setPadding(28, 10, 28, 10)
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 24f
