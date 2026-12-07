@@ -115,7 +115,10 @@ class ThorPad {
                 }
             }
             pending = p
-            mask = held or hatMask or p
+            var m = held or hatMask or p
+            if (m and (1 shl AS_A) != 0) m = m or 1
+            if (m and (1 shl AS_B) != 0) m = m or (1 shl 1)
+            mask = m and ((1 shl AS_A) or (1 shl AS_B)).inv()
         }
         return "$mask,$axisX,$axisY,${if (fast) 2 else 1}"
     }
@@ -141,10 +144,11 @@ class ThorPad {
             KeyEvent.KEYCODE_BUTTON_L1 -> 4
             KeyEvent.KEYCODE_BUTTON_R1 -> 5
             KeyEvent.KEYCODE_BUTTON_L2 -> 6
-            KeyEvent.KEYCODE_BUTTON_SELECT -> 8
-            // OMORI maps button 9 to a placeholder ("NINE9"); make Start act like B
-            // ("escape": opens/closes the menu, cancels).
-            KeyEvent.KEYCODE_BUTTON_START -> 1
+            // (Select and R2 never get here: onKey consumes them first.)
+            // OMORI maps button 9 to a placeholder ("NINE9"); Start acts like B ("escape":
+            // opens/closes the menu, cancels). Its own bit internally, reported as B in state(),
+            // so releasing Start doesn't release a B that's still held (review 2026-12-07).
+            KeyEvent.KEYCODE_BUTTON_START -> AS_B
             KeyEvent.KEYCODE_BUTTON_THUMBL -> 10
             KeyEvent.KEYCODE_BUTTON_THUMBR -> 11
             KeyEvent.KEYCODE_DPAD_UP -> UP
@@ -152,8 +156,8 @@ class ThorPad {
             KeyEvent.KEYCODE_DPAD_LEFT -> LEFT
             KeyEvent.KEYCODE_DPAD_RIGHT -> RIGHT
             // Some pads send these instead of A/B; only from a controller, never the system Back.
-            KeyEvent.KEYCODE_DPAD_CENTER -> if (fromPad) 0 else null
-            KeyEvent.KEYCODE_BACK -> if (fromPad) 1 else null
+            KeyEvent.KEYCODE_DPAD_CENTER -> if (fromPad) AS_A else null
+            KeyEvent.KEYCODE_BACK -> if (fromPad) AS_B else null
             else -> null
         }
     }
@@ -163,6 +167,9 @@ class ThorPad {
         const val DOWN = 13
         const val LEFT = 14
         const val RIGHT = 15
+        /** Internal bits for keys that act as A / B (7 = R2 and 9 = Start slot, both unused by the game). */
+        private const val AS_A = 7
+        private const val AS_B = 9
         private const val MIN_HOLD_MS = 50L
     }
 }

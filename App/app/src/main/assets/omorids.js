@@ -43,6 +43,30 @@ nwcompat.patches.push({
     },
 });
 
+// 0. Data cache fix. nwcompat's patches/omori/performance.js caches DataManager.loadDataFile
+//    by the variable *name*, not the file. YEP_CallEvent loads every map it calls from into
+//    the same name ($callEventMap), so after the first CallEvent every later one got that first
+//    map's events. Found 2026-12-07: JUNKYARD (X)'s conveyor (map 151 ev5, "CallEvent 2, Page 2"
+//    = teleport to JUNKYARD (I)) ran JUNKYARD (VIII)'s event 2 instead (teleport to map 150),
+//    and the conveyor's move to (5,3) then looped forever on the wrong map: stuck player.
+//    Now a name asked for with a different file than it last held is read again.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-data-cache",
+    patch: () => {
+        const load = DataManager.loadDataFile;
+        const srcOf = {};
+        DataManager.loadDataFile = function (name, src) {
+            if (this._cacheData && srcOf[name] !== undefined && srcOf[name] !== src) {
+                delete this._cacheData[name];
+            }
+            srcOf[name] = src;
+            return load.apply(this, arguments);
+        };
+    },
+});
+
 // 1a. Game loop: exactly 60 game updates per second of real time × speed.
 //     OMORI 1.0.8 replaced RPG Maker's fixed-step loop (GTP_OmoriFixes: one updateMain per
 //     tick, no _deltaTime accumulator), and nwcompat drives it from an uncapped PIXI ticker.
@@ -2182,6 +2206,24 @@ nwcompat.patches.push({
  * in MARI's menu). Returns {id: complete} for the first reachable addQuest per quest.
  */
 omorids.questsMariWouldLog = () => {
+    const { list, reachable } = omorids.trackerWalk();
+    const out = {};
+    for (let i = 0; i < list.length; i++) {
+        const m = list[i].code === 355 && String(list[i].parameters[0]).match(/addQuest\('([^']+)'/);
+        if (!m || out[m[1]] !== undefined || !reachable(i)) continue;
+        let complete = false;
+        for (let k = i + 1; k < list.length && list[k].indent === list[i].indent && list[k].code === 355; k++) {
+            const c = String(list[k].parameters[0]).match(/setQuestCompleteState\('([^']+)',\s*(true|false)/);
+            if (c && c[1] === m[1]) complete = c[2] === "true";
+        }
+        out[m[1]] = complete;
+    }
+    return out;
+};
+// MARI's tracker (CE 63) and reachable(i): would its command i run right now? Every enclosing
+// branch must hold: an "if" that is true, or the "else" of one that is false, tested with the
+// game's own Game_Interpreter.command111. Shared by questsMariWouldLog / questsMariWouldComplete.
+omorids.trackerWalk = () => {
     const tracker = $dataCommonEvents.find((e) => e && /QUEST TRACKER/i.test(e.name));
     const list = tracker ? tracker.list : [];
     const it = new Game_Interpreter();
@@ -2206,18 +2248,37 @@ omorids.questsMariWouldLog = () => {
         }
         return true;
     };
+    return { list, reachable };
+};
+/**
+ * Logged quests MARI's tracker would mark complete right now: the last reachable
+ * setQuestCompleteState('ID', true|false) per quest (same branch test as questsMariWouldLog),
+ * in list order as the tracker runs. Only done / not done: the tracker's step numbers
+ * (setQuestMessageIndex) hang off else-chains this order rule gets wrong (BASIL came out 3,
+ * MARI logged 7), so steps are left to MARI. Checked 2026-12-07 on the player's save:
+ * StickInTheMud and FlowerPuzzle done before talking to MARI, every MARI-completed quest agrees.
+ * Player's choice: such quests move to COMPLETE with a TELL MARI badge; the save is untouched.
+ */
+omorids.questsMariWouldComplete = () => {
+    const { list, reachable } = omorids.trackerWalk();
     const out = {};
     for (let i = 0; i < list.length; i++) {
-        const m = list[i].code === 355 && String(list[i].parameters[0]).match(/addQuest\('([^']+)'/);
-        if (!m || out[m[1]] !== undefined || !reachable(i)) continue;
-        let complete = false;
-        for (let k = i + 1; k < list.length && list[k].indent === list[i].indent && list[k].code === 355; k++) {
-            const c = String(list[k].parameters[0]).match(/setQuestCompleteState\('([^']+)',\s*(true|false)/);
-            if (c && c[1] === m[1]) complete = c[2] === "true";
-        }
-        out[m[1]] = complete;
+        if (list[i].code !== 355) continue;
+        const c = String(list[i].parameters[0]).match(/setQuestCompleteState\('([^']+)',\s*(true|false)/);
+        if (c && reachable(i)) out[c[1]] = c[2] === "true";
     }
     return out;
+};
+omorids.questDoneCache = { at: 0, value: {} };
+omorids.questsDoneNow = () => {
+    const now = Date.now();
+    if (now - omorids.questDoneCache.at > 1000) {
+        // Own try/catch: a throw here would drop the whole state push, not just QUESTS.
+        let value = {};
+        try { value = omorids.questsMariWouldComplete(); } catch (e) { console.warn("omorids quests done", e); }
+        omorids.questDoneCache = { at: now, value: value };
+    }
+    return omorids.questDoneCache.value;
 };
 omorids.questLogAvailable = () =>
     !!$gameSystem[omorids.QUEST_LOG_KEY] || omorids.option("omoridsUnloggedQuests") === 1;
@@ -2250,7 +2311,9 @@ omorids.quests = () => {
             }
         }
     }
-    const sig = JSON.stringify(list) + "|" + world + "|" + pending.join(",");
+    const doneNow = omorids.questsDoneNow();
+    const awaiting = list.filter((q) => !q.complete && doneNow[q.id] === true).map((q) => q.id);
+    const sig = JSON.stringify(list) + "|" + world + "|" + pending.join(",") + "|" + awaiting.join(",");
     if (sig === omorids.questCache.sig) return omorids.questCache.value;
     const names = LanguageManager.getMessageData("XX_BLUE.Quest_Names") || {};
     const lang = LanguageManager._language;
@@ -2261,13 +2324,16 @@ omorids.quests = () => {
             const data = $dataQuests.quests[q.id];
             const keys = (data.text && data.text[q.messageIndex]) || [];
             const text = keys.map((k) => omorids.cleanText((LanguageManager.getMessageData(k) || {}).text)).join(" ");
-            return { id: q.id, name: nameOf(q.id), complete: !!q.complete, pending: false, updated: false, main: omorids.MAIN_QUESTS.includes(q.id), text: text };
+            // Done but not told to MARI yet: shown as complete, marked awaitingMari.
+            const wait = awaiting.includes(q.id);
+            return { id: q.id, name: nameOf(q.id), complete: !!q.complete || wait, awaitingMari: wait, pending: false, updated: false, main: omorids.MAIN_QUESTS.includes(q.id), text: text };
         });
     // A pending quest that replaces a logged, open one: that one gets UPDATED instead.
     const replaces = showUnlogged ? omorids.loadQuestReplaces() : {};
     for (let i = pending.length - 1; i >= 0; i--) {
-        const old = logged.find((q) => q.id === replaces[pending[i]] && !q.complete);
-        if (old) { old.updated = true; pending.splice(i, 1); }
+        // Done-but-not-told counts as open here: a newer quest replacing it wins (UPDATED).
+        const old = logged.find((q) => q.id === replaces[pending[i]] && (!q.complete || q.awaitingMari));
+        if (old) { old.updated = true; old.complete = false; old.awaitingMari = false; pending.splice(i, 1); }
     }
     // Pending quests show only their name: the step text depends on the tracker's nested
     // switch logic, which only MARI's event evaluates.

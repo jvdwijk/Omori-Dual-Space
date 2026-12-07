@@ -115,15 +115,30 @@ object AchievementList {
         val dir = File(filesDir ?: return null, "ach_icons").apply { mkdirs() }
         val f = File(dir, name)
         if (f.isFile && f.length() > 0) return f
-        return runCatching {
-            val c = URL(CDN + name).openConnection() as HttpURLConnection
-            c.connectTimeout = 5000
-            c.readTimeout = 8000
-            if (c.responseCode != 200) return null
-            val tmp = File(dir, "$name.part")
-            c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            if (!tmp.renameTo(f)) return null
-            f
-        }.getOrNull()
+        // One download per icon at a time, each into its own temp file (review 2026-12-07: two
+        // requests for the same icon shared one .part file and could cache a cut-off image).
+        synchronized(iconLocks.getOrPut(name) { Any() }) {
+            if (f.isFile && f.length() > 0) return f
+            var c: HttpURLConnection? = null
+            var tmp: File? = null
+            return try {
+                c = URL(CDN + name).openConnection() as HttpURLConnection
+                c.connectTimeout = 5000
+                c.readTimeout = 8000
+                if (c.responseCode != 200) return null
+                val expected = c.contentLengthLong
+                tmp = File.createTempFile(name, ".part", dir)
+                c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                if (tmp.length() == 0L || (expected > 0 && tmp.length() != expected)) return null
+                if (tmp.renameTo(f)) f else null
+            } catch (e: Exception) {
+                null
+            } finally {
+                c?.disconnect()
+                tmp?.takeIf { it.exists() }?.delete()
+            }
+        }
     }
+
+    private val iconLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 }

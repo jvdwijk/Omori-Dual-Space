@@ -58,13 +58,34 @@ object GameSetup {
      */
     internal fun suCommand(cmd: String) = ProcessBuilder("su", "--mount-master", "-c", cmd)
 
-    private fun su(cmd: String, timeoutSec: Long = 10): Pair<Int, ByteArray>? = try {
-        val p = suCommand(cmd).redirectErrorStream(false).start()
-        val out = p.inputStream.readBytes()
-        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroy(); null } else p.exitValue() to out
+    /**
+     * Runs [cmd] as root with a real timeout: the output is read on its own thread, so a hung
+     * `su` (an unanswered Magisk prompt) gives up after [timeoutSec] instead of blocking on the
+     * read forever (review 2026-12-07: waitFor came after readBytes, so it never timed out).
+     * [input] is piped in; stderr is merged into the output when [mergeErr], else discarded
+     * (so it can't fill its pipe and stall the command). Null on timeout or failure.
+     */
+    internal fun runSu(cmd: String, input: ByteArray? = null, timeoutSec: Long = 10, mergeErr: Boolean = false): Pair<Int, ByteArray>? = try {
+        val pb = suCommand(cmd)
+        if (mergeErr) pb.redirectErrorStream(true) else pb.redirectError(File("/dev/null")) // (no Redirect.DISCARD on Android)
+        val p = pb.start()
+        var out = ByteArray(0)
+        val reader = Thread { out = try { p.inputStream.readBytes() } catch (e: Exception) { ByteArray(0) } }.apply { isDaemon = true; start() }
+        try {
+            if (input != null) p.outputStream.use { it.write(input) } else p.outputStream.close()
+        } catch (e: Exception) { /* the command closed its input early; its exit code tells */ }
+        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) {
+            p.destroyForcibly()
+            null
+        } else {
+            reader.join(2000)
+            p.exitValue() to out
+        }
     } catch (e: Exception) {
         null
     }
+
+    private fun su(cmd: String, timeoutSec: Long = 10): Pair<Int, ByteArray>? = runSu(cmd, timeoutSec = timeoutSec)
 
     /** True when `su` works (asks the root manager the first time). */
     fun hasRoot(): Boolean = su("id", 15)?.let { (code, out) -> code == 0 && String(out).contains("uid=0") } == true
@@ -89,13 +110,18 @@ object GameSetup {
         val cmd = "rm -rf '$tmp' && mkdir -p '${File(COPY_TARGET_RAW).parent}' && cp -r '$DROIDDECK_WWW' '$tmp' && " +
             "chown -R 1023:1023 '$tmp' && find '$tmp' -type d -exec chmod 2770 {} + && find '$tmp' -type f -exec chmod 660 {} + && " +
             "mv '$tmp' '$COPY_TARGET_RAW' && echo done"
-        val p = try { suCommand(cmd).start() } catch (e: Exception) { return "Root isn't available." }
+        // stderr merged and drained on its own thread while we poll: many cp / chown errors
+        // used to fill the unread stderr pipe, stall the copy and freeze the progress bar.
+        val p = try { suCommand(cmd).redirectErrorStream(true).start() } catch (e: Exception) { return "Root isn't available." }
+        p.outputStream.close()
+        var out = ""
+        val reader = Thread { out = try { p.inputStream.bufferedReader().readText() } catch (e: Exception) { "" } }.apply { isDaemon = true; start() }
         while (p.isAlive) {
             val now = su("du -sk '$tmp' 2>/dev/null")?.let { String(it.second).trim().split(Regex("\\s+")).firstOrNull()?.toLongOrNull() } ?: 0L
             onProgress((now.toFloat() / total).coerceIn(0f, 0.99f))
             Thread.sleep(600)
         }
-        val out = p.inputStream.bufferedReader().readText()
+        reader.join(5000)
         onProgress(1f)
         return if (out.contains("done") && isGameDir(COPY_TARGET)) null else "The copy didn't finish."
     }

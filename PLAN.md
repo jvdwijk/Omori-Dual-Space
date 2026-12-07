@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-06): 0.5.49, versionCode 159** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-07): 0.5.50, versionCode 160** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -22,6 +22,39 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
    while). Night house + the stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36).
 
 ### Open items
+- **Code review fixes: BUILT in 0.5.52 (versionCode 162), 2026-12-07.** /code-review high over
+  App/app/src/main. Fixed: (1) a done-but-not-told quest that a newer quest replaces gets
+  UPDATED again (0.5.51 had made it COMPLETE + NEW); trackerWalk shared by both quest checks;
+  questsDoneNow has its own try/catch. (2) ThorPad: Start / pad Back / DPAD_CENTER use internal
+  bits 9 / 7, folded into B / A in state(), so releasing Start no longer releases a held B.
+  (3) GameSetup.runSu: output read on its own thread, so the su timeout works (an unanswered
+  Magisk prompt used to block forever); SteamSync uses it. (4) copyFromDroidDeck drains merged
+  stderr while polling (a full stderr pipe could stall the copy). (5) Achievement icons: one
+  download per icon (lock), unique temp file, length check, disconnect. Left: GameAssets.font is
+  a lazy pinned to the first game folder (only matters when switching folders); a rare overlap
+  in section 0's data-cache fix (two CallEvents for different maps at the same moment).
+  Tested on the Thor (save 12 in memory): QUESTS shows DAISY'S DILEMMA + STICK IN THE MUD
+  first in COMPLETE with TELL MARI (screenshot); after CE 63 ran, MARI logged exactly those two
+  and the badges were gone. Start/B via sendevent on /dev/input/event9 (Odin Controller,
+  BTN_EAST 305 = B, BTN_START 315): B held + Start down/up → mask stays 2; Start tap opens and
+  closes Scene_Menu. Note: a held escape (B or Start, ~0.5 s) doesn't open the menu on the map,
+  only a tap does; same for plain B, so it's the game's input timing, not this change.
+- **Done quests marked before MARI: BUILT in 0.5.51 (versionCode 161), 2026-12-07.** Player:
+  finished STICK IN THE MUD and DAISY'S DILEMMA still showed as active (OMORI only updates the
+  log when MARI's tracker runs). Player picked "DONE · tell MARI" over moving them silently or
+  leaving it. omorids.questsMariWouldComplete: last reachable setQuestCompleteState per quest in
+  CE 63 (same branch test as questsMariWouldLog), 0.9 ms, cached 1 s. Logged quests it says are
+  done go to COMPLETE first with a green TELL MARI badge and "Done! Talk to MARI to mark it
+  complete." Save untouched. Steps (setQuestMessageIndex) not used: the order rule got BASIL's
+  wrong (3 vs MARI's 7). Checked live: exactly FlowerPuzzle + StickInTheMud. Waiting for test.
+- **Stuck after JUNKYARD (X) conveyor: FIXED in 0.5.50 (versionCode 160), 2026-12-07, confirmed
+  by the player the same day.** Player: after the 404 fight, went down and landed in the previous
+  area unable to move. Cause: nwcompat's patches/omori/performance.js caches loadDataFile by
+  variable name, so YEP_CallEvent's `$callEventMap` kept the first map ever called from (149).
+  Map 151 ev5 (conveyor, "CallEvent 2, Page 2" → teleport to map 142) ran map 149's ev2
+  (teleport to 150 at 1,4); common event 401 CONVEYOR START then looped moveToPoint(5,3) on
+  the wrong map. Proven live (asked Map151, got 28×30 map 149). Fix: omorids.js section 0
+  re-reads a name asked for with a different file. Any CallEvent across maps was affected.
 - **Widescreen: selective version BUILT in 0.4.42 (versionCode 107), 2026-12-05**, details in
   section 4 (1h). The 0.4.41 version made every scene wide; the player's test found the title
   boxed in, the option only working after a restart, the next room showing beside Basil's house,
@@ -340,6 +373,14 @@ Debug builds enable WebView debugging: `adb forward tcp:9333
 localabstract:webview_devtools_remote_<pid>` (pid from `pidof com.omorids.companion`), then
 `Runtime.evaluate` (scratchpad `cdp.js -e "<expr>"`; wrap in an IIFE when declaring `const`).
 JS console → logcat tag `OmoriDS-js`.
+**Scene watcher** (`node tools/scene-watch.js <log>`, attaches to the running game, changes
+nothing): logs every event command plus per-frame diffs of each map event (image, frame,
+priority, opacity, sprite visibility, draw order), pictures, screen size and spriteset layers.
+2026-12-07: EMS + cheese scene (map 149, ev56 CHEESE runs it, ev57 ems) played correctly in
+widescreen; EMS switches between priority 2 (z 5, above the 96×96 cheese) and 1 (z 3, same row
+order, cheese at y 18 is drawn over EMS at y 17). **"EMS disappears" bug: CAN'T REPRODUCE
+(player, 2026-12-07)**: two watched runs both played correctly. If it returns, run the watcher
+and check ev57's prio / frame / `bmp loading`.
 
 ### Test recipes
 - **Load a save in memory:** wait for `Scene_OmoriTitleScreen`, then `DataManager.loadGame(N);

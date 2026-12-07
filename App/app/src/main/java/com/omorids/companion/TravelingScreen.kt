@@ -304,6 +304,9 @@ internal const val SCREEN_PREFIX = "screen:"
 /** A logged quest that has moved on (Quest.updated): MARI's line for it is the old one. */
 private const val UPDATED_HINT = "Something new happened. Talk to MARI to update it."
 
+/** Done, but MARI's log still has it open (Quest.awaitingMari). */
+private const val AWAITING_HINT = "Done! Talk to MARI to mark it complete."
+
 // MARI's quest menu colours (Window_OmoriQuestTypes.drawItem): INCOMPLETE red, COMPLETE green.
 private val QuestOpenRed = Color(0xFFE4320E)
 private val QuestDoneGreen = Color(0xFF00A104)
@@ -325,7 +328,8 @@ private fun QuestsPanel(quests: List<Quest>, menu: QuestMenuText?, canTalk: Bool
             else -> 2
         }
     }
-    val done = quests.filter { it.complete }
+    // Done-but-not-told-to-MARI first in COMPLETE: they're the news.
+    val done = quests.filter { it.complete }.sortedBy { if (it.awaitingMari) 0 else 1 }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "header") { MariHeader(menu?.header?.ifBlank { null } ?: "MARI'S ADVICE", canTalk, quests.any { !it.pending }) { onQuestLine(SCREEN_PREFIX + "quest") } }
         if (quests.isEmpty()) {
@@ -394,6 +398,7 @@ private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit)
                     fontSize = 14.sp, modifier = Modifier.weight(1f),
                 )
                 val badge = when {
+                    q.awaitingMari -> Triple("TELL MARI", QuestDoneGreen, Color.Black)
                     q.pending -> Triple("NEW", Color(0xFFF2C94C), Color.Black)
                     q.updated -> Triple("UPDATED", Color(0xFFF2C94C), Color.Black)
                     q.main && !q.complete -> Triple("MAIN", MainAccent, Color.Black)
@@ -407,6 +412,7 @@ private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit)
             // lines only), and her lines now play on tap, so logged quests show their name only.
             if (q.pending) Text("Not logged yet. Talk to MARI to log it.", color = skin.dim, fontSize = 12.sp)
             if (q.updated) Text(UPDATED_HINT, color = skin.dim, fontSize = 12.sp)
+            if (q.awaitingMari) Text(AWAITING_HINT, color = skin.dim, fontSize = 12.sp)
         }
     }
 }

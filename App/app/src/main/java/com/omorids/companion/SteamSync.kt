@@ -3,7 +3,6 @@ package com.omorids.companion
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Steam achievement sync (PLAN: Steam achievements). Achievements OMORI unlocks in Omori Dual Space are only
@@ -32,14 +31,8 @@ object SteamSync {
 
     data class Report(val time: String, val steamStarted: Boolean, val unlocked: List<String>, val already: List<String>, val errors: List<String>)
 
-    private fun su(cmd: String, input: ByteArray? = null, timeoutSec: Long = 15): Pair<Int, String>? = try {
-        val p = GameSetup.suCommand(cmd).redirectErrorStream(true).start()
-        if (input != null) p.outputStream.use { it.write(input) } else p.outputStream.close()
-        val out = p.inputStream.bufferedReader().readText()
-        if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroy(); null } else p.exitValue() to out
-    } catch (e: Exception) {
-        null
-    }
+    private fun su(cmd: String, input: ByteArray? = null, timeoutSec: Long = 15): Pair<Int, String>? =
+        GameSetup.runSu(cmd, input, timeoutSec, mergeErr = true)?.let { (code, out) -> code to String(out) }
 
     /** What the last OMORI start in DroidDeck did (root), or null if it hasn't run yet. */
     fun lastReport(): Report? {
