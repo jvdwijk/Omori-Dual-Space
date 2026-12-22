@@ -802,12 +802,12 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
             ) {
                 Text("DUAL SPACE", fontSize = 34.sp, color = Color.White, letterSpacing = 6.sp)
                 Text("v${BuildConfig.VERSION_NAME}", fontSize = 16.sp, color = skin.dim)
-                UpdateLine()
                 androidx.compose.foundation.layout.Spacer(Modifier.size(40.dp))
                 OmoButton("PLAY", onClick = play, modifier = Modifier.fillMaxWidth(), big = true, focus = playFocus)
                 androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
                 val (line, lineColor) = readyLine(localSlots.size, prefs.lastBackupAt, steam)
                 Text(line, fontSize = 14.sp, color = lineColor, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                UpdateLine()
                 androidx.compose.foundation.layout.Spacer(Modifier.size(30.dp))
                 OmoButton(if (steam.account != null) "SAVES & STEAM ›" else "SAVES · CONNECT STEAM ›", onClick = { page = Page.SAVES })
             }
@@ -848,8 +848,9 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
 private enum class Page { READY, SAVES }
 
 /**
- * Under the version on the ready screen (Updater.kt): nothing while up to date or offline;
- * "UPDATE TO V0.6.43" when GitHub has a newer release, then its progress or what went wrong.
+ * Under the status line on the ready screen (Updater.kt): nothing while up to date or offline;
+ * "v0.6.45 is out · 48 MB  [UPDATE]" when GitHub has a newer release, then its progress or what
+ * went wrong. Small and below PLAY, so PLAY stays the main thing (player review, 2026-12-22).
  * Not focused by itself: A on the ready screen stays PLAY.
  */
 @Composable
@@ -861,7 +862,11 @@ private fun UpdateLine() {
     val go: (Updater.Release) -> Unit = { r -> scope.launch { Updater.update(context, r) } }
     val gap = Modifier.padding(top = 14.dp)
     when (val s = st) {
-        is Updater.State.Available -> OmoButton("UPDATE TO V${s.release.version}", onClick = { go(s.release) }, modifier = gap)
+        is Updater.State.Available -> Row(gap, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val mb = (s.release.size + 500_000) / 1_000_000
+            Text("v${s.release.version} is out" + (if (mb > 0) " · $mb MB" else ""), fontSize = 14.sp, color = LauncherGood)
+            OmoButton("UPDATE", onClick = { go(s.release) })
+        }
         is Updater.State.Downloading -> Text("Downloading v${s.release.version}… ${s.percent}%", fontSize = 15.sp, color = LauncherBody, modifier = gap)
         Updater.State.Installing -> Text("Installing the update…", fontSize = 15.sp, color = LauncherBody, modifier = gap)
         is Updater.State.NeedsPermission -> Column(gap, horizontalAlignment = Alignment.CenterHorizontally) {
