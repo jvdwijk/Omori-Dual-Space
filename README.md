@@ -134,7 +134,7 @@ ads. It only talks to Steam and GitHub, and only for the things below.
 **Steam sign-in.** You sign in by scanning a QR code with the Steam app on your phone, so
 your password never goes through this app. Steam then gives the app a login token. The app
 stores it encrypted with a key that stays inside your device (Android Keystore), so a copy of
-the app's data is no use anywhere else. SIGN OUT deletes both the token and the key.
+the app's data is no use anywhere else. SIGN OUT deletes the token, the key and the saved achievement list.
 
 **What goes online:**
 - **Steam:** downloading your copy of OMORI, unlocking your achievements, and showing

@@ -105,6 +105,10 @@ object SteamAccount {
     fun signOut() {
         prefs?.edit()?.remove("login")?.remove("onSteam")?.apply()
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
+        // The account's achievement list and unlock times go too (player, 0.6.63: sign-out
+        // should leave nothing of the account behind). DEEDS then uses nwcompat's list. The
+        // icons stay: public images, not account data.
+        filesDir?.let { runCatching { java.io.File(it, "steam_achievements.json").delete() } }
         _state.value = State(playingOn = _state.value.playingOn)
     }
 

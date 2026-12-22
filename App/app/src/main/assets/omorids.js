@@ -192,6 +192,15 @@ omorids.OPTIONS = [
         def: 0, // BLUR: what it was before this option existed
     },
     {
+        key: "omoridsPixels",
+        tab: "extras",
+        header: "PIXELS:",
+        labels: ["SMOOTH", "SHARP"],
+        help: "Sharp: crisp pixels at exactly 2x. 4:3 rooms get thin bars.",
+        spacing: 130,
+        def: 1, // SHARP (player, 2026-12-23: "make SHARP the default")
+    },
+    {
         key: "omoridsFastForward",
         tab: "extras",
         header: "FAST FORWARD (R2):",
@@ -570,7 +579,7 @@ nwcompat.patches.push({
         // 4:3 ↔ wide transition (player, 2026-12-05: the switch "popped"). Two black curtains over
         // the side bands, put up the moment the size flips: going wide they slide outwards, the
         // view opening from 4:3; going 4:3 they fade, the sidebars fading in instead of popping.
-        const band = "calc((100vw - 133.333vh) / 2)";
+        const band = "var(--omorids-band, calc((100vw - 133.333vh) / 2))"; // set by omorids-pixels
         const curtains = ["left", "right"].map((side) => {
             const c = document.createElement("div");
             Object.assign(c.style, { position: "fixed", top: "0", height: "100vh", [side]: "0", width: band,
@@ -648,7 +657,7 @@ nwcompat.patches.push({
         // game's own font. Battery and the 12/24 h choice come from Android (sidebarInfo).
         const clock = document.createElement("div");
         Object.assign(clock.style, {
-            position: "fixed", left: "0", top: "3vh", width: "calc((100vw - 133.333vh) / 2)", zIndex: "4",
+            position: "fixed", left: "0", top: "3vh", width: "var(--omorids-band, calc((100vw - 133.333vh) / 2))", zIndex: "4",
             pointerEvents: "none", textAlign: "center", color: "rgba(255,255,255,0.85)",
             fontFamily: "OMORI_GAME2, GameFont, sans-serif", textShadow: "0 1px 3px rgba(0,0,0,0.9)",
             lineHeight: "1", display: "none",
@@ -4907,5 +4916,51 @@ nwcompat.patches.push({
             this._omoridsScrolled = false;
             return updateCursor.apply(this, arguments);
         };
+    },
+});
+
+// PIXELS option (player, 0.6.63). nwcompat's plugins_undo scales the 960×540 / 640×480 canvas
+// freely and smooths it (no image-rendering: pixelated). SHARP scales it by a whole number of
+// device pixels (2× on the Thor: 1920×1080 wide, 1280×960 in 4:3 with thin bars above and
+// below) and turns pixelated back on, so every game pixel is a crisp 2×2 block. SMOOTH keeps
+// nwcompat's look, but snaps a scale within 1% of a whole number to it (wide was 2.001×).
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-pixels",
+    patch: () => {
+        const sharp = () => omorids.option("omoridsPixels") === 1;
+        const whole = (s, dpr) => {
+            const d = s * dpr;
+            if (d < 1) return s;
+            if (sharp()) return Math.floor(d + 0.01) / dpr;
+            if (Math.abs(d - Math.round(d)) < 0.01) return Math.round(d) / dpr;
+            return s;
+        };
+        const freeScale = Graphics._updateRealScale;
+        Graphics._updateRealScale = function () {
+            freeScale.apply(this, arguments);
+            if (!this._stretchEnabled) return;
+            const s = Math.min(innerWidth / this._width, innerHeight / this._height);
+            this._realScale = whole(s, window.devicePixelRatio || 1);
+        };
+        const center = Graphics._centerElement;
+        Graphics._centerElement = function (el) {
+            center.apply(this, arguments);
+            if (el) el.style.imageRendering = sharp() ? "pixelated" : "";
+        };
+        // The sidebar band (curtains, clock) is the room beside a 4:3 picture: smaller in SHARP.
+        const setBand = () => {
+            const s = whole(Math.min(innerWidth / 640, innerHeight / 480), window.devicePixelRatio || 1);
+            document.documentElement.style.setProperty("--omorids-band", Math.max(0, (innerWidth - 640 * s) / 2) + "px");
+        };
+        // A change applies at once (no restart): re-scale when the setting or the page size changes.
+        let last = "";
+        setInterval(() => {
+            const key = sharp() + "|" + innerWidth + "|" + innerHeight + "|" + window.devicePixelRatio;
+            if (key === last) return;
+            last = key;
+            try { setBand(); Graphics._updateAllElements(); } catch (e) {}
+        }, 250);
     },
 });

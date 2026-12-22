@@ -24,6 +24,15 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
    2026-12-22). Night house + the stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36).
 
 ### Open items
+- **PIXELS setting: BUILT (0.6.63, 2026-12-23; checked on the Thor: wide exactly 1920×1080,
+  4:3 1280×960 centred, taps land). Default SHARP since 0.6.64 (player: "make SHARP the
+  default").** EXTRAS → PIXELS: SMOOTH (nwcompat's
+  free, smoothed scale; now snapped to exactly 2.0× when within 1%, wide was 2.001×) / SHARP
+  (whole-number device scale + image-rendering pixelated: 1920×1080 wide, 1280×960 in 4:3 with
+  60 px bars). Sidebar band (curtains, clock) follows via the --omorids-band CSS var. Applies
+  live. Test: wide map, 4:3 room, menus, battle, title, taps still landing, sidebars/clock width.
+- **Sign-out clears the achievement list (0.6.63, untested).** SteamAccount.signOut deletes
+  steam_achievements.json; DEEDS falls back to nwcompat's list (all hidden, offline). Icons stay.
 - **TOUCH setting: BUILT (0.6.50–0.6.51, 2026-12-22, player: "go ahead, build the TOUCH
   setting").** OPTIONS → EXTRAS → TOUCH: OFF / ON, default ON. OMORI ships RPG Maker's touch
   input switched off (every TouchInput handler checks `_touchInputEnabled` and a dev tool's
@@ -95,6 +104,22 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   `Presentation` on the second display, and the launcher assumes one too. To work out: how
   the companion shows on one screen (switch / overlay / split), which parts make sense there,
   and that the Thor keeps working exactly as now.
+- **IDEA (LOW PRIO, player 2026-12-23: "I do like the idea"; a shared device isn't relevant
+  for them right now): profiles.** Several people on one device, each with
+  their own profile: own saves, own achievements, own Steam sign-in (or none). The game files
+  are shared: one download (Steam, DroidDeck or copied from a PC) serves every profile.
+  To discuss before building:
+  - Benefit: shared handhelds (family, siblings) without overwriting each other's saves or
+    unlocking DEEDS on the wrong Steam account. Cost: who actually shares a Thor? 20 save
+    slots already go a long way.
+  - Saves don't sync with Steam today (SaveBackup: the Steam plugin's cloud calls are never
+    used). Per-profile cloud saves would be new work on top, not part of profiles itself.
+    Player (2026-12-23): fine for OMORI, but separate saves per profile still stand; cloud
+    save sync matters if profiles go into the other apps too (games with Steam Cloud).
+  - Per profile: www/save (or a save folder per profile switched in before start),
+    nwcompat.json (local unlocks), steam_achievements.json, the Keystore token (one alias per
+    profile), and maybe our options/companion prefs. Shared: www, game key, icons.
+  - Where to pick: a profile row on the launcher; switching only while the game isn't running.
 - **IDEA (to look at, player 2026-12-22): INVENTORY tab, opened by itself at a shop.** A new
   bottom-screen tab with what the party carries; when the player talks to a shop
   (Scene_OmoriItemShop, also the mailbox shop) the tab opens on its own, so you see what you
