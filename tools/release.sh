@@ -14,6 +14,7 @@ git fetch -q origin
 v=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
 notes="${1:?release notes file}"
 ./gradlew.bat assembleRelease -q
+mkdir -p build
 apk="build/OmoriDualSpace-v$v.apk"
 cp app/build/outputs/apk/release/app-release.apk "$apk"
 gh release create "v$v" "$apk" --repo jvdwijk/Omori-Dual-Space --target main --title "v$v" --notes-file "$notes"
