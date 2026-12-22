@@ -130,9 +130,24 @@ private fun CompanionScreen(
     val storyActive = s.storyKind != 0
     LaunchedEffect(storyActive) { if (storyActive) storyClosed = false }
     val storyShow = if (s.storyView == 2 && storyClosed) (if (s.storyKind == 1) 1 else 0) else s.storyView
+    // A shop opens ITEMS as SHOP by itself (player's pick C, 2026-12-22) and goes back to the
+    // tab you were on when it closes. The shopkeeper's event is still running behind the shop
+    // screen, so the shop wins over STORY.
+    val shopOpen = s.shop != null && s.player != null && s.mapId > 0
+    var tabBeforeShop by remember { mutableStateOf<TravelTab?>(null) }
+    LaunchedEffect(shopOpen) {
+        if (shopOpen) {
+            if (tab != TravelTab.ITEMS) tabBeforeShop = tab
+            tab = TravelTab.ITEMS
+        } else {
+            tabBeforeShop?.let { if (tab == TravelTab.ITEMS) tab = it }
+            tabBeforeShop = null
+        }
+    }
     val context = when {
         backlogOpen -> Ctx.BACKLOG
         battle != null -> Ctx.BATTLE
+        shopOpen -> Ctx.TRAVEL
         storyShow != 0 -> Ctx.STORY
         s.deed != null -> Ctx.DEEDS
         s.player != null && s.mapId > 0 -> Ctx.TRAVEL

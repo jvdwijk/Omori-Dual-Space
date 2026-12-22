@@ -52,6 +52,59 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
       `user.canUse`) and equippable gear (`omorids.gear`); a full inventory needs a new
       `omorids.inventory()` (3 categories, counts, icons, descriptions) + `state.shop`
       (open, buy/sell, goods with price + owned count).
+  - **Mock-up (2026-12-22), player to pick:** https://claude.ai/artifact/X7SyY8x7hGziMVfhDEE155
+    - B: ITEMS tab between PARTY and FOES. Pocket tabs SNACKS / TOYS / IMPORTANT with counts,
+      8-wide icon grid with xN badges (no badge on IMPORTANT), detail strip below (icon, name,
+      "N of 99", description, USE ON… for snacks, reusing SnackSheet's use path).
+    - C: while Scene_OmoriItemShop is open the ITEMS tab turns into SHOP and is picked by itself;
+      back to the last tab on leaving. Goods list: icon, name, YOU HAVE (new / xN / "x99 full"),
+      price (struck through if too dear). Detail panel: have, after 1 more, cost, clams left,
+      warning at 99 or too few CLAMS. Buying stays on the top screen. Sell mode: same list from
+      your own items.
+    - Names/prices/descriptions in the mock-up are samples; the real ones come from $dataItems.
+  - **BUILT in 0.6.25 (versionCode 194), 2026-12-22 (player: "build the items tab and shop mode").**
+    - omorids.js 3g2: `omorids.inventory()` (3 pockets, labels from
+      `LanguageManager.getPluginText('itemMenu','categories')`, the menu's own filter + sort,
+      cached on `$gameParty._items`) and `omorids.shop()` (reads the shop's own list window:
+      `_itemListWindow._data`, `price(i)` = halved when selling, `worldCurrencyUnit()`, cursor
+      `index()` while `active`). Both checked against the decrypted plugins
+      (Omori Item Shop.OMORI, Omori Main Menu - Scene Item.OMORI), not yet on a live shop.
+    - Kotlin: ItemsPanel.kt (ITEMS grid + detail + USE ON per member via useSnack; SHOP list
+      follows the game's cursor). CompanionPresentation: a shop keeps the TRAVEL screen (wins
+      over STORY: the shopkeeper's event is still running) and switches to ITEMS, back to the
+      previous tab on leaving. Tab reads SHOP while a shop is open; clams show on ITEMS/SHOP.
+    - **Device-tested by Claude on save 11 (OTHERWORLD, MAILBOX SHOP event 25), 0.6.25-0.6.28:**
+      all three pockets match the bag (19 / 12 / 9); USE ON with full HEART gives "no effect" and
+      keeps the item; the shop switches the tab to SHOP, prices and counts match the top screen,
+      the highlight follows the game's cursor, SELL shows half prices, leaving puts MAP back.
+      Fixes from that run: 0.6.26 USE ON 2x2 (KEL was cut off), fixed cell height (3rd row
+      cut off); 0.6.27 cells 64 dp so two-line names fit; 0.6.28 gap after long shop names.
+    - 0.6.29-0.6.31 shop restyle (player: "white text and icon on the black tiles + blue
+      background is kinda ugly"): drawn like the game's own shop windows instead of the world
+      skin: black windows with a white frame, no per-row tiles, the game's hand cursor
+      (cursor_menu) on the picked row, bare icons, windows only as tall as their content,
+      columns narrowed (HAVE 50 / PRICE 62 dp, detail 196 dp), long names wrap to 2 lines.
+      Checked on device (save 11, MAILBOX SHOP).
+    - 0.6.32 (player: "make the ITEMS grid match the shop", "call it POCKET, same as game"):
+      tab renamed POCKET (the pause menu's name; enum stays TravelTab.ITEMS). Grid and detail
+      in the same black framed windows, pockets as a row with the hand cursor, no cell tiles
+      (white frame on the picked one only), counts as plain "×N", windows sized to content.
+      Checked on device (save 11, SNACKS 19 and TOYS 12).
+    - 0.6.33-0.6.36 (player: "what happens when the items dont fit", "lets try 10 columns"):
+      more than 24 items → 10 columns (fits 30), names 8 sp, icon 22 dp; past 30 the grid
+      scrolls with a bottom fade + "▼ more" and a top fade once scrolled. Tested on save 11
+      with 6 and 13 extra snacks given in memory only (gainItem, never saved; reloaded after).
+      Long names still cut at 10 wide: "STAR FRUIT SO…". 0.6.34 pushed the icon down for the
+      count and lost the 2nd name line; 0.6.35 put it back (the count fits beside the icon).
+      Player: "10 looks fine". 0.6.37: "▼ more" is tappable (the whole faded strip), scrolls
+      75% of the visible grid; checked on device with 32 snacks. 0.6.38: "▲ more" at the top
+      once scrolled, tappable the same way, scrolls back up; checked with 42 snacks.
+      (Random test snacks showed TASTY SODA / ORANGE JUICE / BREAD twice: $dataItems has
+      more than one item with those names; the menu lists them the same way.)
+    - Note: the game's own shop does show "(OWN: N)", but only for the row under the cursor;
+      the companion shows it for every row at once.
+    - Loading a save from CDP for tests: `DataManager.loadGame(n)`, `$gameSystem.onAfterLoad()`,
+      reserveTransfer to the same spot + requestMapReload, `SceneManager.goto(Scene_Map)`.
 - **DONE: in-app game download through Steam (planned + built 2026-12-22, player's pick).** Came out of
   the comparison with Plus-Cloud/OmoriDS (artifact https://claude.ai/artifact/Y9MsE3uaaj42Ut7MhYA8Me).
   Their one-APK install (no DroidDeck, no root) is the biggest thing they have that we don't.

@@ -56,7 +56,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class TravelTab(val label: String) { MAP("MAP"), QUESTS("QUESTS"), PARTY("PARTY"), FOES("FOES") }
+enum class TravelTab(val label: String) { MAP("MAP"), QUESTS("QUESTS"), PARTY("PARTY"), ITEMS("POCKET"), FOES("FOES") }
 
 private val Card = Color(0xFF1B1B1F)
 private val Dim = Color(0xFF8A8A8E)
@@ -106,11 +106,12 @@ fun TravelingScreen(
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             // Tabs in one game window, the game's hand cursor on the selected one.
-            GameTabBar(tabs, tab, { it.label }, onTab)
+            // POCKET (TravelTab.ITEMS) turns into SHOP while a shop screen is open (ItemsPanel).
+            GameTabBar(tabs, tab, { if (it == TravelTab.ITEMS && s.shop != null) "SHOP" else it.label }, onTab)
             Spacer(Modifier.weight(1f))
             // Clams moved off the top screen (CLAMS option): shown here while the game would
             // show its counter (menu, shop, \$ in a message). PARTY shows them anyway.
-            if (tab == TravelTab.PARTY || s.clamsUp) {
+            if (tab == TravelTab.PARTY || tab == TravelTab.ITEMS || s.clamsUp) {
                 ClamsBox(s.gold)
             } else if (tab == TravelTab.MAP && !s.whiteSpace && map != null && map.id == s.mapId && map.name.isNotBlank()) {
                 GameWindow(padding = 9.dp) {
@@ -136,6 +137,7 @@ fun TravelingScreen(
                     }
                     TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
                     TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack, s.gear, s.equipPreview, onGear)
+                    TravelTab.ITEMS -> ItemsPanel(s, onUseSnack)
                     TravelTab.FOES -> s.foes?.let { FoesPanel(it, s.canTalk) { onQuestLine(SCREEN_PREFIX + "foes") } }
                 }
             }

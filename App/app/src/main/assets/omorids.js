@@ -3414,6 +3414,72 @@ omorids.useSnack = (itemId, actorId) => {
     return report(true, targets.map((t, i) => ({ name: t.name(), hp: t.hp - before[i][0], mp: t.mp - before[i][1] })));
 };
 
+// 3g2. ITEMS tab and shop mode (player's pick, 2026-12-22, options B + C).
+//      Inventory = OMORI's item menu (Omori Main Menu - Scene Item.js): three categories from
+//      LanguageManager.getPluginText('itemMenu', 'categories'), Window_OmoMenuItemList.includes
+//      (isItem, not HideInMenu; consumables / toys / important by DataManager.isConsumableItem /
+//      isToyItem / isKeyItem), sorted by meta.ListIndex else id, IMPORTANT then by
+//      meta.ItemPriority (high first). Rebuilt only when $gameParty._items changes.
+omorids.invCache = { sig: null, value: null };
+omorids.inventory = () => {
+    const sig = JSON.stringify($gameParty._items);
+    if (sig === omorids.invCache.sig) return omorids.invCache.value;
+    let names = null;
+    try { names = LanguageManager.getPluginText("itemMenu", "categories"); } catch (e) { names = null; }
+    const order = (a, b) => (a.meta.ListIndex === undefined ? a.id : Number(a.meta.ListIndex)) -
+        (b.meta.ListIndex === undefined ? b.id : Number(b.meta.ListIndex));
+    const prio = (it) => (it.meta.ItemPriority ? parseInt(it.meta.ItemPriority) : 0);
+    const items = $gameParty.allItems().filter((it) => it && DataManager.isItem(it) && !it.meta.HideInMenu);
+    const cat = (i, test, key) => {
+        const list = items.filter(test).sort(order);
+        if (key) list.sort((a, b) => prio(b) - prio(a));
+        return {
+            label: String((names && names[i]) || ["SNACKS", "TOYS", "IMPORTANT"][i]).toUpperCase(),
+            items: list.map((it) => ({
+                id: it.id,
+                name: it.name,
+                count: $gameParty.numItems(it),
+                text: omorids.cleanText(it.description),
+                icon: omorids.itemIcon(it),
+            })),
+        };
+    };
+    const value = [
+        cat(0, (it) => DataManager.isConsumableItem(it)),
+        cat(1, (it) => !!DataManager.isToyItem && DataManager.isToyItem(it)),
+        cat(2, (it) => DataManager.isKeyItem(it), true),
+    ];
+    omorids.invCache = { sig: sig, value: value };
+    return value;
+};
+//      Shop (Omori Item Shop.js, also the mailbox shop): what its list window holds (_data:
+//      buying = $gameTemp._shopData.goods, price goods[3] or item.price; selling = your own
+//      items with a price), the price as it draws it (price(i): halved when selling), the
+//      currency it draws (worldCurrencyUnit), and the row the cursor is on while the list is
+//      active. "have" = in the bag (numItems; the shop caps buying at 99 - numItems).
+omorids.shop = () => {
+    const sc = SceneManager._scene;
+    if (typeof Scene_OmoriItemShop === "undefined" || !(sc instanceof Scene_OmoriItemShop)) return null;
+    const w = sc._itemListWindow, d = $gameTemp._shopData;
+    if (!w || !d) return null;
+    const data = w._data || [];
+    return {
+        buy: d.shopType === 0,
+        unit: w.worldCurrencyUnit ? String(w.worldCurrencyUnit()) : "",
+        sel: w.active ? w.index() : -1,
+        // Map before filtering: price(i) and sel are indexes into the window's own _data.
+        goods: data.map((g, i) => g && g.item ? {
+            kind: DataManager.isWeapon(g.item) ? "w" : DataManager.isArmor(g.item) ? "a" : "i",
+            id: g.item.id,
+            name: g.item.name,
+            icon: omorids.itemIcon(g.item),
+            text: omorids.cleanText(g.item.description),
+            price: w.price(i),
+            have: $gameParty.numItems(g.item),
+        } : null),
+    };
+};
+
 // 3h. Gear from the 2nd screen, the way OMORI's equip menu works (Omori Main Menu - Scene
 //     Equip.js): two slots (weapon, charm), named by $dataSystem.equipTypes; a slot can't change
 //     when !isEquipChangeOk(slot) or isEquipTypeLocked(etype) (the menu buzzes); choices = party
@@ -4100,6 +4166,8 @@ nwcompat.patches.push({
                     state.canUseItems = omorids.canUseItems();
                     state.lastUse = omorids.lastUse;
                     state.gear = omorids.gear();
+                    state.inventory = omorids.inventory();
+                    state.shop = omorids.shop();
                     state.equipPreview = omorids.equipPreview;
                     state.party = omorids.party();
                     state.day = omorids.farawayDay();

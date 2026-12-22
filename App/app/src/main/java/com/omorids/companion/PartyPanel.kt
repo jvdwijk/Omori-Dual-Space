@@ -191,7 +191,7 @@ private fun SnackSheet(
 }
 
 /** "AUBREY +20 HEART · KEL +20 HEART", or why nothing happened. */
-private fun useText(r: UseResult): String {
+internal fun useText(r: UseResult): String {
     if (!r.ok) return "${r.item}: no effect right now."
     val parts = r.results.mapNotNull { l ->
         val bits = buildList {

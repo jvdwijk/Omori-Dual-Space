@@ -43,6 +43,10 @@ data class GameState(
     val snacks: List<Snack> = emptyList(),
     /** A snack can be used now (on the map, nothing else running). */
     val canUseItems: Boolean = false,
+    /** The bag as OMORI's item menu splits it (omorids.inventory). */
+    val inventory: List<ItemPocket> = emptyList(),
+    /** The shop screen that's open now, else null (omorids.shop). */
+    val shop: Shop? = null,
     /** Result of the last snack used from the 2nd screen; [UseResult.seq] grows per use. */
     val lastUse: UseResult? = null,
     /** Per party member: weapon / charm slots with what can go in them. */
@@ -141,6 +145,18 @@ data class FoeFacts(val total: Int, val foes: List<Foe>)
 
 /** A SNACK as the game's item menu lists it; [all] = works on the whole party. */
 data class Snack(val id: Int, val name: String, val count: Int, val text: String, val icon: ItemIcon?, val all: Boolean)
+
+/** An item in the bag (ITEMS tab), as OMORI's item menu lists it. */
+data class BagItem(val id: Int, val name: String, val count: Int, val text: String, val icon: ItemIcon?)
+
+/** One item menu category (SNACKS / TOYS / IMPORTANT), [label] in the game's language. */
+data class ItemPocket(val label: String, val items: List<BagItem>)
+
+/** A row of an open shop's list: [kind] "i" item, "w" weapon, "a" charm; [have] = in the bag. */
+data class ShopGood(val kind: String, val id: Int, val name: String, val icon: ItemIcon?, val text: String, val price: Int, val have: Int)
+
+/** An open shop (omorids.shop): [sel] = the game's cursor row while its list is active, else -1. */
+data class Shop(val buy: Boolean, val unit: String, val sel: Int, val goods: List<ShopGood>)
 
 data class UseLine(val name: String, val hp: Int, val mp: Int)
 
@@ -469,6 +485,27 @@ class OmoriDsBridge(
                 )
             },
             canUseItems = o.optBoolean("canUseItems"),
+            inventory = o.optJSONArray("inventory").objects().map { p ->
+                ItemPocket(
+                    p.optString("label"),
+                    p.optJSONArray("items").objects().map { n ->
+                        BagItem(n.optInt("id"), n.optString("name"), n.optInt("count"), n.optString("text"), n.optJSONObject("icon")?.let(::parseIcon))
+                    },
+                )
+            },
+            shop = o.optJSONObject("shop")?.let { sh ->
+                Shop(
+                    buy = sh.optBoolean("buy", true),
+                    unit = sh.optString("unit"),
+                    sel = sh.optInt("sel", -1),
+                    goods = sh.optJSONArray("goods").objects().map { g ->
+                        ShopGood(
+                            g.optString("kind"), g.optInt("id"), g.optString("name"), g.optJSONObject("icon")?.let(::parseIcon),
+                            g.optString("text"), g.optInt("price"), g.optInt("have"),
+                        )
+                    },
+                )
+            },
             gear = o.optJSONArray("gear").objects().map { g ->
                 MemberGear(
                     actorId = g.optInt("actorId"),
