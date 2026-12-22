@@ -76,6 +76,15 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   the game's own processOptionCommand). **Checked on device (save 11):** BATTLE TEXT FAST /
   SLOW / MEDIUM (battleLogSpeed followed), EXTRAS SIDEBARS BLUR / WORLD (config followed);
   settings put back. Not covered: CONTROLS (key rebinding) and SYSTEM (plain menu, taps work).
+  0.6.62, code review of b9539ec (8 findings, 3 fixed): a back / open tap is used up so a
+  window updating later the same frame can't act on it too; the "which menu opened which"
+  link only counts within 60 frames of the OK; option taps skip rows without options /
+  spacing (no NaN). Not changed, checked as not real: the load prompt (the gesture code stops
+  once the prompt is up, _canSelect is false then; tested), choice taps advancing text
+  (Window_Message waits while a choice is open; tested), the Draggable stub (the game's touch
+  handlers already reference it, nothing else). **Checked on device:** POCKET → SNACKS → TOFU →
+  USE / TRASH by taps (USE greyed in the test save, buzzes like A), one empty-space tap = one
+  level back from USE / TRASH to the map.
 - **IDEA (player, 2026-12-22): on-screen touch buttons.** A setting in the game's own OPTIONS
   (EXTRAS tab, like the rest of ours) that shows touch input buttons on screen, for playing
   without a controller. Not the scrapped tap-to-walk: this is a D-pad and action buttons.

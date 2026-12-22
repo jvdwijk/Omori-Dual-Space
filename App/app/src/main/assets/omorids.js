@@ -3224,15 +3224,18 @@ nwcompat.patches.push({
         const noBack = ["Window_ChoiceList", "Window_NumberInput", "Window_EventItem"];
         // Which menu opened which: a window activated after another's OK remembers that one, so
         // a tap on a menu you came from (the tabs while in AUDIO) stays "back".
-        let lastOk = null;
+        // Only an activation within a second of the OK counts (review 0.6.62: an OK that opened
+        // nothing left lastOk set, and a much later activation got tagged with it).
+        let lastOk = null, lastOkFrame = 0;
         const processOk = Window_Selectable.prototype.processOk;
         Window_Selectable.prototype.processOk = function () {
             lastOk = this;
+            lastOkFrame = Graphics.frameCount;
             return processOk.apply(this, arguments);
         };
         const activate = Window_Selectable.prototype.activate;
         Window_Selectable.prototype.activate = function () {
-            if (lastOk && lastOk !== this && !lastOk.active) this._omoridsFrom = lastOk;
+            if (lastOk && lastOk !== this && !lastOk.active && Graphics.frameCount - lastOkFrame <= 60) this._omoridsFrom = lastOk;
             lastOk = null;
             return activate.apply(this, arguments);
         };
@@ -3262,7 +3265,11 @@ nwcompat.patches.push({
                 // A tap on another menu panel that's showing (the AUDIO settings under the
                 // highlighted AUDIO tab, the party under EQUIP) opens what's highlighted, like A;
                 // only empty space is back (player, 0.6.60).
-                if (shownPanelTouched(this)) {
+                // The tap is used up either way, so a window updating later this frame (the one
+                // just re-activated) can't take it as a second back / open (review 0.6.62).
+                const open = shownPanelTouched(this);
+                TouchInput._triggered = false;
+                if (open) {
                     if (this.isCurrentItemEnabled()) this.processOk();
                     else this.playBuzzerSound();
                     return;
@@ -3368,6 +3375,7 @@ nwcompat.patches.push({
                     const r = this.itemRect(row);
                     if (!data || !data.options || y < r.y + 28 || y > r.y + 66) continue;
                     const n = data.options.length;
+                    if (!n || !(data.spacing > 0)) return null; // never write NaN (review 0.6.62)
                     const left = r.x + 100 - 40;
                     const right = r.x + 100 + (n - 1) * data.spacing + Math.max(60, this.textWidth(String(data.options[n - 1])) + 10);
                     if (x < left || x > right) return null;
