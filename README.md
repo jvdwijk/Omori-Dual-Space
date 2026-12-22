@@ -1,0 +1,89 @@
+# Omori Dual Space
+
+Play **OMORI** on a dual-screen Android handheld, with a companion on the second screen.
+Built for, and tested on, the **AYN Thor**.
+
+The game runs natively inside the app on the top screen. The bottom screen adds what the game
+doesn't show you: battles by touch, a map, your quests, party, pocket and more.
+
+## What you get
+
+### Top screen: OMORI itself
+- Runs in the app itself. No PC, no streaming, no Wine.
+- Selective widescreen: battles, big open maps, the title and save screens fill the screen;
+  everything else stays 4:3 with sidebars (blur, world art or black) and a clock & battery.
+- Steady game speed on the Thor's 120 Hz screen, fast forward on R2, auto text, rumble,
+  20 save slots.
+- All extras can be switched on or off in the game's own OPTIONS menu (EXTRAS tab).
+
+### Bottom screen: the companion
+- **Battles by touch:** commands, skill / snack / toy lists, targets and follow-ups.
+  Emotion matchups, turn order and the emotion chart.
+- **Map** with fog of war per room, markers and your current objective.
+- **Quests** in MARI's style. Tap one to hear her advice on the top screen.
+- **Party:** use snacks and swap gear, with a stat preview.
+- **Pocket:** everything you carry. At a shop it turns into **SHOP** and shows how many of
+  each item you already own.
+- **Foes:** the FOE FACTS! journal.
+- **Backlog** of the dialogue, and a quiet screen during story scenes.
+
+It only ever shows what your save has already seen, so it won't spoil anything.
+
+### Steam
+- Download OMORI from Steam inside the app. Sign in by scanning a QR code with the Steam app
+  on your phone; your password never touches this app.
+- Achievements are sent to your own Steam account, and Steam shows you as playing OMORI.
+- Back up and restore your saves to a folder you pick.
+
+## Requirements
+- AYN Thor (Android 11 or newer). Other dual-screen devices are untested.
+- Your own copy of OMORI on Steam (version 1.0.8, the current release). The app comes
+  without the game; it plays the copy you own.
+- Root is optional. It's only needed for the advanced setup routes (copying the game from
+  DroidDeck, reading the key from Steam's files).
+
+## Install
+There's no release build yet. Build the app yourself (see below) and install it with adb.
+Releases and an in-app updater are planned.
+
+On first start:
+1. Sign in to Steam with the QR code.
+2. Let the app download OMORI.
+3. Press PLAY.
+
+Already have the game files on the device? Open **ADVANCED** on the setup screen instead.
+
+## Building from source
+You need JDK 17 and the Android SDK.
+
+```sh
+git clone --recursive https://github.com/jvdwijk/Omori-Dual-Space.git
+cd Omori-Dual-Space/App
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Cloned without `--recursive`? Run `git submodule update --init` to fetch `vendor/nwcompat`.
+
+## How it works
+- A Kotlin / Jetpack Compose app. OMORI (RPG Maker MV on NW.js) runs in a WebView on the top
+  screen; [nwcompat](https://github.com/fifomori/nwcompat) stands in for NW.js.
+- `App/app/src/main/assets/omorids.js` patches the game and sends its state to the app on
+  every tick.
+- The companion is an Android `Presentation` on the second display.
+- Fonts, faces, icons and window art are read at runtime from your own game folder.
+  They are never shipped in the APK or stored in this repo.
+
+## Credits
+- [nwcompat](https://github.com/fifomori/nwcompat) by cafeed28 (MIT), runs the game in a WebView.
+- [JavaSteam](https://github.com/Longi94/JavaSteam) (MIT), Steam sign-in, download and achievements.
+- [ZXing](https://github.com/zxing/zxing) (Apache 2.0), QR codes.
+- zstd-jni (BSD), XZ for Java (0BSD), Spongy Castle (MIT), Protocol Buffers (BSD), used by the
+  Steam download.
+
+## License
+The code in this repository is under the [MIT License](LICENSE). That covers this app only,
+not the game.
+
+OMORI and everything in it is © OMOCAT, LLC. Omori Dual Space is a player's side project
+and has no connection to OMOCAT.
