@@ -76,6 +76,43 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Cloned without `--recursive`? Run `git submodule update --init` to fetch `vendor/nwcompat`.
 
+## Troubleshooting
+
+### Setup and the Steam download
+- **"Steam was busy, trying another server…"** That's normal: the app retries by itself.
+  If it ends with "Steam refused the sign-in", wait a few minutes and try again.
+- **"The QR code ran out after 5 minutes."** Press SIGN IN WITH STEAM for a new code and
+  scan it with the Steam app on your phone.
+- **"This Steam account doesn't have OMORI."** Sign in with the account that owns the game.
+- **"Not enough free space"** The download is about 1.7 GB and needs 2.0 GB on the device.
+- **The download stopped.** It keeps running with a notification while the app is closed.
+  If it stops anyway, open the app and press RESUME DOWNLOAD; it carries on where it was.
+- **You already have OMORI's files.** Put the game's `www` folder at
+  `Internal storage/OMORI/www` and the app finds it by itself. "needs index.html +
+  data/System.KEL" means the folder isn't the right one.
+- **"Steam's key doesn't open this copy of OMORI."** The files are from another version
+  of the game. Download it through the app instead.
+
+### Updates
+- **No update shows.** The start screen checks when you open it, at most once a minute,
+  and needs internet. The newest version is always on the
+  [Releases](https://github.com/jvdwijk/Omori-Dual-Space/releases) page.
+- **Android asks about "Install unknown apps".** Switch it on for Omori Dual Space, go
+  back and tap UPDATE again.
+- **"signed with a different key"** Your copy was built somewhere else. Uninstall Omori
+  Dual Space and install the latest release. The game and your saves in
+  `Internal storage/OMORI` stay; you only sign in to Steam again.
+
+### Saves and Steam
+- **Where are my saves?** In `Internal storage/OMORI/www/save`. The app doesn't sync them
+  through Steam, so use BACK UP on SAVES & STEAM now and then.
+- **Saves from a PC.** Copy the `.rpgsave` files from `www/save` in the PC game's folder
+  to a folder on the Thor, then use RESTORE on SAVES & STEAM.
+- **Achievements don't reach Steam.** Sign in on SAVES & STEAM. Achievements you got
+  before signing in are sent then.
+- **Does it need root?** No. Only the ADVANCED setup options and SEND THROUGH DROIDDECK
+  use root, and only when you tap them.
+
 ## How it works
 - A Kotlin / Jetpack Compose app. OMORI (RPG Maker MV on NW.js) runs in a WebView on the top
   screen; [nwcompat](https://github.com/fifomori/nwcompat) stands in for NW.js.

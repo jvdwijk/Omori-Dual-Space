@@ -684,6 +684,14 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   checking `topResumedActivity` and the player's OK (or a save).
 - One tap confirms a target (no select-then-confirm). Battle buttons default to the 2nd screen.
 - Commits: `feat:` / `fix:` / `chore:` + short description, only when the player asks.
+- **Releases (player, 2026-12-22):** a release is not a version step.
+  1. Dev builds: patch bump on every install to the Thor; never released.
+  2. Regular release: when a batch of player-visible work has passed on the verify queue;
+     Claude suggests it (end of such a session), the player decides. Notes cover everything
+     since the last release (from the commits).
+  3. Every 0.x jump (the player's milestones) always gets a release, with fuller notes.
+  4. Hotfix: a bug in a released version that breaks play or setup is released right away.
+  Publish with `tools/release.sh notes.md`, only when the player says so.
 
 ---
 
