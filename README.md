@@ -6,11 +6,13 @@ Built for, and tested on, the **AYN Thor**.
 The game runs natively inside the app on the top screen. The bottom screen adds what the game
 doesn't show you: battles by touch, a map, your quests, party, pocket and more.
 
-| Battle | Exploring | Shopping |
-|:-:|:-:|:-:|
-| ![A battle: the fight on the top screen, OMORI's turn with skills and the ATTACK / SKILL / SNACK / TOY buttons on the bottom screen](docs/screenshots/battle.png) | ![Exploring: the game on the top screen, the area map and MARI's hint on the bottom screen](docs/screenshots/map.png) | ![Shopping at the mailbox: the shop on the top screen, prices and how many of each you already have on the bottom screen](docs/screenshots/shop.png) |
+| Battle | Exploring |
+|:-:|:-:|
+| ![A battle: the fight on the top screen, OMORI's turn with skills and the ATTACK / SKILL / SNACK / TOY buttons on the bottom screen](docs/screenshots/battle.png) | ![Exploring: the game on the top screen, the area map and MARI's hint on the bottom screen](docs/screenshots/map.png) |
+| **Shopping** | **Deeds** |
+| ![Shopping at the mailbox: the shop on the top screen, prices and how many of each you already have on the bottom screen](docs/screenshots/shop.png) | ![DEEDS on the title screen: Steam achievements on the top screen, the selected one large on the bottom screen](docs/screenshots/deeds.png) |
 
-<sub>Top screen above, bottom screen below, as on the AYN Thor.</sub>
+<sub>Top screen above, bottom screen below, as on the AYN Thor. The achievement grid is blurred to keep later ones unspoiled.</sub>
 
 ## What you get
 
