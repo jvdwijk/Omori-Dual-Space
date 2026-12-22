@@ -24,6 +24,68 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
    2026-12-22). Night house + the stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36).
 
 ### Open items
+- **TOUCH setting: BUILT (0.6.50–0.6.51, 2026-12-22, player: "go ahead, build the TOUCH
+  setting").** OPTIONS → EXTRAS → TOUCH: OFF / ON, default ON. OMORI ships RPG Maker's touch
+  input switched off (every TouchInput handler checks `_touchInputEnabled` and a dev tool's
+  `Draggable.inEditMode`, which isn't in the game); the setting drives that switch. Patch
+  `omorids-touch` in omorids.js. On top of RPG Maker's own tapping: no tap-to-walk; hidden
+  windows (battle menus, which live on the 2nd screen) ignore taps; battle targets keep our
+  own tap code (the game's target windows don't take taps, so no double pick); tap outside
+  the active menu = back (not in battle, not on choice / number windows); a quick tap
+  advances text (RPG Maker wanted the finger still down a frame later; found in testing).
+  **Checked on device (save 11):** no walk on map tap; pause menu → POCKET → TOYS by taps,
+  outside taps back out to the map; battle enemy tap picks once; YES/NO choice by tap,
+  outside tap ignored; text advance; TOUCH OFF turns it all off; row + help text in EXTRAS.
+  0.6.52 (player: "did the game zoom itself in?", "why does tapping with two fingers trigger
+  the menu?"): the WebView never had zoom off, so a pinch / two-finger touch zoomed the page
+  ~1.15×. Zoom off in GameWebView settings + index.html (viewport min/max scale 1,
+  touch-action none). Two-finger tap (RPG Maker's cancel, opened the pause menu on the map)
+  is off; tap outside = back covers it. Checked: no zoom after start, menu taps still land.
+  0.6.53–0.6.56 (player: "make the menu buttons tappable"): title screen NEW GAME / CONTINUE /
+  OPTIONS / DEEDS take taps (tap = hand there, tap again = A; patch omorids-touch-title, last
+  in the file so DEEDS's own wrapper sees the A). Save / load screen: tap a file = pick it,
+  again = A, beside the files = back (omorids-touch-files; before it a tap on a file counted
+  as "outside the SAVE / LOAD box" and went to the title). The "Load this file?" prompt draws
+  its rows 28 px under RPG Maker's row boxes; taps now follow the drawn rows (only windows
+  shifted half a row or more; the file prompt is the only one). **Checked on device:** all of
+  it, title → OPTIONS / DEEDS / CONTINUE → file → prompt YES / NO → back.
+  0.6.57 (player: "you should still be able to swipe in your saves list. so swipe, tap and
+  another tap to confirm"): drag scrolls the 20 files with the finger (stops at FILE 1 / FILE
+  20); file taps count on release without a drag, so a swipe never picks; after a swipe the
+  list stays where it was left until the hand moves. **Checked on device:** swipe, tap FILE 8,
+  tap again → "Load this file?", NO by tap, both list ends.
+  0.6.58 (player: tapping a party member under EQUIP backed out of EQUIP): "SELECT WHO?" is a
+  1×1 window with the four members as child windows and the portraits drawn above them, so
+  every tap was "outside". A tap on a member's box or portrait (110 px above) is that member.
+  Shared by EQUIP / SKILLS / POCKET / TAG. Checked live in the player's running game (patched
+  in memory): AUBREY's portrait tap moved the hand, menu stayed open.
+  0.6.59 (player: "it might be nice to be able to slide music volumes"): OPTIONS → AUDIO bars
+  follow the finger (touch a bar = that row + that volume, drag keeps setting it; through the
+  game's own updateVolumeBar, heard at once, saved like the buttons). Pause menu and title
+  options share the window. **Checked live** (patched in memory in the player's game): BGS
+  drag 90→30, BGM drag 70→99, BGM tap → 68; volumes put back to 70/90 after.
+  0.6.60 (player: tapping into the AUDIO settings under the highlighted AUDIO tab backed out;
+  "clicking into the audio settings screen feels more like a confirm"): a tap outside the
+  active menu but on another menu panel that's showing = A on the active menu; empty space is
+  still back, and so is a menu you came from (windows remember which menu's OK activated
+  them, so a tab tap while in AUDIO is back). Also: in the pause menu a tap on the party
+  opens the highlighted entry. **Checked on device (save 11):** tab → panel tap opens AUDIO,
+  GENERAL tab tap goes back to the tabs, empty space leaves OPTIONS.
+  0.6.61 (player: "make tapping option values change them too"): GENERAL and EXTRAS values
+  take taps (value n of a row sits at x + 100 + n × spacing; the tap picks row + value through
+  the game's own processOptionCommand). **Checked on device (save 11):** BATTLE TEXT FAST /
+  SLOW / MEDIUM (battleLogSpeed followed), EXTRAS SIDEBARS BLUR / WORLD (config followed);
+  settings put back. Not covered: CONTROLS (key rebinding) and SYSTEM (plain menu, taps work).
+- **IDEA (player, 2026-12-22): on-screen touch buttons.** A setting in the game's own OPTIONS
+  (EXTRAS tab, like the rest of ours) that shows touch input buttons on screen, for playing
+  without a controller. Not the scrapped tap-to-walk: this is a D-pad and action buttons.
+  To look at: nwcompat's VirtualGamepad (what ThorPad already feeds), layout over the 4:3
+  sidebars vs widescreen, hiding them when a controller is used.
+- **IDEA (player, 2026-12-22): single-screen devices.** Rework the app so it also works with
+  one screen; the player will test it on the AYN Portal 2. Today the companion is a
+  `Presentation` on the second display, and the launcher assumes one too. To work out: how
+  the companion shows on one screen (switch / overlay / split), which parts make sense there,
+  and that the Thor keeps working exactly as now.
 - **IDEA (to look at, player 2026-12-22): INVENTORY tab, opened by itself at a shop.** A new
   bottom-screen tab with what the party carries; when the player talks to a shop
   (Scene_OmoriItemShop, also the mailbox shop) the tab opens on its own, so you see what you

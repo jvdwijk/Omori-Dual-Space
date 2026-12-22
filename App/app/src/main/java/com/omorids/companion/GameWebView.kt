@@ -63,6 +63,10 @@ class GameWebView(
             cacheMode = WebSettings.LOAD_NO_CACHE
             loadsImagesAutomatically = true
             mediaPlaybackRequiresUserGesture = false
+            // With TOUCH on, a pinch or two-finger tap zoomed the whole page in (0.6.51, player).
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
         }
     }
 

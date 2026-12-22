@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<!-- Based on vendor/nwcompat/index.html (MIT). Only change: omorids.js after bundle.js. -->
+<!-- Based on vendor/nwcompat/index.html (MIT). Changes: omorids.js after bundle.js; zoom off. -->
 <html>
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="user-scalable=no" />
+        <meta name="viewport" content="user-scalable=no, minimum-scale=1, maximum-scale=1" />
+        <!-- No pinch / double-tap zoom: with TOUCH on, two fingers zoomed the page in. -->
+        <style>html, body { touch-action: none; }</style>
         <title>nwcompat</title>
 
         <link rel="icon" href="icon/icon.png" type="image/png" />

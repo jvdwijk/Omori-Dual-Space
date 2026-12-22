@@ -219,6 +219,15 @@ omorids.OPTIONS = [
         spacing: 130,
         def: 1, // LIGHT (player asked for rumble)
     },
+    {
+        key: "omoridsTouch",
+        tab: "extras",
+        header: "TOUCH:",
+        labels: ["OFF", "ON"],
+        help: "Tap menus and dialogue. Tap outside a menu to go back.",
+        spacing: 100,
+        def: 1, // ON (player, 2026-12-22)
+    },
     // Was CLAMS + BATTLE BUTTONS + ENERGY BAR (TOP SCREEN), merged 2026-12-05: all three ask
     // "on the top screen, or only on the 2nd screen?". MOVE = the old defaults. Hidden (player,
     // 2026-12-05: "other players won't have to mess about with that setting"): always MOVE.
@@ -3184,6 +3193,214 @@ nwcompat.patches.push({
     },
 });
 
+// TOUCH (OPTIONS → EXTRAS, player 2026-12-22): menu and dialogue tapping on the top screen.
+// OMORI ships with RPG Maker's touch input switched off at the root: every TouchInput handler is
+// wrapped in `this._touchInputEnabled && !Draggable.inEditMode`, a developer tool's switch, and
+// `Draggable` itself isn't in the shipped game. Turning it on brings back RPG Maker's own menu
+// tapping (tap = move the cursor there, tap the selected entry = OK) and tap-to-advance text.
+// What we change on top of that:
+//  - Tap-to-walk on the map stays off (scrapped by the player earlier).
+//  - Hidden windows ignore taps: our battle buttons live on the 2nd screen, but the game's own
+//    command windows are still active up top, just invisible.
+//  - Battle targets keep our own tap handling (omorids-touch-targets below), which knows the
+//    friend boxes, follow-up bubbles and side swaps; the game's target windows don't take taps.
+//  - Tap outside the active menu = back (B), since RPG Maker's cancel is a two-finger tap. Not
+//    in battle (taps there pick targets) and not on choice / number windows, where "cancel"
+//    is an answer.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-touch",
+    patch: () => {
+        if (typeof window.Draggable === "undefined") window.Draggable = { inEditMode: false };
+        const on = () => { try { return omorids.option("omoridsTouch") === 1; } catch (e) { return false; } };
+        Object.defineProperty(TouchInput, "_touchInputEnabled", { configurable: true, get: on, set() {} });
+
+        Scene_Map.prototype.processMapTouch = function () {};
+        // No two-finger cancel (player, 0.6.52): on the map it opened the pause menu, and the
+        // gesture zoomed the page. Tapping outside a menu is back instead (below).
+        TouchInput.isCancelled = function () { return false; };
+
+        const noBack = ["Window_ChoiceList", "Window_NumberInput", "Window_EventItem"];
+        // Which menu opened which: a window activated after another's OK remembers that one, so
+        // a tap on a menu you came from (the tabs while in AUDIO) stays "back".
+        let lastOk = null;
+        const processOk = Window_Selectable.prototype.processOk;
+        Window_Selectable.prototype.processOk = function () {
+            lastOk = this;
+            return processOk.apply(this, arguments);
+        };
+        const activate = Window_Selectable.prototype.activate;
+        Window_Selectable.prototype.activate = function () {
+            if (lastOk && lastOk !== this && !lastOk.active) this._omoridsFrom = lastOk;
+            lastOk = null;
+            return activate.apply(this, arguments);
+        };
+        const cameFrom = (w, p) => {
+            for (let f = w._omoridsFrom, n = 0; f && n < 10; f = f._omoridsFrom, n++) if (f === p) return true;
+            return false;
+        };
+        const shownPanelTouched = (active) => {
+            let hit = null;
+            const walk = (o) => {
+                for (const c of o.children || []) {
+                    if (hit) return;
+                    if (c !== active && c instanceof Window_Selectable && !c.active && c.worldVisible &&
+                        c.isOpen() && c.isTouchedInsideFrame()) { hit = c; return; }
+                    walk(c);
+                }
+            };
+            walk(SceneManager._scene);
+            return !!hit && !cameFrom(active, hit);
+        };
+        const processTouch = Window_Selectable.prototype.processTouch;
+        Window_Selectable.prototype.processTouch = function () {
+            if (!this.worldVisible) { this._touching = false; return; }
+            if (this.isOpenAndActive() && TouchInput.isTriggered() && !this.isTouchedInsideFrame() &&
+                !(SceneManager._scene instanceof Scene_Battle) && !noBack.some((n) => window[n] && this instanceof window[n]) &&
+                this.isCancelEnabled()) {
+                // A tap on another menu panel that's showing (the AUDIO settings under the
+                // highlighted AUDIO tab, the party under EQUIP) opens what's highlighted, like A;
+                // only empty space is back (player, 0.6.60).
+                if (shownPanelTouched(this)) {
+                    if (this.isCurrentItemEnabled()) this.processOk();
+                    else this.playBuzzerSound();
+                    return;
+                }
+                this.processCancel();
+                return;
+            }
+            return processTouch.apply(this, arguments);
+        };
+        // Text advance checks TouchInput.isRepeated(), which needs the finger still down on the next
+        // frame: a quick tap missed it (tested with 0.6.50). The tap itself is enough.
+        const msgTriggered = Window_Message.prototype.isTriggered;
+        Window_Message.prototype.isTriggered = function () {
+            return msgTriggered.apply(this, arguments) || (on() && TouchInput.isTriggered());
+        };
+        for (const n of ["Window_BattleEnemy", "Window_BattleActor"]) {
+            if (window[n]) window[n].prototype.processTouch = function () {};
+        }
+        // OMORI draws some windows' rows lower than RPG Maker's row boxes
+        // (customCursorRectTextYOffset, 28 px on the "Load this file? YES / NO" prompt under a
+        // line of text), so a tap on NO hit nothing and a tap on YES hit NO's box (0.6.55).
+        // Taps follow the drawn rows when the shift is half a row or more; smaller shifts (the
+        // menus that already worked) are left alone.
+        const hitTest = Window_Selectable.prototype.hitTest;
+        Window_Selectable.prototype.hitTest = function (x, y) {
+            const dy = this.customCursorRectTextYOffset ? this.customCursorRectTextYOffset() : 0;
+            return hitTest.call(this, x, Math.abs(dy) * 2 >= this.itemHeight() ? y - dy : y);
+        };
+
+        // "SELECT WHO?" in the pause menu (EQUIP / SKILLS / POCKET / TAG): the selecting window is
+        // 1×1 and the four members are child windows with the portrait drawn above each, so
+        // every tap counted as outside = back (player, 0.6.58). A tap on a member's box or
+        // portrait is that member (once = point, again = pick, like the other menus).
+        const FACE = 110; // game px of portrait above each member box
+        if (window.Window_OmoMainMenuPartyStatus) {
+            const PS = Window_OmoMainMenuPartyStatus.prototype;
+            const memberAt = function () {
+                return (this._statusWindows || []).findIndex((w) => {
+                    if (!w.worldVisible) return false;
+                    const p = w.worldTransform.applyInverse(new PIXI.Point(TouchInput.x, TouchInput.y));
+                    return p.x >= 0 && p.x < w.width && p.y >= -FACE && p.y < w.height;
+                });
+            };
+            PS.isTouchedInsideFrame = function () { return memberAt.call(this) >= 0; };
+            PS.hitTest = function () { return memberAt.call(this); };
+        }
+
+        // AUDIO volume bars slide with the finger (player, 0.6.59: "it might be nice to be able to
+        // slide music volumes"). Each bar is two 400 px sprites at row x + 60, y + 50, 4 px per
+        // percent (createVolumeBars); touching one picks that row and sets the volume where the
+        // finger is, dragging keeps setting it, through the game's own updateVolumeBar (which
+        // writes ConfigManager, so it's heard straight away and saved like the buttons).
+        if (window.Window_OmoMenuOptionsAudio) {
+            const AP = Window_OmoMenuOptionsAudio.prototype;
+            const barAt = function (p) {
+                const s = this._volumeSprites || [];
+                for (let i = 0; i * 2 < s.length; i++) {
+                    const b = s[i * 2];
+                    if (p.x >= b.x - 16 && p.x <= b.x + 416 && p.y >= b.y - 24 && p.y <= b.y + 44) return i;
+                }
+                return -1;
+            };
+            const setFrom = function (i, p) {
+                const data = this._optionsList && this._optionsList[i];
+                const b = this._volumeSprites[i * 2];
+                if (!data || !b) return;
+                const v = Math.max(0, Math.min(100, Math.round((p.x - b.x) / 4)));
+                if (v === data.volume) return;
+                data.volume = v;
+                this.updateVolumeBar(i, v);
+            };
+            const audioTouch = AP.processTouch;
+            AP.processTouch = function () {
+                if (!on() || !this.isOpenAndActive()) { this._omoridsBar = -1; return audioTouch.apply(this, arguments); }
+                const p = this.worldTransform.applyInverse(new PIXI.Point(TouchInput.x, TouchInput.y));
+                if (TouchInput.isTriggered()) {
+                    const i = barAt.call(this, p);
+                    if (i >= 0) {
+                        if (i !== this.index()) { this.select(i); SoundManager.playCursor(); }
+                        this._omoridsBar = i;
+                        setFrom.call(this, i, p);
+                        return;
+                    }
+                }
+                if (this._omoridsBar >= 0) {
+                    if (TouchInput.isPressed()) { setFrom.call(this, this._omoridsBar, p); return; }
+                    this._omoridsBar = -1;
+                    return;
+                }
+                return audioTouch.apply(this, arguments);
+            };
+        }
+
+        // Option values take taps (player, 0.6.61: "make tapping option values change them too").
+        // GENERAL and our EXTRAS (same class) draw value n of a row at x + 100 + n × spacing,
+        // y + 35 (drawOptionSegment), the hand 35 px left of it. A tap on a value picks that row
+        // and value through the game's own processOptionCommand, as left / right would.
+        if (window.Window_OmoMenuOptionsGeneral) {
+            const GP = Window_OmoMenuOptionsGeneral.prototype;
+            const valueAt = function (x, y) {
+                for (let row = this.topRow(); row < this.maxItems(); row++) {
+                    const data = this._optionsList[row];
+                    const r = this.itemRect(row);
+                    if (!data || !data.options || y < r.y + 28 || y > r.y + 66) continue;
+                    const n = data.options.length;
+                    const left = r.x + 100 - 40;
+                    const right = r.x + 100 + (n - 1) * data.spacing + Math.max(60, this.textWidth(String(data.options[n - 1])) + 10);
+                    if (x < left || x > right) return null;
+                    let v = Math.floor((x - left) / data.spacing);
+                    v = Math.max(0, Math.min(n - 1, v));
+                    return { row, v };
+                }
+                return null;
+            };
+            const onTouch = GP.onTouch;
+            GP.onTouch = function (triggered) {
+                if (triggered && on()) {
+                    const hit = valueAt.call(this, this.canvasToLocalX(TouchInput.x) - this.padding, this.canvasToLocalY(TouchInput.y) - this.padding);
+                    if (hit) {
+                        if (hit.row !== this.index()) this.select(hit.row);
+                        const data = this._optionsList[hit.row];
+                        if (data.index !== hit.v) {
+                            data.index = hit.v;
+                            this.processOptionCommand();
+                            SoundManager.playCursor();
+                        }
+                        this.updateCursor();
+                        return;
+                    }
+                }
+                return onTouch.apply(this, arguments);
+            };
+        }
+
+        omorids.touchOn = on;
+    },
+});
+
 // SKILL / SNACK / TOY list on the 2nd screen (player's pick, 2026-12-03): the rows of the game's
 // own list window while it's open (Scene_Battle._skillWindow: Window_BattleSkill, _data = the
 // skills, isEnabled = enough JUICE; _itemWindow: Window_BattleItem, _category "snacks"/"toys").
@@ -4553,5 +4770,134 @@ nwcompat.patches.push({
             return updateInput.call(this);
         };
         console.log("omorids: achievements screen ready");
+    },
+});
+
+// Title screen taps (TOUCH, player 0.6.53: "make the menu buttons tappable"). NEW GAME / CONTINUE /
+// OPTIONS / DEEDS are four separate one-line boxes the scene moves between itself (_commandIndex,
+// left / right, A). Same rule as the menus: the first tap points the hand at a box, a tap on the
+// box it points at opens it, through the scene's own OK path (A pressed for that one call).
+// Last in this file on purpose: omorids-ach wraps updateCommandInput for DEEDS, and this has to
+// run outside it so that A also reaches DEEDS.
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-touch-title",
+    patch: () => {
+        const TP = window.Scene_OmoriTitleScreen && Scene_OmoriTitleScreen.prototype;
+        if (!TP || !TP.updateCommandInput) return;
+        const cmdInput = TP.updateCommandInput;
+        TP.updateCommandInput = function () {
+            const busy = this.move && this.move.isMoving();
+            if (omorids.touchOn && omorids.touchOn() && this._commandActive && !busy && TouchInput.isTriggered()) {
+                const i = (this._titleCommands || []).findIndex((w) => w.worldVisible && w.isTouchedInsideFrame());
+                if (i >= 0 && i !== this._commandIndex) {
+                    this._commandIndex = i;
+                    this.updateCommandWindowSelection();
+                    SoundManager.playCursor();
+                    return;
+                }
+                if (i >= 0) {
+                    const isTriggered = Input.isTriggered;
+                    Input.isTriggered = function (key) { return key === "ok" || isTriggered.apply(this, arguments); };
+                    try { return cmdInput.apply(this, arguments); } finally { Input.isTriggered = isTriggered; }
+                }
+            }
+            return cmdInput.apply(this, arguments);
+        };
+    },
+});
+
+// Save / load file screen taps (TOUCH, 0.6.55). The files (Window_OmoriFileInformation) aren't menu
+// windows: the scene moves _saveIndex itself once SAVE or LOAD is picked (_canSelect). Tapping a
+// file picks LOAD / SAVE (whichever the hand is on) and that file; a tap on the picked file is A
+// (the game's own prompt follows); a tap beside the files goes back to SAVE / LOAD. Runs before
+// the scene's windows update and uses the tap up, so the SAVE / LOAD box doesn't read a tap on a
+// file as "outside, go back" (it did in 0.6.54: straight back to the title).
+// 0.6.57 (player: "you should still be able to swipe in your saves list"): a drag scrolls the
+// files with the finger; a tap only counts on release without a drag, so a swipe never picks.
+// After a swipe the scene no longer pulls the picked file back into view (updatePlacement) until
+// the hand moves again (a tap or up / down).
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-touch-files",
+    patch: () => {
+        if (!window.Scene_OmoriFile) return;
+        const P = Scene_OmoriFile.prototype;
+        const DRAG = 8; // game px before a touch counts as a swipe
+        const MARGIN = 28; // the game's own top gap above FILE 1
+        const fileAt = (scene, x, y) => (scene._fileWindows || []).findIndex((w) => {
+            if (!w.worldVisible) return false;
+            const p = w.worldTransform.applyInverse(new PIXI.Point(x, y));
+            return p.x >= 0 && p.y >= 0 && p.x < w.width && p.y < w.height;
+        });
+        const scroll = (scene, dy) => {
+            const ws = scene._fileWindows;
+            if (!ws || !ws.length) return;
+            const last = ws[ws.length - 1];
+            const max = MARGIN - ws[0].y; // FILE 1 no lower than its start
+            const min = Graphics.boxHeight - MARGIN - (last.y + last.height); // last file no higher
+            if (min > max) return;
+            const d = Math.max(min, Math.min(max, dy));
+            if (!d) return;
+            for (const w of ws) w.y += d;
+            scene._omoridsScrolled = true;
+        };
+        const tap = (scene, i) => {
+            const cmd = scene._commandWindow;
+            if (scene._canSelect) {
+                if (i < 0) {
+                    SoundManager.playCancel();
+                    scene.onSelectInputCancel();
+                } else if (i !== scene._saveIndex) {
+                    SoundManager.playCursor();
+                    scene._saveIndex = i;
+                    scene.updateSaveIndexCursor();
+                } else {
+                    scene.onSelectInputOk();
+                }
+            } else if (i >= 0 && cmd && cmd.active && cmd.isCurrentItemEnabled()) {
+                cmd.processOk();
+                scene._saveIndex = i;
+                scene.updateSaveIndexCursor();
+            }
+        };
+        const update = P.update;
+        P.update = function () {
+            const g = this._omoridsGesture;
+            if (!(omorids.touchOn && omorids.touchOn())) {
+                this._omoridsGesture = null;
+            } else if (TouchInput.isTriggered()) {
+                const i = fileAt(this, TouchInput.x, TouchInput.y);
+                const cmd = this._commandWindow;
+                if (this._canSelect || (i >= 0 && cmd && cmd.active)) {
+                    TouchInput._triggered = false; // ours: the SAVE / LOAD box mustn't see it
+                    this._omoridsGesture = { y0: TouchInput.y, y: TouchInput.y, file: i, dragged: false };
+                }
+            } else if (g) {
+                if (TouchInput.isPressed()) {
+                    if (!g.dragged && Math.abs(TouchInput.y - g.y0) > DRAG) g.dragged = true;
+                    if (g.dragged) {
+                        scroll(this, TouchInput.y - g.y);
+                        g.y = TouchInput.y;
+                    }
+                } else {
+                    this._omoridsGesture = null;
+                    if (!g.dragged) tap(this, g.file);
+                }
+            }
+            return update.apply(this, arguments);
+        };
+        const updatePlacement = P.updatePlacement;
+        P.updatePlacement = function () {
+            if (this._omoridsScrolled) return;
+            return updatePlacement.apply(this, arguments);
+        };
+        const updateCursor = P.updateSaveIndexCursor;
+        P.updateSaveIndexCursor = function () {
+            this._omoridsScrolled = false;
+            return updateCursor.apply(this, arguments);
+        };
     },
 });
