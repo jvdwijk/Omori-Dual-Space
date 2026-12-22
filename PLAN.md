@@ -625,10 +625,24 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   character, not a battle effect. Revisit only if Faraway shows something else.
 
 ### On hold / decided against
-- **In-app updater:** wanted, but waits until the repo goes public (player, 2026-12-22). Then:
-  check GitHub Releases, download the APK, check it's signed with our key, hand it to
-  PackageInstaller (user confirms; needs "install unknown apps"). Public README + release come
-  then too.
+- **In-app updater: BUILDING (2026-12-22, repo public at github.com/jvdwijk/Omori-Dual-Space).**
+  - Release key: `H:\Projecten\AYN Thor\keys\omori-dual-space.jks` (outside every repo; cert
+    SHA-256 63:40:9D:40:…:11:F1), password in `App/keystore.properties` (git-ignored). Every
+    build, debug included, is signed with it (build.gradle.kts), so PC builds and releases
+    install over each other. Losing the key = installed copies can never update again.
+  - The Thor moved to the new key on 2026-12-22 (0.6.43): uninstall + install, with
+    files/ + shared_prefs/ copied back over root (saves are in shared storage anyway).
+    Needed again after: all-files access (`appops set … MANAGE_EXTERNAL_STORAGE allow`),
+    Magisk grant (new uid), Steam QR sign-in (the token is tied to the old Keystore).
+  - `Updater.kt`: launcher checks `releases/latest` once per app start; "UPDATE TO V…" under
+    the version on the ready screen → "install unknown apps" switch if needed → download to
+    cache → check package, newer versionCode, same signer → PackageInstaller session; its
+    answers come back to MainActivity (ACTION_STATUS). Quiet when offline / no release.
+  - `tools/release.sh notes.md`: signed release APK `OmoriDualSpace-v<ver>.apk` + `gh release
+    create v<ver>`; refuses with uncommitted or unpushed work.
+  - 0.6.44: the launcher no longer asks for root by itself (player): achievements without a
+    Steam sign-in only go through DroidDeck from "SEND THROUGH DROIDDECK (ROOT)" on SAVES & STEAM.
+  - To do: gh installed + signed in → first release → test an update on the Thor.
 - **Photo album:** on hold; some late-game photos shouldn't surface on a 2nd screen. Discuss first.
 - **Hidden built-in settings** (`screenEffectsEnabled`, `battleAnimations`, …): skip until we
   know why OMORI hides them.

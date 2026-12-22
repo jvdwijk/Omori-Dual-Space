@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- In-app updater (Updater.kt): hands a downloaded release to Android's installer; the
+         player allows "install unknown apps" for this app once and confirms each update. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Rumble on the Thor's motor (OPTIONS → RUMBLE). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The player's own game folder lives in shared storage. -->

@@ -70,11 +70,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (intent.action == Updater.ACTION_STATUS) { Updater.onStatus(this, intent); return }
         if (BuildConfig.DEBUG) debugDownload(this, intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The installer's answer while its own dialog was on top: a fresh copy of this activity
+        // got it. Pass it on and close, so the launcher underneath (same Updater.state) shows it.
+        if (intent.action == Updater.ACTION_STATUS) {
+            Updater.onStatus(this, intent)
+            finish()
+            return
+        }
         // In-app download step 2: debug-only probe of Steam's app info (SteamProbe.kt).
         if (BuildConfig.DEBUG && intent.getBooleanExtra("steamProbe", false)) SteamProbe.run(this)
         // In-app download step 3: debug-only test over adb (--es dlTest <folder> / --ez dlPause true).
@@ -356,13 +364,22 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
             if (steamLocal.any { it !in SteamAccount.state.value.onSteam }) SteamAccount.sync(steamLocal)
             return@LaunchedEffect
         }
-        val r = root ?: withContext(Dispatchers.IO) { GameSetup.hasRoot() }.also { root = it }
-        steamNote = when {
-            !r -> "Sending them to Steam needs root and OMORI in DroidDeck."
-            !withContext(Dispatchers.IO) { GameSetup.droidDeckHasOmori() } -> "OMORI isn't installed in DroidDeck, so they can't reach Steam from here."
-            else -> withContext(Dispatchers.IO) { SteamSync.sendToDroidDeck(context, steamLocal) }
+        // Not signed in: nothing more by itself. The DroidDeck route needs root, so it only runs
+        // from its own button on SAVES & STEAM (player, 2026-12-22: no root prompt on opening).
+    }
+    var droidDeckBusy by remember { mutableStateOf(false) }
+    val sendViaDroidDeck: () -> Unit = {
+        droidDeckBusy = true
+        scope.launch {
+            val r = root ?: withContext(Dispatchers.IO) { GameSetup.hasRoot() }.also { root = it }
+            steamNote = when {
+                !r -> "Sending them through DroidDeck needs root."
+                !withContext(Dispatchers.IO) { GameSetup.droidDeckHasOmori() } -> "OMORI isn't installed in DroidDeck, so they can't reach Steam from here."
+                else -> withContext(Dispatchers.IO) { SteamSync.sendToDroidDeck(context, steamLocal) }
+            }
+            if (r) steamReport = withContext(Dispatchers.IO) { SteamSync.lastReport() }
+            droidDeckBusy = false
         }
-        if (r) steamReport = withContext(Dispatchers.IO) { SteamSync.lastReport() }
     }
 
     val ready = storageOk && dirOk && keyOk
@@ -746,8 +763,12 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                                     Text("Unlocked in this app: ${steamLocal.size}.", color = LauncherBody)
                                     when {
                                         steamNote != null -> Text(steamNote ?: "", color = LauncherBad)
-                                        waiting > 0 -> Text("Sign in above to send them to Steam. With root, starting OMORI in DroidDeck also works.", color = LauncherBody)
+                                        waiting > 0 -> Text("Sign in above to send them to Steam.", color = LauncherBody)
                                         else -> Text("All of them are on Steam.", color = LauncherGood)
+                                    }
+                                    // The old route, for players with root and OMORI in DroidDeck.
+                                    if (waiting > 0 && !SteamAccount.signedIn) {
+                                        OmoButton(if (droidDeckBusy) "SENDING…" else "SEND THROUGH DROIDDECK (ROOT)", onClick = sendViaDroidDeck, enabled = !droidDeckBusy)
                                     }
                                     steamReport?.takeIf { it.time.isNotBlank() }?.let { r ->
                                         val t = r.time.replace('T', ' ').take(16)
@@ -781,6 +802,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
             ) {
                 Text("DUAL SPACE", fontSize = 34.sp, color = Color.White, letterSpacing = 6.sp)
                 Text("v${BuildConfig.VERSION_NAME}", fontSize = 16.sp, color = skin.dim)
+                UpdateLine()
                 androidx.compose.foundation.layout.Spacer(Modifier.size(40.dp))
                 OmoButton("PLAY", onClick = play, modifier = Modifier.fillMaxWidth(), big = true, focus = playFocus)
                 androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
@@ -824,6 +846,35 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
 }
 
 private enum class Page { READY, SAVES }
+
+/**
+ * Under the version on the ready screen (Updater.kt): nothing while up to date or offline;
+ * "UPDATE TO V0.6.43" when GitHub has a newer release, then its progress or what went wrong.
+ * Not focused by itself: A on the ready screen stays PLAY.
+ */
+@Composable
+private fun UpdateLine() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val st by Updater.state.collectAsState()
+    LaunchedEffect(Unit) { Updater.checkOnce() }
+    val go: (Updater.Release) -> Unit = { r -> scope.launch { Updater.update(context, r) } }
+    val gap = Modifier.padding(top = 14.dp)
+    when (val s = st) {
+        is Updater.State.Available -> OmoButton("UPDATE TO V${s.release.version}", onClick = { go(s.release) }, modifier = gap)
+        is Updater.State.Downloading -> Text("Downloading v${s.release.version}… ${s.percent}%", fontSize = 15.sp, color = LauncherBody, modifier = gap)
+        Updater.State.Installing -> Text("Installing the update…", fontSize = 15.sp, color = LauncherBody, modifier = gap)
+        is Updater.State.NeedsPermission -> Column(gap, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Allow \"Install unknown apps\" for Omori Dual Space, then:", fontSize = 14.sp, color = LauncherBody, textAlign = TextAlign.Center)
+            OmoButton("UPDATE TO V${s.release.version}", onClick = { go(s.release) }, modifier = Modifier.padding(top = 8.dp))
+        }
+        is Updater.State.Failed -> Column(gap, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(s.message, fontSize = 14.sp, color = LauncherBad, textAlign = TextAlign.Center)
+            s.release?.let { r -> OmoButton("TRY AGAIN", onClick = { go(r) }, modifier = Modifier.padding(top = 8.dp)) }
+        }
+        else -> Unit
+    }
+}
 
 /** Where the Steam download goes: www/ lands at Prefs.DEFAULT_GAME_DIR (Internal storage/OMORI/www). */
 private val DOWNLOAD_DIR = java.io.File(Prefs.DEFAULT_GAME_DIR).parentFile!!

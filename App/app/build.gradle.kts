@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -43,13 +45,33 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 211
-        versionName = "0.6.42"
+        versionCode = 213
+        versionName = "0.6.44"
+    }
+
+    // One key for every build (debug included), so GitHub releases and builds from this PC
+    // install over each other and the in-app updater can replace either. The key lives outside
+    // the repo; App/keystore.properties (git-ignored) points to it. Without that file (someone
+    // else building from source) Gradle's own debug key is used.
+    val keyProps = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }
+    }
+    signingConfigs {
+        if (keyProps != null) create("release") {
+            storeFile = file(keyProps.getProperty("storeFile"))
+            storePassword = keyProps.getProperty("storePassword")
+            keyAlias = keyProps.getProperty("keyAlias")
+            keyPassword = keyProps.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keyProps != null) signingConfig = signingConfigs.getByName("release")
+        }
+        debug {
+            if (keyProps != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 

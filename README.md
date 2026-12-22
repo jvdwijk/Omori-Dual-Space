@@ -51,8 +51,11 @@ It only ever shows what your save has already seen, so it won't spoil anything.
   DroidDeck, reading the key from Steam's files).
 
 ## Install
-There's no release build yet. Build the app yourself (see below) and install it with adb.
-Releases and an in-app updater are planned.
+1. Download `OmoriDualSpace-v….apk` from the latest
+   [release](https://github.com/jvdwijk/Omori-Dual-Space/releases/latest) on the Thor.
+2. Open it and allow your browser or file manager to install apps when Android asks.
+
+Later versions show up on the start screen as **UPDATE TO V…**; one tap installs them.
 
 On first start:
 1. Sign in to Steam with the QR code.
