@@ -1,6 +1,7 @@
 package com.omorids.companion
 
 import android.app.Presentation
+import androidx.compose.ui.graphics.drawscope.rotate
 import android.os.Bundle
 import android.view.Display
 import android.view.KeyCharacterMap
@@ -39,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontFamily
@@ -157,7 +160,8 @@ private fun CompanionScreen(
     val scale = if (GameAssets.font != null) GAME_FONT_SCALE else 1f
     CompositionLocalProvider(
         LocalDensity provides Density(d.density, d.fontScale * scale),
-        LocalSkin provides Skin.forWorld(s.world),
+        // OMORI alone at night, dark rooms: the black-and-white windows, like the top screen.
+        LocalSkin provides if (s.spook == "dark") Skin.BLACK else Skin.forWorld(s.world),
     ) {
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = font)) {
         // OPTIONS → SYSTEM → DIM WHEN IDLE: no activity for that many minutes → this screen goes
@@ -174,8 +178,10 @@ private fun CompanionScreen(
         val dimmed = s.dimIdle > 0 && context != Ctx.BATTLE && context != Ctx.BACKLOG &&
             now - maxOf(lastTouch, s.activeAt) > s.dimIdle * 60_000L
         val dimAlpha by animateFloatAsState(if (dimmed) DIM_ALPHA else 0f, tween(if (dimmed) 1500 else 200), label = "dim")
+        // Fade the colours out over 1.5 s instead of snapping to grey (player, 2026-12-20).
+        val mute by animateFloatAsState(if (s.spook == "field") 1f else 0f, tween(1500), label = "mute")
         Box(
-            Modifier.fillMaxSize().pointerInput(dimmed) {
+            Modifier.fillMaxSize().muted(mute).pointerInput(dimmed) {
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent(PointerEventPass.Initial)
@@ -240,6 +246,59 @@ private fun CompanionScreen(
     }
     }
 }
+
+/**
+ * OMORI alone at night on open maps (player, 2026-12-20: "subtle like the night house"): the whole
+ * screen drawn through a colour filter, 35% saturation and 85% brightness.
+ */
+private fun Modifier.muted(amount: Float): Modifier = if (amount <= 0f) this else drawWithContent {
+    val f = mutedFilter(amount)
+    drawIntoCanvas { c ->
+        c.saveLayer(
+            androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size),
+            androidx.compose.ui.graphics.Paint().apply { colorFilter = f },
+        )
+    }
+    drawContent()
+    drawIntoCanvas { it.restore() }
+}
+
+/** amount 0 = full colour, 1 = 35% saturation and 85% brightness; in between while it fades. */
+private fun mutedFilter(amount: Float): androidx.compose.ui.graphics.ColorFilter {
+    if (amount >= 1f) return MUTED
+    val b = 1f - 0.15f * amount
+    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix().apply {
+            setToSaturation(1f - 0.65f * amount)
+            timesAssign(
+                androidx.compose.ui.graphics.ColorMatrix(
+                    floatArrayOf(
+                        b, 0f, 0f, 0f, 0f,
+                        0f, b, 0f, 0f, 0f,
+                        0f, 0f, b, 0f, 0f,
+                        0f, 0f, 0f, 1f, 0f,
+                    ),
+                ),
+            )
+        },
+    )
+}
+
+private val MUTED = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+    androidx.compose.ui.graphics.ColorMatrix().apply {
+        setToSaturation(0.35f)
+        timesAssign(
+            androidx.compose.ui.graphics.ColorMatrix(
+                floatArrayOf(
+                    0.85f, 0f, 0f, 0f, 0f,
+                    0f, 0.85f, 0f, 0f, 0f,
+                    0f, 0f, 0.85f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    },
+)
 
 /** DIM WHEN IDLE: how dark the screen gets (not fully black, so it still looks on). */
 private const val DIM_ALPHA = 0.85f
@@ -399,36 +458,78 @@ private fun StoryScreen() {
  * pieces can't be loaded (no game art yet). Also used by the setup screen.
  */
 @Composable
-internal fun OmoriLogo(modifier: Modifier, widthFraction: Float = 0.62f, fallback: @Composable () -> Unit = {}) {
+internal fun OmoriLogo(
+    modifier: Modifier,
+    widthFraction: Float = 0.62f,
+    alive: Boolean = false,
+    fallback: @Composable () -> Unit = {},
+) {
     val title = rememberGameImage("img/pictures/OMO_TITLE_BS")
     val bulb = rememberGameImage("img/pictures/OMO_BULB_BS")
     val string = rememberGameImage("img/pictures/OMO_STRING_BS")
+    // alive (launcher): the bulb sways a little on its string and now and then flickers. Both
+    // go by the wall clock, so the two screens' logos move and flicker together.
+    var now by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    if (alive) LaunchedEffect(Unit) {
+        // ~30 fps: plenty for a slow sway. withFrame so it also stops while the launcher is hidden.
+        while (true) {
+            androidx.compose.runtime.withFrameMillis { now = System.currentTimeMillis() }
+            kotlinx.coroutines.delay(25)
+        }
+    }
     Box(modifier, contentAlignment = Alignment.Center) {
         if (title == null || bulb == null) {
             fallback()
             return@Box
         }
+        val bulbAlpha = if (alive) bulbFlicker(now) else 0.85f
+        val sway = if (alive) (0.45 * kotlin.math.sin(now * 2 * Math.PI / 6400.0)).toFloat() else 0f
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val s = size.width * widthFraction / title.width
             val x0 = (size.width - title.width * s) / 2
             val y0 = (size.height - title.height * s) / 2
             val bx = x0 + 120 * s
             val by = y0 - 2 * s
-            fun draw(img: androidx.compose.ui.graphics.ImageBitmap, x: Float, y: Float, w: Float, h: Float) = drawImage(
+            fun draw(img: androidx.compose.ui.graphics.ImageBitmap, x: Float, y: Float, w: Float, h: Float, alpha: Float = 0.85f) = drawImage(
                 img,
                 srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
                 srcSize = androidx.compose.ui.unit.IntSize(img.width, img.height),
                 dstOffset = androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()),
                 dstSize = androidx.compose.ui.unit.IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)),
-                alpha = 0.85f,
+                alpha = alpha,
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
             )
             // The string: from the top of the screen down to where it meets the bulb (the game
             // stretches it to 300 px with its bottom at y 18 of the logo).
-            if (string != null) draw(string, bx, 0f, string.width * s, y0 + 18 * s)
-            draw(bulb, bx, by, bulb.width * s, bulb.height * s)
+            // String and bulb swing round the string's top.
+            val pivot = androidx.compose.ui.geometry.Offset(bx + (string?.width ?: bulb.width) * s / 2, 0f)
+            rotate(sway, pivot) {
+                if (string != null) draw(string, bx, 0f, string.width * s, y0 + 18 * s)
+                draw(bulb, bx, by, bulb.width * s, bulb.height * s, bulbAlpha)
+            }
             draw(title, x0, y0, title.width * s, title.height * s)
         }
+    }
+}
+
+/**
+ * The bulb's brightness at wall-clock [now]: steady 0.85, and in about half of each 7 s window
+ * one short flicker (dip, catch, dip, slow return) at a time picked from that window's seed.
+ */
+private fun bulbFlicker(now: Long): Float {
+    val window = 7000L
+    val bucket = now / window
+    val r = java.util.Random(bucket * 7919 + 17)
+    if (r.nextFloat() > 0.5f) return 0.85f
+    val start = bucket * window + 800 + (r.nextFloat() * 4500).toLong()
+    val d = now - start
+    return when {
+        d < 0 -> 0.85f
+        d < 70 -> 0.3f
+        d < 150 -> 0.8f
+        d < 240 -> 0.22f
+        d < 640 -> 0.22f + (d - 240) / 400f * 0.63f
+        else -> 0.85f
     }
 }
 

@@ -23,6 +23,16 @@ class Prefs(context: Context) {
         get() = p.getString("backupFolder", null)
         set(v) = p.edit().putString("backupFolder", v).apply()
 
+    /** When the last save backup succeeded (ms), 0 = never. Shown under PLAY. */
+    var lastBackupAt: Long
+        get() = p.getLong("lastBackupAt", 0L)
+        set(v) = p.edit().putLong("lastBackupAt", v).apply()
+
+    /** OMORI's title music on the launcher (SAVES & STEAM, TITLE MUSIC). */
+    var launcherMusic: Boolean
+        get() = p.getBoolean("launcherMusic", true)
+        set(v) = p.edit().putBoolean("launcherMusic", v).apply()
+
     companion object {
         const val DEFAULT_GAME_DIR = "/storage/emulated/0/OMORI/www"
     }

@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // nwcompat (git submodule, MIT) is built by tools/build-nwcompat.sh into
@@ -42,8 +43,8 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 162
-        versionName = "0.5.52"
+        versionCode = 193
+        versionName = "0.6.24"
     }
 
     buildTypes {
@@ -59,17 +60,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     // JavaSteam's dependencies ship the same license/version files.
@@ -79,6 +72,10 @@ android {
             pickFirsts += setOf("META-INF/*.kotlin_module")
         }
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 tasks.named("preBuild") { dependsOn(copyNwcompat) }
@@ -95,11 +92,17 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
 
-    // Steam login + achievements without DroidDeck (PLAN 11.9 test). 1.5.0 = the last JavaSteam
-    // built with Kotlin 1.9 (1.5.1+ need Kotlin 2.x, this app is on 1.9.24).
-    implementation("in.dragonbra:javasteam:1.5.0")
+    // Steam login + achievements without DroidDeck (PLAN 11.9 test). 1.8.0 (was 1.5.0) for the
+    // CDN client + depot downloader, same as Moon-DS (PLAN, in-app download).
+    implementation("in.dragonbra:javasteam:1.8.0")
     // JavaSteam lists protobuf only as a runtime dependency; our code uses its message types.
-    implementation("com.google.protobuf:protobuf-java:4.26.1")
+    implementation("com.google.protobuf:protobuf-java:4.31.1")
+    // Game download (PLAN, in-app download step 3). Chunk decompression: JavaSteam leaves xz and
+    // zstd out (Moon-DS crashed on the first chunk without xz). zstd-jni 1.5.7-12: the last AAR
+    // that doesn't need compileSdk 37.
+    implementation("in.dragonbra:javasteam-depotdownloader:1.8.0")
+    implementation("org.tukaani:xz:1.13")
+    implementation("com.github.luben:zstd-jni:1.5.7-12@aar")
     // On Android JavaSteam's CryptoHelper loads org.spongycastle's provider (crashed without it).
     implementation("com.madgag.spongycastle:prov:1.58.0.0")
     // QR code for the Steam login.

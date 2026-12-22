@@ -9,6 +9,7 @@ import `in`.dragonbra.javasteam.base.ClientMsgProtobuf
 import `in`.dragonbra.javasteam.base.IPacketMsg
 import `in`.dragonbra.javasteam.enums.EMsg
 import `in`.dragonbra.javasteam.enums.EResult
+import `in`.dragonbra.javasteam.steam.discovery.ServerQuality
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientGetUserStats
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientGetUserStatsResponse
 import `in`.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientStoreUserStats2
@@ -24,6 +25,7 @@ import `in`.dragonbra.javasteam.steam.steamclient.callbackmgr.CallbackManager
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.ConnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback
 import `in`.dragonbra.javasteam.steam.steamclient.configuration.SteamConfiguration
+import `in`.dragonbra.javasteam.networking.steam3.ProtocolTypes
 import `in`.dragonbra.javasteam.types.KeyValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +36,9 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/** Logon answers that mean "this server is busy, try again" (EResult, checked in javasteam-1.5.0.jar). */
+private val RETRY_LATER = setOf(EResult.ServiceUnavailable, EResult.TryAnotherCM, EResult.Busy, EResult.Timeout)
 
 /**
  * The app as its own Steam client for OMORI's achievements (PLAN: Steam achievements; read + write tested in
@@ -57,6 +62,8 @@ object SteamAccount {
         val note: String? = null,
         val error: String? = null,
         val running: Boolean = false,
+        /** Show as in-game on Steam while playing, which also counts play time ([SteamPresence]). */
+        val playingOn: Boolean = true,
     )
 
     private val _state = MutableStateFlow(State())
@@ -72,8 +79,17 @@ object SteamAccount {
         AchievementList.filesDir = filesDir
         AchievementList.assets = context.applicationContext.assets
         val login = loadLogin()
-        _state.value = State(account = login?.first, onSteam = p.getStringSet("onSteam", emptySet())!!.toSet())
+        _state.value = State(account = login?.first, onSteam = p.getStringSet("onSteam", emptySet())!!.toSet(),
+            playingOn = p.getBoolean("playingOn", true))
     }
+
+    fun setPlayingOn(on: Boolean) {
+        prefs?.edit()?.putBoolean("playingOn", on)?.apply()
+        update { it.copy(playingOn = on) }
+    }
+
+    /** The saved login, for [SteamPresence]'s own session. */
+    internal fun login(): Pair<String, String>? = loadLogin()
 
     val signedIn get() = _state.value.account != null
 
@@ -89,7 +105,7 @@ object SteamAccount {
     fun signOut() {
         prefs?.edit()?.remove("login")?.remove("onSteam")?.apply()
         runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
-        _state.value = State()
+        _state.value = State(playingOn = _state.value.playingOn)
     }
 
     // ---- login storage (Android Keystore AES-GCM) ----
@@ -149,12 +165,20 @@ object SteamAccount {
                 update { it.copy(account = null, error = "The saved Steam login couldn't be read. Sign in again.") }
                 return
             }
-            val client = SteamClient(SteamConfiguration.createDefault())
+            // WebSocket only: since about 2026-12-16 Steam's TCP servers answer every logon with
+            // ServiceUnavailable (found in Ayn Stars And Time 0.1.11; JavaSteam 1.5.0's default included TCP).
+            val config = SteamConfiguration.create { it.withProtocolTypes(ProtocolTypes.WEB_SOCKET) }
+            val client = SteamClient(config)
             val manager = CallbackManager(client)
             val user = client.getHandler(SteamUser::class.java)!!
             var steamId64 = 0L
             var phase = 0 // 0 = read, 1 = store sent, 2 = read back
             var sent = emptyList<String>()
+            // The login for this session. A QR approval fills it in, so a retry on another server
+            // signs in with it instead of asking for a new QR code.
+            var login: Pair<String, String>? = saved
+            var retries = 0
+            var retrying = false
 
             fun finish(note: String? = null, error: String? = null) {
                 update { it.copy(step = "", qrUrl = null, note = note, error = error) }
@@ -192,7 +216,7 @@ object SteamAccount {
                             val unknown = ids.filter { it !in byName }
                             if (todo.isEmpty()) {
                                 saveOnSteam(ids.filter { it in unlocked }.toSet())
-                                finish(note = if (unknown.isEmpty()) (if (qr) "Signed in. " else "Signed in without a QR code. ") + "Steam is up to date (${unlocked.size} of ${names.size} on your account)." else "Not in Steam's list (skipped): ${unknown.joinToString(", ")}.")
+                                finish(note = if (unknown.isEmpty()) "Steam is up to date. Your account has ${unlocked.size} of ${names.size}." else "Not in Steam's list (skipped): ${unknown.joinToString(", ")}.")
                                 return
                             }
                             // New value per stat = what Steam has now + the new bits.
@@ -225,28 +249,48 @@ object SteamAccount {
             })
 
             manager.subscribe(ConnectedCallback::class.java) {
-                if (saved != null) { update { it.copy(step = "Signing in to Steam…") }; logOn(saved.first, saved.second); return@subscribe }
+                val l = login
+                if (l != null) {
+                    update { it.copy(step = if (retries > 0) "Trying another Steam server…" else "Signing in to Steam…") }
+                    logOn(l.first, l.second)
+                    return@subscribe
+                }
                 // QR login on its own thread: the polling call blocks until approved or expired.
                 Thread {
                     try {
                         val session = client.authentication.beginAuthSessionViaQR(AuthSessionDetails().apply {
                             deviceFriendlyName = "Omori Dual Space"
                             persistentSession = true
-                        }) ?: error("Steam didn't start a QR login.")
+                        }).get() ?: error("Steam didn't start a QR login.")
                         update { it.copy(step = "Scan this with the Steam app on your phone, then approve.", qrUrl = session.challengeUrl) }
                         session.challengeUrlChanged = IChallengeUrlChanged { s -> s?.challengeUrl?.let { url -> update { it.copy(qrUrl = url) } } }
-                        val res = session.pollingWaitForResultCompat().get()
+                        val res = session.pollingWaitForResult().get()
                         saveLogin(res.accountName, res.refreshToken)
+                        login = res.accountName to res.refreshToken
                         update { it.copy(account = res.accountName, step = "Approved. Signing in…", qrUrl = null) }
                         logOn(res.accountName, res.refreshToken)
                     } catch (e: Exception) {
-                        update { it.copy(error = "Sign-in: ${e.message ?: e.javaClass.simpleName}") }
+                        // CANCEL or the time limit disconnects, which cancels the wait: the main
+                        // loop then says what happened ("CancellationException" was shown, 2026-12-22).
+                        val ended = stop || e is java.util.concurrent.CancellationException || e.cause is java.util.concurrent.CancellationException
+                        if (!ended) update { it.copy(error = "Sign-in: ${e.message ?: e.javaClass.simpleName}") }
                         client.disconnect()
                     }
                 }.start()
             }
             manager.subscribe(LoggedOnCallback::class.java) { cb ->
                 if (cb.result != EResult.OK) {
+                    // Steam's "try later" answers come from one busy login server (seen 2026-12-13:
+                    // ServiceUnavailable while Steam itself was up). Mark that server bad and reconnect:
+                    // connect() then picks the next one. At most 2 retries before showing the error.
+                    if (cb.result in RETRY_LATER && retries < 2) {
+                        client.currentEndpoint?.let { client.servers.tryMark(it, config.protocolTypes, ServerQuality.BAD) }
+                        retries++
+                        retrying = true
+                        update { it.copy(step = "Steam was busy (${cb.result}), trying another server…") }
+                        client.disconnect()
+                        return@subscribe
+                    }
                     if (saved != null && cb.result in setOf(EResult.InvalidPassword, EResult.AccessDenied, EResult.Expired, EResult.Revoked, EResult.InvalidSignature)) {
                         signOut()
                         update { it.copy(error = "Steam signed this device out. Sign in again.") }
@@ -262,7 +306,13 @@ object SteamAccount {
                 update { it.copy(step = "Checking OMORI's achievements…") }
                 requestStats()
             }
-            manager.subscribe(DisconnectedCallback::class.java) { done = true }
+            manager.subscribe(DisconnectedCallback::class.java) {
+                if (retrying && !stop) {
+                    retrying = false
+                    Thread.sleep(1500L * retries)
+                    client.connect()
+                } else done = true
+            }
 
             client.connect()
             val deadline = System.currentTimeMillis() + (if (qr) 5 * 60_000 else 60_000)
@@ -270,7 +320,13 @@ object SteamAccount {
             if (!done) {
                 client.disconnect()
                 val s = _state.value
-                if (s.note == null && s.error == null) update { it.copy(error = if (stop) "Cancelled." else "Steam didn't answer in time.") }
+                if (s.note == null && s.error == null) update {
+                    it.copy(error = when {
+                        stop -> "Cancelled."
+                        qr && s.account == null -> "The QR code ran out after 5 minutes. Press SIGN IN WITH STEAM for a new one."
+                        else -> "Steam didn't answer in time."
+                    })
+                }
             }
         } catch (e: Throwable) {
             update { it.copy(error = "${e.javaClass.simpleName}: ${e.message}") }
@@ -308,9 +364,9 @@ object SteamAccount {
         val kv = KeyValue()
         if (r.hasSchema()) runCatching { kv.tryReadAsBinary(ByteArrayInputStream(r.schema.toByteArray())) }
         for (stat in kv["stats"].children) {
-            val statId = stat.name.toIntOrNull() ?: continue
+            val statId = stat.name?.toIntOrNull() ?: continue
             for (bit in stat["bits"].children) {
-                val b = bit.name.toIntOrNull() ?: continue
+                val b = bit.name?.toIntOrNull() ?: continue
                 bit["name"].value?.let { names[statId to b] = it }
             }
         }

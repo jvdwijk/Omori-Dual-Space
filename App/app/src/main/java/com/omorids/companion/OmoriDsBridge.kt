@@ -57,6 +57,10 @@ data class GameState(
     val mood: String = "",
     /** How far down the stairs Sunny is, 0..1 (mood "stairs"). */
     val moodDepth: Float = 0f,
+    /** omorids.spook: "" normal, "field" / "dark" while OMORI is alone at night in Headspace. */
+    val spook: String = "",
+    /** Black letter vision (switch 1129): the map holds the room OMORI was in, static swells. */
+    val vision: Boolean = false,
     /** omorids.js 3l: 0 none, 1 cutscene, 2 long dialogue. */
     val storyKind: Int = 0,
     /** What to show for it, after the CUTSCENES / LONG DIALOGUE options: 0 normal, 1 logo, 2 dialogue. */
@@ -489,6 +493,8 @@ class OmoriDsBridge(
             storyView = o.optInt("storyView"),
             mood = o.optJSONObject("mood")?.optString("kind").orEmpty(),
             moodDepth = o.optJSONObject("mood")?.optDouble("depth", 0.0)?.toFloat() ?: 0f,
+            spook = o.optString("spook"),
+            vision = o.optBoolean("vision"),
             deed = o.optJSONObject("deed")?.let { d ->
                 Deed(d.optString("name"), d.optString("desc"), d.optString("icon"), d.optString("status"), d.optBoolean("unlocked"))
             },

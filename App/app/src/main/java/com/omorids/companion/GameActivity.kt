@@ -25,6 +25,8 @@ class GameActivity : ComponentActivity() {
     private lateinit var omorids: OmoriDsBridge
     private var webView: GameWebView? = null
     private var companion: CompanionPresentation? = null
+    /** The player's OMORI folder, for SteamPresence's catch-up of offline unlocks. */
+    private var gameDir: String? = null
     /** Dialogue backlog open on the 2nd screen (Select toggles it, its close button shuts it). */
     private val backlogOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -47,6 +49,7 @@ class GameActivity : ComponentActivity() {
             finish()
             return
         }
+        this.gameDir = gameDir
 
         // "2×" badge, top-right corner: sits in the sidebar next to the 4:3 game image.
         val badge = TextView(this).apply {
@@ -124,10 +127,18 @@ class GameActivity : ComponentActivity() {
         webView?.onResume()
         webView?.evaluateJavascript("window.nw && nw.Window.get().dispatchEvent(new Event('restore'));", null)
         showCompanion()
+        // In-game on Steam while the game is on screen; once online, send deeds unlocked offline.
+        gameDir?.let { dir ->
+            SteamPresence.start(onOnline = {
+                val local = SteamSync.localAchievements(dir)
+                if (local.any { it !in SteamAccount.state.value.onSteam }) SteamAccount.sync(local)
+            })
+        }
     }
 
     override fun onPause() {
         pad.reset()
+        SteamPresence.stop()
         webView?.evaluateJavascript("window.nw && nw.Window.get().dispatchEvent(new Event('minimize'));", null)
         webView?.onPause()
         companion?.dismiss()

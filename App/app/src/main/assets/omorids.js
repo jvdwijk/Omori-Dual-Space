@@ -73,6 +73,9 @@ nwcompat.patches.push({
 //     On the Thor's 120 Hz screen that ran the whole game at ~2× (measured: 113–120
 //     updates/s). This restores a fixed step: 1/60 s of game time per update, `speed`
 //     updates' worth per real second, and no re-render on ticks without an update.
+//     Fast-forward (0.5.56): at most 60 draws a second (X2 and up drew all 120). 0.5.56 also
+//     stopped a tick after ~12 ms of updates and dropped the rest: that made X4 slower (player,
+//     2026-12-18; measured 211-225 updates/s instead of 240 on FOREST PLAYGROUND). Removed in 0.6.1.
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -82,6 +85,8 @@ nwcompat.patches.push({
         let last = 0;
         let acc = 0;
         let lastWall = 0;
+        let lastDraw = 0;
+        let undrawn = false;
         // Must be in place before SceneManager.initGraphics binds `this.update` to the
         // ticker (that happens in SceneManager.run, right after the onload patches).
         SceneManager.update = function () {
@@ -99,6 +104,7 @@ nwcompat.patches.push({
             last = now;
             if (dt > 0.25) dt = 0.25; // after a pause/hitch: don't fast-forward through it
             acc += dt * omorids.appliedSpeed;
+            const fast = omorids.appliedSpeed > 1;
             let n = 0;
             Graphics.tickStart();
             try {
@@ -112,7 +118,13 @@ nwcompat.patches.push({
             } catch (e) {
                 this.catchException(e);
             }
-            if (n > 0) this.renderScene();
+            if (n > 0) undrawn = true;
+            // 14 ms, not 16.7: ticks jitter a little, and every 2nd one at 120 Hz must pass.
+            if (undrawn && (!fast || now - lastDraw >= 14)) {
+                undrawn = false;
+                lastDraw = now;
+                this.renderScene();
+            }
             Graphics.tickEnd();
         };
     },
@@ -495,8 +507,14 @@ nwcompat.patches.push({
     name: "omorids-ambient",
     patch: () => {
         const bg = document.createElement("canvas");
-        bg.width = 48; // tiny on purpose: upscaling does most of the blurring for free
-        bg.height = 27;
+        bg.width = 96; // tiny on purpose: upscaling does most of the blurring for free
+        bg.height = 54;
+        // Blurred here, at 96x54, not with a CSS filter: that blurred a full-screen layer on
+        // every copy (0.5.56). 1.6 px here = the old 14 px on screen.
+        const small = document.createElement("canvas");
+        small.width = 48;
+        small.height = 27;
+        const smallCtx = small.getContext("2d");
         Object.assign(bg.style, {
             position: "fixed",
             left: "0",
@@ -505,11 +523,11 @@ nwcompat.patches.push({
             height: "100vh",
             zIndex: "0",
             pointerEvents: "none",
-            filter: "blur(14px) brightness(0.5) saturate(1.3)",
             transform: "scale(1.15)", // hide the blur's dark edges
         });
         document.body.insertBefore(bg, document.body.firstChild);
         const ctx = bg.getContext("2d");
+        ctx.filter = "blur(1.6px) brightness(0.5) saturate(1.3)";
 
         // SIDEBARS option: BLUR (the canvas above) / WORLD (our own CSS patterns, no game art,
         // chosen by var 22 like the 2nd screen's skins: ≤ 1 Headspace, 2 Faraway, ≥ 3 Black
@@ -609,7 +627,8 @@ nwcompat.patches.push({
             world.style.display = mode === 1 ? "" : "none";
             if (mode !== 1) return;
             const v = typeof $gameVariables !== "undefined" && $gameVariables ? $gameVariables.value(22) : 0;
-            const key = v === 2 ? "faraway" : v >= 3 && v <= 5 ? "black" : "dream";
+            // OMORI alone at night: the faint Black Space grid, not the pastel dots.
+            const key = omorids.spook() ? "black" : v === 2 ? "faraway" : v >= 3 && v <= 5 ? "black" : "dream";
             if (key === shownWorld) return;
             shownWorld = key;
             world.style.background = PATTERNS[key].background;
@@ -651,16 +670,72 @@ nwcompat.patches.push({
         };
         setInterval(() => { try { omorids.updateSidebars(); omorids.updateClock(); } catch (e) {} }, 1000);
 
+        // Edge fill (player, 2026-12-20, PLAYER'S HOUSE room in black): with WIDESCREEN on, a 4:3
+        // room whose left and right edges are one solid colour (most rooms float in black) gets
+        // that colour in the sidebars instead of the SIDEBARS style, so it looks wide without
+        // showing more of the map. The edges are sampled ~4×/s right after a render; two samples
+        // in a row switch it on or off, so a sprite crossing the edge doesn't make it flicker.
+        const edge = document.createElement("div");
+        Object.assign(edge.style, { position: "fixed", left: "0", top: "0", width: "100vw", height: "100vh", zIndex: "1",
+            pointerEvents: "none", opacity: "0", background: "#000",
+            transition: "opacity 300ms ease-out, background-color 250ms linear" });
+        world.after(edge);
+        const probe = document.createElement("canvas");
+        probe.width = 2;
+        probe.height = 32;
+        const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+        let edgeFrame = 0, edgeHit = 0, edgeMiss = 0, edgeOn = false, edgeRgb = "";
+        const edgeColour = () => {
+            const src = Graphics._canvas;
+            if (!src || !src.width) return null;
+            const W = src.width, H = src.height;
+            probeCtx.drawImage(src, 0, 0, 2, H, 0, 0, 1, 32);
+            probeCtx.drawImage(src, W - 2, 0, 2, H, 1, 0, 1, 32);
+            const d = probeCtx.getImageData(0, 0, 2, 32).data;
+            for (let i = 4; i < d.length; i += 4) {
+                if (Math.abs(d[i] - d[0]) > 6 || Math.abs(d[i + 1] - d[1]) > 6 || Math.abs(d[i + 2] - d[2]) > 6) return null;
+            }
+            return "rgb(" + d[0] + "," + d[1] + "," + d[2] + ")";
+        };
+        const setEdge = (on) => {
+            if (on === edgeOn) return;
+            edgeOn = on;
+            edge.style.opacity = on ? "1" : "0";
+        };
+        omorids.edgeFill = () => edgeOn;
+        const updateEdge = () => {
+            if (!omorids.wideWanted() || omorids.isWide()) {
+                edgeHit = edgeMiss = 0;
+                if (edgeOn) { edge.style.transition = "none"; setEdge(false); void edge.offsetWidth; edge.style.transition = "opacity 300ms ease-out, background-color 250ms linear"; }
+                return;
+            }
+            if (++edgeFrame % 15 !== 0) return;
+            let c = null;
+            try { c = edgeColour(); } catch (e) {}
+            if (c) {
+                edgeMiss = 0;
+                if (++edgeHit >= 2) {
+                    if (c !== edgeRgb) { edgeRgb = c; edge.style.backgroundColor = c; }
+                    setEdge(true);
+                }
+            } else {
+                edgeHit = 0;
+                if (++edgeMiss >= 2) setEdge(false);
+            }
+        };
+
         let frame = 0;
         const renderScene = SceneManager.renderScene;
         SceneManager.renderScene = function () {
             renderScene.apply(this, arguments);
+            try { updateEdge(); } catch (e) {}
             if (bg.style.display === "none") return; // BLUR off: no copying
             if (++frame % 4 !== 0) return; // ~15–30 updates/s is plenty for a blur
             const src = Graphics._canvas;
             if (!src || !src.width) return;
             try {
-                ctx.drawImage(src, 0, 0, bg.width, bg.height);
+                smallCtx.drawImage(src, 0, 0, small.width, small.height);
+                ctx.drawImage(small, 0, 0, bg.width, bg.height);
             } catch (e) {}
         };
     },
@@ -1076,7 +1151,14 @@ nwcompat.patches.push({
             try { wide = omorids.mapWantsWide(); } catch (e) {}
             const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
             const oldW = Graphics._width, oldH = Graphics._height;
-            if (oldW !== w || oldH !== h) setResolution(w, h);
+            if (oldW !== w || oldH !== h) {
+                setResolution(w, h);
+                // Nothing is drawn until this map starts, and the WebView keeps showing the last
+                // frame (the wide save menu) squeezed into the new size: ~5 frames of a stretched
+                // save screen when closing it into a 4:3 room (recorded on the Thor, 2026-12-20).
+                // One black frame at the new size instead; the map fades in from black anyway.
+                try { Graphics._renderer.render(omorids.blankStage || (omorids.blankStage = new PIXI.Container())); } catch (e) {}
+            }
             // The camera was placed for omorids.cameraSize: by a transfer (performTransfer runs before
             // this, at the old scene's size) or by the map last built. Move it by half the difference
             // so the same spot stays in the middle. Only that size counts, not the scene before:
@@ -2501,6 +2583,28 @@ omorids.rumble = (ms, amp) => {
  *  (player, 2026-12-05). */
 omorids.MAP_TITLES = { 14: "HOME", 18: "HOME", 78: "HOME" };
 omorids.mapTitle = () => omorids.MAP_TITLES[$gameMap.mapId()] || $gameMap.displayName() || "";
+/** OMORI alone at night in Headspace (player, 2026-12-20: CATTAIL FIELD and on, after the friends
+ *  are gone; it ends in White Space and the real world, which have their own looks). Switch 1488
+ *  "Otherworld_Night" (set in FOREST PLAYGROUND, never turned off again) + party = OMORI only +
+ *  world <= 1. "field": a room with a moving background or sky (CATTAIL FIELD); "dark": none
+ *  (PHOTO FRAME, black with white lines). "" otherwise. */
+omorids.spookLast = "";
+omorids.spook = () => {
+    try {
+        // While a room loads ($dataMap is null, or the transfer isn't done) keep the last look:
+        // otherwise the old room flashed "dark" for ~0.6 s on the way into CATTAIL FIELD
+        // (recorded on the Thor, 2026-12-20).
+        if (!$dataMap || $gamePlayer.isTransferring()) return omorids.spookLast;
+        let v = "";
+        if ($gameSwitches.value(1488) && $gameVariables.value(22) <= 1) {
+            const m = $gameParty.members();
+            if (m.length === 1 && m[0].actorId() === 1) v = $dataMap.parallaxName ? "field" : "dark";
+        }
+        return (omorids.spookLast = v);
+    } catch (e) {
+        return omorids.spookLast;
+    }
+};
 omorids.mapMood = () => {
     const name = (($dataMapInfos[$gameMap.mapId()] || {}).name) || "";
     if (/FEAR OF HEIGHTS/i.test(name)) return { kind: "stairs", depth: omorids.stairsDepth() };
@@ -3971,7 +4075,16 @@ nwcompat.patches.push({
                 if (omorids.deedView) state.deed = omorids.deedView();
                 if (omorids.deedUnlock && Date.now() - omorids.deedUnlock.at < 8000) state.deedUnlock = omorids.deedUnlock;
                 // Traveling data, whenever a map is loaded (also behind the pause menu).
-                if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
+                // Black letter vision: picking up a letter cuts to black, shows DESCENT (map 148)
+                // for ~3 s and puts OMORI back. Switch 1129 "[Blackletter Null]" (set only by
+                // common event 37) is on from the cut to black until OMORI is back. The 2nd
+                // screen holds the room he was in and swells its static instead of jumping to
+                // the vision room (player, 2026-12-20).
+                const vision = !inBattle && typeof $gameSwitches !== "undefined" && $gameSwitches && $gameSwitches.value(1129);
+                if (vision && omorids.visionHold) {
+                    Object.assign(state, omorids.visionHold);
+                    state.vision = true;
+                } else if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
                     omorids.pushMapIfChanged();
                     // Map coordinates relative to what was pushed (the player's room, 3a).
                     const vb = omorids.mapCache.id === $gameMap.mapId() && omorids.mapCache.passable ? omorids.viewBox(omorids.mapCache) : [0, 0];
@@ -3993,6 +4106,8 @@ nwcompat.patches.push({
                     // White Space (maps named WHITESPACE / WHITE SPACE: 87, 308, 388 in 1.0.8): no
                     // map on the 2nd screen there — the place should feel empty (player, 2026-12-02).
                     state.whiteSpace = /white ?space/i.test((($dataMapInfos[$gameMap.mapId()] || {}).name) || "");
+                    const spook = omorids.spook();
+                    if (spook) state.spook = spook;
                     const mood = omorids.mapMood();
                     if (mood) state.mood = mood;
                     // Story scenes (3l): kind 0 none / 1 cutscene / 2 long dialogue; view after
@@ -4001,6 +4116,11 @@ nwcompat.patches.push({
                     state.storyView = omorids.storyView(state.storyKind);
                     state.gold = $gameParty.gold();
                     state.clamsUp = omorids.clamsOnSecondScreen() && omorids.clamsUp();
+                    // What the vision holds: everything above, from the last tick before it.
+                    if (!vision) {
+                        const { scene: _s, battle: _b, backlog: _l, message: _m, dimIdle: _d, activeAt: _a, deed: _e, deedUnlock: _u, ...held } = state;
+                        omorids.visionHold = held;
+                    }
                 }
                 const json = JSON.stringify(state);
                 if (json !== last) {

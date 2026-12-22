@@ -243,8 +243,8 @@ private fun MemberColumn(m: Member, modifier: Modifier, onSnacks: () -> Unit) {
                 .padding(horizontal = 7.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Gear("WEAPON", m.weapon, m.weaponIcon)
-            Gear("CHARM", m.charm, m.charmIcon)
+            Gear("No weapon", m.weapon, m.weaponIcon)
+            Gear("No charm", m.charm, m.charmIcon)
             Row {
                 StatCell("ATK", m.atk, Modifier.weight(1f))
                 StatCell("DEF", m.def, Modifier.weight(1f))
@@ -253,7 +253,8 @@ private fun MemberColumn(m: Member, modifier: Modifier, onSnacks: () -> Unit) {
                 StatCell("SPD", m.agi, Modifier.weight(1f))
                 StatCell("LUCK", m.luk, Modifier.weight(1f))
             }
-            Text("SKILLS", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            // A thin line instead of a SKILLS label (the juice costs already mark them).
+            Box(Modifier.padding(vertical = 3.dp).fillMaxWidth().height(1.dp).background(Muted.copy(alpha = 0.5f)))
             for (sk in m.skills) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -290,16 +291,15 @@ private fun StatBar(value: Int, max: Int, fill: Color, track: Color, icon: @Comp
 }
 
 @Composable
-private fun Gear(label: String, name: String?, icon: ItemIcon?) {
-    Column {
-        Text(label, color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (icon != null) ItemIconImage(icon, Modifier.size(14.dp))
-            Text(
-                name ?: "—", color = if (name == null) Muted else Color.White, fontSize = 11.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
+private fun Gear(empty: String, name: String?, icon: ItemIcon?) {
+    // No WEAPON / CHARM label above it any more (player, 2026-12-22): the item's own icon says
+    // which it is, and the 4th skill got cut off. An empty slot says so in words instead.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (icon != null) ItemIconImage(icon, Modifier.size(14.dp))
+        Text(
+            name ?: empty, color = if (name == null) Muted else Color.White, fontSize = 11.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

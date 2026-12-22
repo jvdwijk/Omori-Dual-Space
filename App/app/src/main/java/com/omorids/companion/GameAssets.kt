@@ -40,14 +40,24 @@ object GameAssets {
     val ready: Boolean get() = gameDir != null && imageKey != null
 
     /** The game's font (www/fonts/OMORI_GAME2.ttf), or null if missing. */
-    val font: FontFamily? by lazy {
-        try {
-            val f = File(gameDir ?: return@lazy null, "fonts/OMORI_GAME2.ttf")
-            if (f.isFile) FontFamily(Typeface.createFromFile(f)) else null
-        } catch (e: Exception) {
-            Log.w(TAG, "font: $e"); null
+    // Not a lazy: a read before the game folder was known (or after it changed) would stay
+    // stuck on that answer. Loaded once per folder.
+    @Volatile private var fontFor: String? = null
+    @Volatile private var fontCache: FontFamily? = null
+    val font: FontFamily?
+        get() {
+            val dir = gameDir ?: return null
+            if (dir == fontFor) return fontCache
+            val loaded = try {
+                val f = File(dir, "fonts/OMORI_GAME2.ttf")
+                if (f.isFile) FontFamily(Typeface.createFromFile(f)) else null
+            } catch (e: Exception) {
+                Log.w(TAG, "font: $e"); null
+            }
+            fontCache = loaded
+            fontFor = dir
+            return loaded
         }
-    }
 
     fun cached(path: String): ImageBitmap? = cache.get(path)
 

@@ -15,7 +15,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.togetherWith
+import android.view.KeyEvent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +48,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,12 +63,33 @@ import java.io.File
 
 /** Setup: storage access, game folder, key — then PLAY launches the game on display 0. */
 class MainActivity : ComponentActivity() {
+    /** What the bottom screen says while the launcher is open. */
+    private val hint = kotlinx.coroutines.flow.MutableStateFlow("")
+    private var bottom: LauncherPresentation? = null
+    private var leaving = false
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (BuildConfig.DEBUG) debugDownload(this, intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // In-app download step 2: debug-only probe of Steam's app info (SteamProbe.kt).
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("steamProbe", false)) SteamProbe.run(this)
+        // In-app download step 3: debug-only test over adb (--es dlTest <folder> / --ez dlPause true).
+        if (BuildConfig.DEBUG) debugDownload(this, intent)
         // Opened from the launcher while the game is suspended: straight back into it.
         if (GameActivity.resumable) {
             launchGame()
             return
+        }
+        // The game's font for the 2nd screen's hint as soon as the folder is known.
+        Prefs(this).gameDir?.let { GameAssets.init(it) }
+        // Full screen like the game: no Android status bar over the logo.
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -66,12 +100,35 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onPlay = ::launchGame,
+                    setHint = { hint.value = it },
                 )
             }
         }
     }
 
+    // The 2nd screen shows the launcher's own page while this screen is open.
+    override fun onStart() {
+        super.onStart()
+        if (leaving || bottom != null) return
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java)
+        val mine = display?.displayId
+        val target = dm.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            .firstOrNull { it.displayId != mine } ?: return
+        bottom = runCatching { LauncherPresentation(this, target, hint).also { it.show() } }.getOrNull()
+    }
+
+    override fun onStop() {
+        LauncherMusic.stop()
+        bottom?.dismiss()
+        bottom = null
+        super.onStop()
+    }
+
     private fun launchGame() {
+        leaving = true
+        LauncherMusic.stop()
+        bottom?.dismiss()
+        bottom = null
         // The Thor's top screen is display 0; the companion goes to the other one.
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(0)
         startActivity(
@@ -92,7 +149,7 @@ class MainActivity : ComponentActivity() {
  * Root is only asked for when something is missing, so a finished setup never prompts for it.
  */
 @Composable
-private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
+private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint: (String) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { Prefs(context) }
     val scope = rememberCoroutineScope()
@@ -128,8 +185,10 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         if (keyOk) prefs.key = key.trim()
     }
 
-    // 2. Find the game by itself; if it isn't anywhere, see whether DroidDeck has it (root).
-    LaunchedEffect(storageOk, dirOk, refresh) {
+    // 2. Find the game by itself. Not found: the main way is the Steam download below
+    // (GameDownload, PLAN in-app download); DroidDeck (root) is only looked at under ADVANCED,
+    // so a first run never gets a root prompt.
+    LaunchedEffect(storageOk, dirOk, refresh, showAdvanced) {
         if (!storageOk || dirOk) return@LaunchedEffect
         searching = true
         val found = withContext(Dispatchers.IO) { GameSetup.findGameDir() }
@@ -137,14 +196,59 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         if (found != null) {
             gameDir = found
             prefs.gameDir = found
-        } else {
+        } else if (showAdvanced) {
             val r = root ?: withContext(Dispatchers.IO) { GameSetup.hasRoot() }.also { root = it }
             droidDeck = r && withContext(Dispatchers.IO) { GameSetup.droidDeckHasOmori() }
         }
     }
-    // 3. Key by itself with root: DroidDeck's Steam data, else a running OMORI.exe.
-    LaunchedEffect(dirOk, keyOk) {
+    // The Steam download: into Internal storage/OMORI, so www/ lands where the app looks first
+    // and saves (www/save) survive an uninstall.
+    remember { GameDownload.init(context); GameDownload.scan(DOWNLOAD_DIR); true }
+    val dl by GameDownload.state.collectAsState()
+    var dlError by remember { mutableStateOf<String?>(null) }
+    fun startDownload() { dlError = GameDownload.start(DOWNLOAD_DIR) }
+    // Android 13 asks before showing the progress notification; the download starts either way.
+    val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { startDownload() }
+    val download = {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) else startDownload()
+    }
+    // Downloaded and checked: use it (the download also saved Steam's key when the app had none).
+    LaunchedEffect(dl.phase) {
+        if (dl.phase == GameDownload.Phase.Installed && dl.dir == DOWNLOAD_DIR.path && !dirOk) {
+            gameDir = java.io.File(DOWNLOAD_DIR, "www").path
+            prefs.gameDir = gameDir
+            prefs.key?.let { if (key.isBlank()) key = it }
+            refresh++
+        }
+    }
+    // 3. Key by itself: from Steam (anonymous, no account needed), else with root from
+    // DroidDeck's Steam data or a running OMORI.exe.
+    var keyFetching by remember { mutableStateOf(false) }
+    var keyTry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(dirOk, keyOk, keyTry) {
         if (!dirOk || keyOk) return@LaunchedEffect
+        // Checked twice, a second apart: right after a download the first check once failed
+        // with the right key (0.6.12 test, 2026-12-22; the retry a moment later passed).
+        suspend fun opens(k: String) = withContext(Dispatchers.IO) {
+            GameKey.validate(gameDir, k) || run { Thread.sleep(1000); GameKey.validate(gameDir, k) }
+        }
+        // The Steam download saves Steam's key itself: try that before asking Steam again.
+        prefs.key?.trim()?.takeIf { it.length == 32 && it != key.trim() }?.let { k ->
+            if (opens(k)) { key = k; keyNote = null; return@LaunchedEffect }
+        }
+        keyFetching = true
+        val fromSteam = withContext(Dispatchers.IO) {
+            runCatching { GameDownload.fetchKey() }.onFailure { keyNote = "Couldn't get the key from Steam: ${it.message}" }.getOrNull()
+        }
+        keyFetching = false
+        if (fromSteam != null) {
+            if (opens(fromSteam)) { key = fromSteam; keyNote = null; return@LaunchedEffect }
+            keyNote = "Steam's key doesn't open this copy of OMORI."
+        }
         val r = root ?: withContext(Dispatchers.IO) { GameSetup.hasRoot() }.also { root = it }
         if (!r) return@LaunchedEffect
         val found = withContext(Dispatchers.IO) {
@@ -191,6 +295,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
             saveBusy = false
             saveNote = r.message
             saveError = !r.ok
+            if (r.ok) prefs.lastBackupAt = System.currentTimeMillis()
         }
     }
     var pickFor by remember { mutableStateOf("backup") }
@@ -216,6 +321,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
     // are known: the image key from System.KEL and the atlas table from Atlas.PLUTO, read here
     // because the game (which normally hands both over) isn't running yet.
     var art by remember { mutableStateOf(false) }
+    var imageKeyHex by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(dirOk, keyOk) {
         if (!dirOk || !keyOk || art) return@LaunchedEffect
         // Never lets a problem here stop setup: without the art the screen keeps its text title.
@@ -224,6 +330,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
                 GameAssets.init(gameDir)
                 val ik = GameSetup.imageKey(gameDir, key.trim()) ?: return@runCatching false
                 GameAssets.setImageKey(ik)
+                imageKeyHex = ik
                 GameSetup.atlasJson(gameDir, key.trim())?.let(GameAssets::setAtlas)
                 true
             }.getOrDefault(false)
@@ -264,6 +371,35 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         prefs.key = key.trim()
         onPlay()
     }
+    var page by remember { mutableStateOf(Page.READY) }
+    // OMORI's title music, quietly, while the launcher is open (refresh: back from the
+    // background, where onStop stopped it).
+    var musicOn by remember { mutableStateOf(prefs.launcherMusic) }
+    LaunchedEffect(ready, imageKeyHex, musicOn, refresh) {
+        val ik = imageKeyHex
+        if (ready && musicOn && ik != null) LauncherMusic.start(context, gameDir, ik) else LauncherMusic.stop()
+    }
+    val onSaves = ready && page == Page.SAVES
+    // While OMORI downloads the 2nd screen shows how far it is (whole percents, few updates).
+    val dlHint = when (dl.phase) {
+        GameDownload.Phase.Waiting -> "Connecting to Steam…"
+        GameDownload.Phase.Downloading -> "Downloading OMORI · ${dl.percent.toInt()} %"
+        GameDownload.Phase.Checking -> "Checking OMORI's files · ${dl.percent.toInt()} %"
+        GameDownload.Phase.Paused -> if (!ready) "Download paused at ${dl.percent.toInt()} %" else null
+        else -> null
+    }
+    val qrUp = steam.qrUrl != null
+    LaunchedEffect(ready, onSaves, dlHint, qrUp) {
+        setHint(
+            when {
+                qrUp -> "Scan the QR code on the top screen"
+                dlHint != null -> dlHint
+                !ready -> "Finish setting up on the top screen"
+                onSaves -> "Press Ⓑ to go back"
+                else -> "Press Ⓐ to play"
+            },
+        )
+    }
     val font = if (art) GameAssets.font else null
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -272,56 +408,30 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
         LocalSkin provides Skin.forWorld(1),
     ) {
     androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = font ?: androidx.compose.ui.text.font.FontFamily.Default)) {
-    Row(Modifier.fillMaxSize().background(Color.Black)) {
-        // Left: OMORI's title logo hanging from the top, like its title screen; our name in text
-        // until the game's art can be read.
-        OmoriLogo(Modifier.weight(1f).fillMaxSize(), widthFraction = 0.72f) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("OMORI", fontSize = 64.sp, color = Color.White)
-                Text("DUAL SPACE", fontSize = 22.sp, color = Color.Gray)
-            }
-        }
-    Column(
-        Modifier
-            .weight(1f)
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text("DUAL SPACE", fontSize = 30.sp, color = Color.White)
-        Text("Uses your own copy of OMORI. Nothing from the game ships with this app.", color = Color.Gray)
+    val skin = LocalSkin.current
 
-        if (art && ready) {
-            // PLAY as one of the game's own windows (its frame and font).
-            GameWindow(Modifier.fillMaxWidth().clickable(onClick = play), padding = 14.dp) {
-                Text("PLAY", fontSize = 26.sp, color = Color.White, modifier = Modifier.align(Alignment.Center))
-            }
-        } else {
-            Button(onClick = play, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ready) "PLAY" else "SETTING UP…", fontSize = 22.sp)
-            }
-        }
-
-        Step("1. Storage access", storageOk) {
-            if (!storageOk) {
-                Text("Lets the app read your copy of OMORI and its saves.", color = Color.Gray)
-                Button(onClick = onGrantStorage) { Text("Allow all-files access") }
-            }
-        }
-
-        Step("2. Your copy of OMORI", dirOk) {
+    // ADVANCED: the manual fields, for unusual setups (setup screen and SAVES & STEAM).
+    // Split in toggle + options: setup shows the options in the left half (player, 2026-12-22),
+    // SAVES & STEAM keeps them under the button.
+    val advancedToggle: @Composable () -> Unit = {
+        OmoButton(if (showAdvanced) "HIDE ADVANCED" else "ADVANCED", onClick = { showAdvanced = !showAdvanced })
+    }
+    val advancedOptions: @Composable () -> Unit = {
+        // Only what helps with the step at hand, so the setup panel fits without scrolling
+        // (player, 2026-12-22): step 2 (no game) = other ways + folder, step 3 (no key) =
+        // appinfo.vdf + key, step 1 / ready (SAVES & STEAM) = folder + key.
+        val advStep = when { !storageOk -> 1; !dirOk -> 2; !keyOk -> 3; else -> 0 }
+        if (showAdvanced && advStep == 2) {
+            // The older ways to get OMORI here, before the Steam download (PLAN, in-app download).
+            Text("OTHER WAYS TO GET OMORI", color = Color.White, letterSpacing = 2.sp)
             when {
-                dirOk -> Text(gameDir, color = Color.Gray)
-                !storageOk -> Text("After step 1.", color = Color.Gray)
-                searching -> Text("Looking for OMORI…", color = Color.Gray)
                 copyProgress != null -> {
                     Text("Copying OMORI from DroidDeck…", color = Color.White)
                     androidx.compose.material3.LinearProgressIndicator(progress = { copyProgress ?: 0f }, modifier = Modifier.fillMaxWidth())
                 }
                 droidDeck -> {
-                    Text("OMORI is installed in DroidDeck. The app can copy it here once (1.6 GB).", color = Color.Gray)
-                    Button(onClick = {
+                    Text("OMORI is installed in DroidDeck. The app can copy it here once (1.6 GB).", color = LauncherBody)
+                    OmoButton("COPY OMORI FROM DROIDDECK", onClick = {
                         copyError = null
                         copyProgress = 0f
                         scope.launch {
@@ -331,179 +441,480 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit) {
                             if (err == null) { gameDir = GameSetup.COPY_TARGET; prefs.gameDir = gameDir }
                             refresh++
                         }
-                    }) { Text("Copy OMORI from DroidDeck") }
+                    })
                 }
                 else -> {
                     Text(
-                        "Not found on this device. Copy OMORI's www folder to Internal storage/OMORI/www " +
-                            "and the app finds it by itself: from a PC with OMORI in Steam " +
-                            "(steamapps/common/OMORI/www), or from DroidDeck with the Files app " +
-                            "(DroidDeck › files › linuxfs › root › .local › share › Steam › steamapps › common › " +
-                            "OMORI › www; menu: Show hidden files).",
-                        color = Color.Gray,
+                        "Copy OMORI's www folder to Internal storage/OMORI/www: from a PC (steamapps/common/OMORI/www) " +
+                            "or with the Files app from DroidDeck (files › linuxfs › root › .local/share/Steam/" +
+                            "steamapps/common/OMORI/www, show hidden files).",
+                        color = LauncherBody,
                     )
-                    OutlinedButton(onClick = { refresh++ }) { Text("Search again") }
+                    OmoButton("SEARCH AGAIN", onClick = { refresh++ })
                 }
             }
-            copyError?.let { Text(it, color = Color(0xFFFF8A65)) }
+            copyError?.let { Text(it, color = LauncherBad) }
         }
-
-        Step("3. Game key", keyOk) {
-            when {
-                keyOk -> keyNote?.let { Text(it, color = Color.Gray) }
-                !dirOk -> Text("After step 2.", color = Color.Gray)
-                else -> {
-                    Text(
-                        "OMORI's files are locked with a key from Steam. Pick Steam's appinfo.vdf: " +
-                            "from DroidDeck (no root needed), in the picker open DroidDeck › files › linuxfs › root › " +
-                            ".local › share › Steam › appcache (menu: Show hidden files). Or copy " +
-                            "Steam/appcache/appinfo.vdf from a PC with OMORI to this device.",
-                        color = Color.Gray,
-                    )
-                    Button(onClick = { pickAppinfo.launch(arrayOf("*/*")) }) { Text("Pick appinfo.vdf") }
-                    keyNote?.let { Text(it, color = Color(0xFFFF8A65)) }
-                }
-            }
-        }
-
-        // Steam achievements: unlocked here → handed to DroidDeck → unlocked on Steam there.
-        if (ready && steamChecked) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Steam achievements", fontSize = 22.sp, color = Color.White)
-                if (steam.account != null) {
-                    // Signed in here: achievements go straight to Steam.
-                    Text("Signed in to Steam as ${steam.account}.", color = Color.Gray)
-                    if (steamLocal.isEmpty()) {
-                        Text("None unlocked in this app yet. New ones go to your Steam account when you come back to this screen.", color = Color.Gray)
-                    } else {
-                        val onSteam = steamLocal.count { it in steam.onSteam }
-                        Text("Unlocked in this app: ${steamLocal.size}. On your Steam account: $onSteam.", color = Color.Gray)
-                    }
-                    if (steam.step.isNotEmpty()) Text(steam.step, color = Color.White)
-                    steam.note?.let { Text(it, color = Color(0xFF8BC34A)) }
-                    steam.error?.let { Text(it, color = Color(0xFFFF8A65)) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = { SteamAccount.sync(steamLocal) }, enabled = !steam.running) { Text("Send now") }
-                        OutlinedButton(onClick = { SteamAccount.signOut() }, enabled = !steam.running) { Text("Sign out of Steam") }
-                    }
-                } else {
-                    Text("Sign in with the Steam app on your phone (scan a QR code) and achievements you get here go to your Steam account. The login stays on this device, encrypted.", color = Color.Gray)
-                    if (steam.running) {
-                        if (steam.step.isNotEmpty()) Text(steam.step, color = Color.White)
-                        steam.qrUrl?.let { QrCode(it, Modifier.size(280.dp)) }
-                        OutlinedButton(onClick = { SteamAccount.cancel() }) { Text("Cancel") }
-                    } else {
-                        Button(onClick = { SteamAccount.signIn(steamLocal) }) { Text("Sign in with Steam") }
-                    }
-                    steam.error?.let { Text(it, color = Color(0xFFFF8A65)) }
-                }
-                if (steam.account != null) {
-                    // nothing more: the DroidDeck route below is only for when not signed in
-                } else if (steamLocal.isEmpty()) {
-                    Text("Without signing in: if you have root and OMORI in DroidDeck, they go to Steam the next time you start OMORI there.", color = Color.Gray)
-                } else {
-                    val onSteam = steamReport?.let { r -> steamLocal.filter { it in r.unlocked || it in r.already } } ?: emptyList()
-                    val waiting = steamLocal.size - onSteam.size
-                    Text("Unlocked in this app: ${steamLocal.size}. On your Steam account: ${onSteam.size}.", color = Color.Gray)
-                    when {
-                        steamNote != null -> Text(steamNote ?: "", color = Color(0xFFFF8A65))
-                        waiting > 0 -> Text("$waiting waiting: start OMORI in DroidDeck once (signed in to Steam) to unlock them there.", color = Color.Gray)
-                        else -> Text("All of them are on Steam.", color = Color(0xFF8BC34A))
-                    }
-                    steamReport?.takeIf { it.time.isNotBlank() }?.let { r ->
-                        val t = r.time.replace('T', ' ').take(16)
-                        Text(
-                            if (r.steamStarted) "Last DroidDeck start: $t UTC, unlocked ${r.unlocked.size}." else "Last DroidDeck start: $t UTC, Steam wasn't running.",
-                            color = Color.Gray,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Saves: back up to / restore from a folder (OMORI has no Steam Cloud).
-        if (ready) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Saves", fontSize = 22.sp, color = Color.White)
-                Text(
-                    (if (localSlots.isEmpty()) "No saves yet. " else "On this device: " + SaveBackup.describe(localSlots.map { "file$it.rpgsave" }) + ". ") +
-                        "OMORI has no Steam Cloud, so back them up to a folder, for example Documents/OMORI. " +
-                        "On a PC, OMORI keeps its saves in www/save (loading these there isn't tested yet).",
-                    color = Color.Gray,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = {
-                        val f = savedFolder()
-                        if (f != null) runBackup(f) else { pickFor = "backup"; pickSaveFolder.launch(null) }
-                    }, enabled = !saveBusy && localSlots.isNotEmpty()) { Text("Back up saves") }
-                    OutlinedButton(onClick = {
-                        if (GameActivity.running) { saveNote = "Close the game first, then restore."; saveError = true }
-                        else { pickFor = "restore"; pickSaveFolder.launch(savedFolder()) }
-                    }, enabled = !saveBusy) { Text("Restore saves") }
-                }
-                if (savedFolder() != null) {
-                    OutlinedButton(onClick = { pickFor = "backup"; pickSaveFolder.launch(savedFolder()) }, enabled = !saveBusy) { Text("Back up to another folder") }
-                }
-                saveNote?.let { Text(it, color = if (saveError) Color(0xFFFF8A65) else Color(0xFF8BC34A)) }
-            }
-        }
-        restoreFound?.let { f ->
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { restoreFound = null },
-                title = { Text("Restore saves?") },
-                text = {
-                    Text(
-                        "From \"${f.folder}\": ${SaveBackup.describe(f.files.mapNotNull { it.name })}. " +
-                            "These replace the same slots on this device. Your current saves are copied to the app's safety storage first.",
-                    )
-                },
-                confirmButton = {
-                    Button(onClick = {
-                        val found = f
-                        restoreFound = null
-                        if (GameActivity.running) { saveNote = "Close the game first, then restore."; saveError = true; return@Button }
-                        saveBusy = true
-                        scope.launch {
-                            val r = withContext(Dispatchers.IO) { SaveBackup.restore(context, found, gameDir) }
-                            saveBusy = false
-                            saveNote = r.message
-                            saveError = !r.ok
-                        }
-                    }) { Text("Restore") }
-                },
-                dismissButton = { OutlinedButton(onClick = { restoreFound = null }) { Text("Cancel") } },
+        if (showAdvanced && advStep == 3) {
+            Text(
+                "Or pick Steam's appinfo.vdf: from DroidDeck (files › linuxfs › root › .local/share/Steam/appcache, " +
+                    "show hidden files) or copied from a PC's Steam/appcache.",
+                color = LauncherBody,
             )
+            OmoButton("PICK APPINFO.VDF", onClick = { pickAppinfo.launch(arrayOf("*/*")) })
         }
-
-        // ADVANCED: the old manual fields, for unusual setups.
-        OutlinedButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "Hide advanced" else "Advanced") }
-        if (showAdvanced) {
-            Text("Game folder (OMORI's www)", color = Color.White)
-            OutlinedTextField(
-                value = gameDir,
-                onValueChange = { gameDir = it.trim(); prefs.gameDir = gameDir },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (!dirOk && storageOk) Text("No OMORI www/ here (needs index.html + data/System.KEL).", color = Color(0xFFFF8A65))
-            Text("Key (32 characters)", color = Color.White)
-            OutlinedTextField(
-                value = key,
-                onValueChange = { key = it.trim(); keyNote = null },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(onClick = {
+        if (showAdvanced && advStep != 3) {
+            PadTextField(gameDir, label = "Game folder (OMORI's www)", onValueChange = { gameDir = it.trim(); prefs.gameDir = gameDir })
+            // Only for a folder typed in: for the default one it's just "not downloaded yet",
+            // and an orange error looked wrong to a new user (2026-12-22).
+            if (!dirOk && storageOk && gameDir != Prefs.DEFAULT_GAME_DIR) Text("No OMORI www/ here (needs index.html + data/System.KEL).", color = LauncherBad)
+        }
+        if (showAdvanced && advStep != 2) {
+            PadTextField(key, label = "Key (32 characters)", onValueChange = { key = it.trim(); keyNote = null })
+            OmoButton("READ KEY FROM DROIDDECK (ROOT)", onClick = {
                 scope.launch {
                     val found = withContext(Dispatchers.IO) { GameKey.readFromRunningDroidDeck() }
                     if (found != null) { key = found; keyNote = "Read from the running DroidDeck copy." }
                     else keyNote = "Not found. Start OMORI in DroidDeck first (needs root)."
                 }
-            }) { Text("Read from a running DroidDeck (root)") }
+            })
         }
     }
+
+    when {
+        !ready -> Row(Modifier.fillMaxSize().background(Color.Black)) {
+            // First run or something missing: the step still to do on the right. The left half
+            // shows what's being worked on (player, 2026-12-22): the ADVANCED options when open,
+            // the Steam QR code while signing in (full size; under the text it was cut off),
+            // else the logo. Controller: left / right moves between the halves.
+            val stepNo = when { !storageOk -> 1; !dirOk -> 2; else -> 3 }
+            val qrSignIn = stepNo == 2 && steam.account == null && steam.running
+            // Fade + a short slide between logo / ADVANCED / QR code: a hard swap made the logo
+            // pop in and out (player, 2026-12-22).
+            val leftMode = when { showAdvanced -> 1; qrSignIn -> 2; else -> 0 }
+            androidx.compose.animation.AnimatedContent(
+                targetState = leftMode,
+                modifier = Modifier.weight(1f).fillMaxSize(),
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(320, delayMillis = 90)) +
+                        androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(320, delayMillis = 90)) { w -> dir * w / 12 }) togetherWith
+                        (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                            androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(160)) { w -> -dir * w / 12 })
+                },
+                label = "setupLeft",
+            ) { mode ->
+            when (mode) {
+                // Tighter than the right half (24 sp heading, 12 dp gaps, 15 sp text) so each
+                // step's options fit the screen without scrolling (player, 2026-12-22). The
+                // scroll stays only as a safety net for long error texts.
+                1 -> Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("ADVANCED", fontSize = 24.sp, color = Color.White, letterSpacing = 4.sp)
+                    androidx.compose.material3.ProvideTextStyle(androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 15.sp)) {
+                        Text("For unusual setups. The steps on the right are all most people need.", color = LauncherBody)
+                        advancedOptions()
+                    }
+                }
+                2 -> Column(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+                ) {
+                    val qrUrl = steam.qrUrl
+                    // Same square from the start: no jump when the code arrives or Steam refreshes it.
+                    if (qrUrl != null) QrCode(qrUrl, Modifier.size(340.dp))
+                    else Box(Modifier.size(340.dp).background(Color.White).padding(16.dp), contentAlignment = Alignment.Center) {
+                        Text(steam.step, color = skin.fill, textAlign = TextAlign.Center)
+                    }
+                }
+                else -> OmoriLogo(Modifier.fillMaxSize(), widthFraction = 0.72f, alive = true) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("OMORI", fontSize = 64.sp, color = Color.White)
+                        Text("DUAL SPACE", fontSize = 22.sp, color = LauncherBody)
+                    }
+                }
+            }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                // Was "DUAL SPACE" twice (logo + this heading).
+                Text("SET UP", fontSize = 30.sp, color = Color.White, letterSpacing = 4.sp)
+                Text("Uses your own copy of OMORI. Nothing from the game ships with this app.", color = LauncherBody)
+                Text("STEP $stepNo OF 3", fontSize = 18.sp, color = skin.dim, letterSpacing = 3.sp)
+                when (stepNo) {
+                    1 -> Step("Storage access", false) {
+                        Text("Lets the app read your copy of OMORI and its saves.", color = LauncherBody)
+                        OmoButton("ALLOW ALL-FILES ACCESS", onClick = onGrantStorage, focus = autoFocus())
+                    }
+                    2 -> Step("Download OMORI from Steam", false) {
+                        val mainFocus = remember { FocusRequester() }
+                        // Focus the step's main button whenever it changes, so A always works.
+                        val mainKey = when { steam.account == null -> if (steam.running) 1 else 2; dl.running -> 3; else -> 4 }
+                        val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+                        // `searching` too: while "Looking for OMORI…" shows there's no button yet, the
+                        // request failed and was never repeated, so nothing was selected (2026-12-22).
+                        // Only once per state though: ADVANCED starts a search too, and its end then
+                        // pulled focus off HIDE ADVANCED.
+                        var focusedFor by remember { mutableStateOf(-1) }
+                        LaunchedEffect(mainKey, windowFocused) { if (windowFocused && !searching && runCatching { mainFocus.requestFocus() }.isSuccess) focusedFor = mainKey }
+                        LaunchedEffect(searching) { if (!searching && focusedFor != mainKey && runCatching { mainFocus.requestFocus() }.isSuccess) focusedFor = mainKey }
+                        val gb = { b: Long -> "%.1f GB".format(b / 1e9) }
+                        val sizeLine = "${gb(dl.downloadBytes.takeIf { it > 0 } ?: 1_747_243_040L)} download, " +
+                            "${gb(dl.installBytes.takeIf { it > 0 } ?: 2_039_368_158L)} on this device"
+                        when {
+                            searching -> Text("Looking for OMORI…", color = LauncherBody)
+                            steam.account == null -> {
+                                // Short: the long version pushed ADVANCED below the screen (2026-12-22).
+                                Text("Downloads OMORI from your own Steam account ($sizeLine). First sign in with the Steam app on your phone.", color = LauncherBody)
+                                if (steam.running) {
+                                    // The QR code itself is in the left half.
+                                    if (steam.qrUrl != null) Text("Scan the code on the left with the Steam app on your phone, then approve.", color = Color.White)
+                                    else if (steam.step.isNotEmpty()) Text(steam.step, color = Color.White)
+                                    OmoButton("CANCEL", onClick = { SteamAccount.cancel() }, focus = mainFocus)
+                                } else {
+                                    OmoButton("SIGN IN WITH STEAM", onClick = { SteamAccount.signIn(steamLocal) }, focus = mainFocus)
+                                }
+                                steam.error?.let { Text(it, color = LauncherBad) }
+                            }
+                            dl.running -> {
+                                val line = when (dl.phase) {
+                                    GameDownload.Phase.Downloading -> "Downloading… ${dl.percent.toInt()} %  ·  ${"%.1f".format(dl.speed / 1_048_576.0)} MB/s"
+                                    GameDownload.Phase.Checking -> "Checking the files… ${dl.percent.toInt()} %"
+                                    else -> dl.message ?: "Connecting to Steam…"
+                                }
+                                Text(line, color = Color.White)
+                                if (dl.phase == GameDownload.Phase.Waiting) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                else androidx.compose.material3.LinearProgressIndicator(progress = { dl.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                                Text("It keeps going if you leave the app (see the notification).", color = LauncherBody)
+                                if (dl.phase != GameDownload.Phase.Checking) OmoButton("PAUSE", onClick = { GameDownload.pause() }, focus = mainFocus)
+                            }
+                            else -> {
+                                Text("Signed in to Steam as ${steam.account}. OMORI ($sizeLine) goes to Internal storage/OMORI. Free: ${gb(GameDownload.freeBytes(DOWNLOAD_DIR))}.", color = LauncherBody)
+                                val label = when (dl.phase) {
+                                    GameDownload.Phase.Paused -> "RESUME DOWNLOAD (${dl.percent.toInt()} %)"
+                                    GameDownload.Phase.Failed -> "TRY AGAIN"
+                                    else -> "DOWNLOAD OMORI"
+                                }
+                                OmoButton(label, onClick = download, focus = mainFocus)
+                                if (dl.phase == GameDownload.Phase.Failed) dl.message?.let { Text(it, color = LauncherBad) }
+                                dlError?.let { Text(it, color = LauncherBad) }
+                            }
+                        }
+                    }
+                    else -> Step("Game key", false) {
+                        Text("OMORI's files are locked with a key that Steam hands out (no account needed).", color = LauncherBody)
+                        if (keyFetching) Text("Getting the key from Steam…", color = Color.White)
+                        else OmoButton("GET THE KEY FROM STEAM", onClick = { keyTry++ }, focus = autoFocus())
+                        keyNote?.let { Text(it, color = LauncherBad) }
+                    }
+                }
+                advancedToggle()
+            }
+        }
+
+        onSaves -> {
+            // SAVES & STEAM: saves + advanced left, Steam achievements right. B goes back.
+            androidx.activity.compose.BackHandler { page = Page.READY }
+            val back = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { back.requestFocus() } }
+            Column(Modifier.fillMaxSize().background(Color.Black).worldBackdrop(skin).padding(horizontal = 32.dp, vertical = 22.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OmoButton("◂ BACK", onClick = { page = Page.READY }, focus = back)
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
+                    Text("SAVES & STEAM", fontSize = 28.sp, color = Color.White, letterSpacing = 4.sp)
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.size(18.dp))
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                    Column(
+                        Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        // Saves: back up to / restore from a folder (OMORI has no Steam Cloud).
+                        LauncherSection("SAVES") {
+                            Text(
+                                when (localSlots.size) { 0 -> "No saves yet. "; 1 -> "1 save on this device. "; else -> "${localSlots.size} saves on this device. " } +
+                                    "OMORI doesn't sync saves through Steam, so back them up to a folder, for example Documents/OMORI. " +
+                                    "The PC game keeps them in www/save.",
+                                color = LauncherBody,
+                            )
+                            if (prefs.lastBackupAt > 0) Text("Last backup: ${whenText(prefs.lastBackupAt)}.", color = LauncherBody)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OmoButton("BACK UP", enabled = !saveBusy && localSlots.isNotEmpty(), onClick = {
+                                    val f = savedFolder()
+                                    if (f != null) runBackup(f) else { pickFor = "backup"; pickSaveFolder.launch(null) }
+                                })
+                                OmoButton("RESTORE", enabled = !saveBusy, onClick = {
+                                    if (GameActivity.running) { saveNote = "Close the game first, then restore."; saveError = true }
+                                    else { pickFor = "restore"; pickSaveFolder.launch(savedFolder()) }
+                                })
+                            }
+                            if (savedFolder() != null) {
+                                OmoButton("BACK UP TO ANOTHER FOLDER", enabled = !saveBusy, onClick = { pickFor = "backup"; pickSaveFolder.launch(savedFolder()) })
+                            }
+                            saveNote?.let { Text(it, color = if (saveError) LauncherBad else LauncherGood) }
+                        }
+                        LauncherSection("GAME") {
+                            Text(gameDir, color = LauncherBody)
+                            OmoButton(if (musicOn) "TITLE MUSIC: ON" else "TITLE MUSIC: OFF", onClick = {
+                                musicOn = !musicOn
+                                prefs.launcherMusic = musicOn
+                            })
+                            advancedToggle()
+                            advancedOptions()
+                        }
+                    }
+                    Column(
+                        Modifier.weight(1.2f).fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        // Steam achievements: straight to Steam when signed in, else via DroidDeck.
+                        LauncherSection("STEAM ACHIEVEMENTS") {
+                            // Set once a QR code showed: focus then follows the sign-in (CANCEL →
+                            // SEND NOW when signed in, SIGN IN when cancelled), so it never sits on a
+                            // button that just went away (seen 2026-12-22).
+                            var hadQr by remember { mutableStateOf(false) }
+                            if (steam.account != null) {
+                                Text("Signed in to Steam as ${steam.account}.", color = LauncherBody)
+                                if (steamLocal.isEmpty()) {
+                                    Text("None unlocked in this app yet. New ones go to your Steam account when you come back to this screen.", color = LauncherBody)
+                                } else {
+                                    val onSteam = steamLocal.count { it in steam.onSteam }
+                                    Text(
+                                        if (onSteam == steamLocal.size) "${steamLocal.size} unlocked in this app, all on Steam."
+                                        else "${steamLocal.size} unlocked in this app, $onSteam on Steam.",
+                                        color = LauncherBody,
+                                    )
+                                }
+                                if (steam.step.isNotEmpty()) Text(steam.step, color = Color.White)
+                                steam.note?.let { Text(it, color = LauncherGood) }
+                                steam.error?.let { Text(it, color = LauncherBad) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    // Not enabled = !running: a disabled button can't hold focus, so pressing
+                                    // SEND NOW lost the controller's place. Presses while running do nothing.
+                                    OmoButton("SEND NOW", onClick = { if (!steam.running) SteamAccount.sync(steamLocal) },
+                                        focus = remember { FocusRequester() }.also { r -> LaunchedEffect(Unit) { if (hadQr) runCatching { r.requestFocus() } } })
+                                    OmoButton("SIGN OUT", onClick = { if (!steam.running) SteamAccount.signOut() })
+                                }
+                                Text(
+                                    if (steam.playingOn) "While you play, Steam shows you in OMORI and counts the hours (online only)."
+                                    else "Steam doesn't show that you're playing and counts no hours.",
+                                    color = LauncherBody,
+                                )
+                                OmoButton(if (steam.playingOn) "SHOW AS PLAYING: ON" else "SHOW AS PLAYING: OFF",
+                                    onClick = { SteamAccount.setPlayingOn(!steam.playingOn) })
+                            } else {
+                                // While a sign-in runs: no intro, QR beside CANCEL (focused), so the code
+                                // sits fully on screen (under the intro it was cut off, 2026-12-22).
+                                // CANCEL / done → focus back on SIGN IN.
+                                if (steam.running) {
+                                    LaunchedEffect(Unit) { hadQr = true }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                        // The square is there from the start (no jump when the code
+                                        // arrives); without a code it holds the step ("Connecting…").
+                                        val qrUrl = steam.qrUrl
+                                        if (qrUrl != null) QrCode(qrUrl, Modifier.size(260.dp))
+                                        else Box(Modifier.size(260.dp).background(Color.White).padding(16.dp), contentAlignment = Alignment.Center) {
+                                            Text(steam.step, color = LocalSkin.current.fill, textAlign = TextAlign.Center)
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (qrUrl != null && steam.step.isNotEmpty()) Text(steam.step, color = Color.White)
+                                            OmoButton("CANCEL", onClick = { SteamAccount.cancel() },
+                                                focus = remember { FocusRequester() }.also { r -> LaunchedEffect(Unit) { runCatching { r.requestFocus() } } })
+                                        }
+                                    }
+                                } else {
+                                    Text("Sign in by scanning a QR code with the Steam app on your phone. Achievements you get here then go to your Steam account. Your sign-in stays on this device, encrypted.", color = LauncherBody)
+                                    OmoButton("SIGN IN WITH STEAM", onClick = { SteamAccount.signIn(steamLocal) },
+                                        focus = remember { FocusRequester() }.also { r -> LaunchedEffect(Unit) { if (hadQr) runCatching { r.requestFocus() } } })
+                                }
+                                steam.error?.let { Text(it, color = LauncherBad) }
+                                if (!steamChecked) {
+                                    // still reading what this app unlocked
+                                } else if (steam.running) {
+                                    // signing in: the hints below would contradict it
+                                    if (steamLocal.isNotEmpty()) Text("Unlocked in this app: ${steamLocal.size}.", color = LauncherBody)
+                                } else if (steamLocal.isEmpty()) {
+                                    Text("Without signing in: if you have root and OMORI in DroidDeck, they go to Steam the next time you start OMORI there.", color = LauncherBody)
+                                } else {
+                                    val onSteam = steamReport?.let { r -> steamLocal.filter { it in r.unlocked || it in r.already } } ?: emptyList()
+                                    val waiting = steamLocal.size - onSteam.size
+                                    Text("Unlocked in this app: ${steamLocal.size}.", color = LauncherBody)
+                                    when {
+                                        steamNote != null -> Text(steamNote ?: "", color = LauncherBad)
+                                        waiting > 0 -> Text("Sign in above to send them to Steam. With root, starting OMORI in DroidDeck also works.", color = LauncherBody)
+                                        else -> Text("All of them are on Steam.", color = LauncherGood)
+                                    }
+                                    steamReport?.takeIf { it.time.isNotBlank() }?.let { r ->
+                                        val t = r.time.replace('T', ' ').take(16)
+                                        Text(
+                                            if (r.steamStarted) "Last DroidDeck start: $t UTC, unlocked ${r.unlocked.size}." else "Last DroidDeck start: $t UTC, Steam wasn't running.",
+                                            color = LauncherBody,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        else -> Row(Modifier.fillMaxSize().background(Color.Black)) {
+            // Ready: the hanging logo left; PLAY (focused, A starts it), one status line and
+            // SAVES & STEAM right.
+            val playFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+            OmoriLogo(Modifier.weight(1f).fillMaxSize(), widthFraction = 0.72f, alive = true) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("OMORI", fontSize = 64.sp, color = Color.White)
+                }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxSize().padding(horizontal = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("DUAL SPACE", fontSize = 34.sp, color = Color.White, letterSpacing = 6.sp)
+                Text("v${BuildConfig.VERSION_NAME}", fontSize = 16.sp, color = skin.dim)
+                androidx.compose.foundation.layout.Spacer(Modifier.size(40.dp))
+                OmoButton("PLAY", onClick = play, modifier = Modifier.fillMaxWidth(), big = true, focus = playFocus)
+                androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
+                val (line, lineColor) = readyLine(localSlots.size, prefs.lastBackupAt, steam)
+                Text(line, fontSize = 14.sp, color = lineColor, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                androidx.compose.foundation.layout.Spacer(Modifier.size(30.dp))
+                OmoButton(if (steam.account != null) "SAVES & STEAM ›" else "SAVES · CONNECT STEAM ›", onClick = { page = Page.SAVES })
+            }
+        }
+    }
+
+    restoreFound?.let { f ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { restoreFound = null },
+            title = { Text("Restore saves?") },
+            text = {
+                Text(
+                    "From \"${f.folder}\": ${SaveBackup.describe(f.files.mapNotNull { it.name })}. " +
+                        "These replace the same slots on this device. Your current saves are copied to the app's safety storage first.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val found = f
+                    restoreFound = null
+                    if (GameActivity.running) { saveNote = "Close the game first, then restore."; saveError = true; return@Button }
+                    saveBusy = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { SaveBackup.restore(context, found, gameDir) }
+                        saveBusy = false
+                        saveNote = r.message
+                        saveError = !r.ok
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { OutlinedButton(onClick = { restoreFound = null }) { Text("Cancel") } },
+        )
     }
     }
+    }
+}
+
+private enum class Page { READY, SAVES }
+
+/** Where the Steam download goes: www/ lands at Prefs.DEFAULT_GAME_DIR (Internal storage/OMORI/www). */
+private val DOWNLOAD_DIR = java.io.File(Prefs.DEFAULT_GAME_DIR).parentFile!!
+
+/** The one line under PLAY: saves, last backup, Steam. */
+private fun readyLine(slots: Int, lastBackup: Long, s: SteamAccount.State): Pair<String, Color> {
+    if (s.running && s.step.isNotEmpty()) return s.step to LauncherBody
+    val saves = when (slots) { 0 -> "No saves yet"; 1 -> "1 save"; else -> "$slots saves" }
+    val backup = if (lastBackup > 0) "backup ${whenText(lastBackup)}" else if (slots > 0) "no backup" else null
+    val steam = if (s.account != null) "Steam on" else "no Steam"
+    val text = listOfNotNull(saves, backup, steam).joinToString(" · ")
+    return text to if (s.error != null) LauncherBad else LauncherBody
+}
+
+/**
+ * Focus for a screen's main button, asked again whenever the window gets focus: asked only once,
+ * it could run before the window had focus and nothing showed as selected (fresh setup,
+ * 2026-12-22).
+ */
+@Composable
+private fun autoFocus(): FocusRequester {
+    val r = remember { FocusRequester() }
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) { if (windowFocused) runCatching { r.requestFocus() } }
+    return r
+}
+
+/**
+ * A text field for the controller: D-pad focus only selects it (white frame); A / Enter / tap
+ * starts typing (keyboard), Done / B ends it and gives focus back. A plain OutlinedTextField
+ * opened the keyboard as soon as the D-pad landed on it, and left / right then moved the
+ * cursor instead of focus (player, 2026-12-22).
+ */
+@Composable
+private fun PadTextField(value: String, label: String, onValueChange: (String) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    var giveBack by remember { mutableStateOf(false) }
+    if (editing) {
+        val fieldFocus = remember { FocusRequester() }
+        var hadFocus by remember { mutableStateOf(false) }
+        val stop = { editing = false; giveBack = true }
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            label = { Text(label) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { stop() }),
+            modifier = Modifier.fillMaxWidth()
+                .focusRequester(fieldFocus)
+                .onFocusChanged { if (it.isFocused) hadFocus = true else if (hadFocus) stop() }
+                .onPreviewKeyEvent { e ->
+                    val k = e.nativeKeyEvent.keyCode
+                    // With the keyboard up, the IME takes the first BACK (hides it); the next one ends typing.
+                    if (k == KeyEvent.KEYCODE_BUTTON_B || k == KeyEvent.KEYCODE_BACK) {
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) stop()
+                        true
+                    } else false
+                },
+        )
+        LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
+    } else {
+        val boxFocus = remember { FocusRequester() }
+        var focused by remember { mutableStateOf(false) }
+        Box(
+            Modifier.fillMaxWidth()
+                .focusRequester(boxFocus)
+                .onFocusChanged { focused = it.isFocused }
+                .onPreviewKeyEvent { e ->
+                    val k = e.nativeKeyEvent.keyCode
+                    if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) editing = true
+                        true
+                    } else false
+                }
+                .focusable()
+                .pointerInput(Unit) { detectTapGestures { editing = true } }
+                .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color(0xFF8A8A8A), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            // The label sits inside the frame (was a separate line above: the panel didn't fit).
+            Column {
+                Text(label, color = LauncherBody, fontSize = 12.sp)
+                Text(
+                    value.ifEmpty { if (focused) "Press Ⓐ to type" else " " },
+                    color = if (value.isEmpty()) LauncherBody else Color.White,
+                    maxLines = 1,
+                )
+            }
+        }
+        LaunchedEffect(Unit) { if (giveBack) { giveBack = false; runCatching { boxFocus.requestFocus() } } }
     }
 }
 
@@ -525,8 +936,30 @@ private fun Step(title: String, ok: Boolean, content: @Composable () -> Unit) {
         Text(
             (if (ok) "✓ " else "• ") + title,
             fontSize = 22.sp,
-            color = if (ok) Color(0xFF8BC34A) else Color.White,
+            color = if (ok) LauncherGood else Color.White,
         )
         content()
     }
+}
+
+/** Debug-only download test over adb (in-app download step 3). */
+private fun debugDownload(ctx: android.content.Context, i: android.content.Intent) {
+        GameDownload.init(ctx)
+        SteamAccount.init(ctx)
+        if (i.hasExtra("dlNoLicenses")) GameDownload.debugNoLicenses = i.getBooleanExtra("dlNoLicenses", false)
+        if (i.hasExtra("dlFreeBytes")) GameDownload.debugFreeBytes = i.getLongExtra("dlFreeBytes", -1L)
+        if (i.getBooleanExtra("dlPause", false)) { GameDownload.pause(); return }
+        val path = i.getStringExtra("dlTest") ?: return
+        val dir = java.io.File(path)
+        GameDownload.scan(dir)
+        val err = GameDownload.start(dir)
+        android.util.Log.i("OmoriDS-download", "debug start in $path: ${err ?: "started"}")
+        Thread({
+            while (true) {
+                val st = GameDownload.state.value
+                android.util.Log.i("OmoriDS-download", "state ${st.phase} ${"%.1f".format(st.percent)}% ${st.speed / 1_048_576} MB/s ${st.message ?: ""}")
+                if (!st.running) break
+                Thread.sleep(5000)
+            }
+        }, "dl-debug-log").apply { isDaemon = true }.start()
 }

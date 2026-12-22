@@ -144,14 +144,26 @@ private fun buildGeometry(map: MapLayout): MapGeometry {
 
 @Composable
 internal fun MapPanel(s: GameState, map: MapLayout?) {
-    val style = styleFor(if (s.mood.isNotEmpty()) NIGHT_WORLD else s.world)
+    // Night palette for the night scene and for dark rooms while OMORI is alone at night.
+    val style = styleFor(if (s.mood.isNotEmpty() || s.spook == "dark") NIGHT_WORLD else s.world)
     // Stairs depth eased, so the light shrinks smoothly per step instead of jumping.
     val depth by androidx.compose.animation.core.animateFloatAsState(s.moodDepth, androidx.compose.animation.core.tween(600), label = "depth")
     // Seconds on a mood map, for the flicker / shadow / trembling / fingers (read in draw only).
     var moodTime by remember { mutableFloatStateOf(0f) }
-    if (s.mood.isNotEmpty()) LaunchedEffect(Unit) {
+    // Every change redraws the whole map (about 50% GPU when it ran at 120 fps), so only while
+    // something moves: the passing shadow at ~30 fps, the trembling marker at ~60 (0.5.56).
+    if (s.mood.isNotEmpty()) LaunchedEffect(s.mood) {
         val start = System.nanoTime()
-        while (true) androidx.compose.runtime.withFrameNanos { moodTime = (it - start) / 1e9f }
+        var moving = false
+        while (true) {
+            androidx.compose.runtime.withFrameNanos {
+                val t = (it - start) / 1e9f
+                val now = if (s.mood == "stairs") depth > TREMBLE_DEPTH else shadowProgress(t) != null
+                if (now || moving) moodTime = t // once more after it ends, to clear it
+                moving = now
+            }
+            kotlinx.coroutines.delay(if (!moving) 100L else if (s.mood == "stairs") 10L else 25L)
+        }
     }
     val paper = Modifier.fillMaxSize().clipToBounds().background(style.paper)
     if (map == null || map.id != s.mapId) {
@@ -300,7 +312,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
             for (m in markers.sortedBy { markerOrder(it.kind) }) drawMarker(m, center(m.x, m.y), r, style)
             // Night mood: dark everywhere but a soft light around Sunny. On the stairs the light
             // shrinks and the dark thickens the deeper Sunny goes (player's picks, 2026-12-05).
-            if (s.mood.isNotEmpty() && player != null) {
+            if ((s.mood.isNotEmpty() || s.spook == "dark") && player != null) {
                 val stairs = s.mood == "stairs"
                 val tiles = if (stairs) 6f + (1.6f - 6f) * depth else 5.5f
                 val dark = if (stairs) 0.55f + (0.97f - 0.55f) * depth else 0.82f
@@ -320,7 +332,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
             if (s.mood == "night") drawPassingShadow(moodTime)
             if (player != null) {
                 // Deep on the stairs Sunny's marker trembles.
-                val shake = if (s.mood == "stairs") ((depth - 0.45f) / 0.55f).coerceIn(0f, 1f) * 2.2f.dp.toPx() else 0f
+                val shake = if (s.mood == "stairs") ((depth - TREMBLE_DEPTH) / (1f - TREMBLE_DEPTH)).coerceIn(0f, 1f) * 2.2f.dp.toPx() else 0f
                 val jitter = Offset(kotlin.math.sin(moodTime * 53f) * shake, kotlin.math.cos(moodTime * 41f) * shake)
                 drawPlayer(center(player.first, player.second) + jitter, r, s.playerDir, style)
             }
@@ -328,6 +340,12 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                 drawNameTag(textMeasurer, baseStyle, m.label, center(m.x, m.y) - Offset(0f, r * 0.9f), style)
             }
         }
+        // OMORI alone at night: faint static over the map (player, 2026-12-20).
+        if (s.spook.isNotEmpty() || s.vision) MapStatic(
+            Modifier.matchParentSize(),
+            if (s.spook == "dark") 11 else 16,
+            burst = s.vision,
+        )
         MapLegend(markers, style, Modifier.align(Alignment.BottomStart).padding(6.dp))
         Text(
             "pinch to zoom · tap someone",
@@ -456,11 +474,8 @@ private fun hash01(n: Int, k: Int): Float {
 
 /** Night house: in most 24 s windows a soft shadow slides along one edge over ~3 s. */
 private fun DrawScope.drawPassingShadow(t: Float) {
-    val win = 24f
-    val n = (t / win).toInt()
-    if (hash01(n, 3) < 0.3f) return
-    val p = (t - n * win - (3f + hash01(n, 5) * 15f)) / 3.2f
-    if (p !in 0f..1f) return
+    val p = shadowProgress(t) ?: return
+    val n = (t / SHADOW_WINDOW).toInt()
     val w = size.width
     val h = size.height
     val out = 0.12f * minOf(w, h)
@@ -511,5 +526,81 @@ private fun MapLegend(markers: List<Marker>, style: MapStyle, modifier: Modifier
                 Text(label, color = style.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
+    }
+}
+
+/** How deep on the stairs (0..1) Sunny's marker starts to tremble. */
+private const val TREMBLE_DEPTH = 0.45f
+
+/** Seconds per chance of a passing shadow. */
+private const val SHADOW_WINDOW = 24f
+
+/** How far along its edge the passing shadow is (0..1) at [t] seconds; null when there is none. */
+private fun shadowProgress(t: Float): Float? {
+    val n = (t / SHADOW_WINDOW).toInt()
+    if (hash01(n, 3) < 0.3f) return null
+    val p = (t - n * SHADOW_WINDOW - (3f + hash01(n, 5) * 15f)) / 3.2f
+    return p.takeIf { it in 0f..1f }
+}
+
+private const val GRAIN_W = 120
+private const val GRAIN_H = 90
+
+/** Strongest grain during a black letter vision: heavy, the room still shows through. */
+private const val BURST_ALPHA = 150
+
+/**
+ * Faint static over the map while OMORI is alone at night: grey grain at low opacity, redrawn
+ * ~8 times a second (strongest grain [maxAlpha] of 255; 0.6.2 tried 26, too loud on black), with a slightly stronger band drifting down (the White Space static's idea,
+ * as an overlay). Subtle on purpose, like the night house. [burst]: a black letter vision.
+ */
+@Composable
+private fun MapStatic(modifier: Modifier, maxAlpha: Int, burst: Boolean = false) {
+    val bitmap = remember { Bitmap.createBitmap(GRAIN_W, GRAIN_H, Bitmap.Config.ARGB_8888) }
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    val pixels = remember { IntArray(GRAIN_W * GRAIN_H) }
+    var frame by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Fade in over 1.5 s with the colours (player, 2026-12-20: the switch looked abrupt).
+    val fade = remember { androidx.compose.animation.core.Animatable(if (burst) 1f else 0f) }
+    LaunchedEffect(Unit) { fade.animateTo(1f, androidx.compose.animation.core.tween(1500)) }
+    // Black letter vision: the grain swells to heavy static in 0.4 s and settles over 1.2 s.
+    val swell = androidx.compose.animation.core.animateFloatAsState(
+        if (burst) 1f else 0f,
+        androidx.compose.animation.core.tween(if (burst) 400 else 1200),
+        label = "swell",
+    )
+    LaunchedEffect(Unit) {
+        val rnd = java.util.Random()
+        var band = 0f
+        while (true) {
+            // withFrame: stops while the screen isn't drawn.
+            androidx.compose.runtime.withFrameMillis { }
+            val sw = swell.value
+            val top = (maxAlpha + sw * (BURST_ALPHA - maxAlpha)).toInt().coerceAtLeast(1)
+            band = (band + 1.2f + sw * 6f) % (GRAIN_H + 30)
+            for (y in 0 until GRAIN_H) {
+                val d = kotlin.math.abs(y - (band - 15f))
+                val lift = if (d < 15f) (top * 0.5f * (1f - d / 15f)).toInt() else 0
+                val row = y * GRAIN_W
+                for (x in 0 until GRAIN_W) {
+                    val v = rnd.nextInt(256)
+                    val a = (rnd.nextInt(top) + lift).coerceAtMost(255)
+                    pixels[row + x] = (a shl 24) or (v shl 16) or (v shl 8) or v
+                }
+            }
+            bitmap.setPixels(pixels, 0, GRAIN_W, 0, 0, GRAIN_W, GRAIN_H)
+            frame++
+            kotlinx.coroutines.delay(if (sw > 0f) 50 else 120)
+        }
+    }
+    Canvas(modifier) {
+        @Suppress("UNUSED_EXPRESSION") frame // redraw when a new frame is ready
+        drawImage(
+            image,
+            srcOffset = IntOffset.Zero, srcSize = IntSize(GRAIN_W, GRAIN_H),
+            dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            filterQuality = FilterQuality.None,
+            alpha = fade.value,
+        )
     }
 }

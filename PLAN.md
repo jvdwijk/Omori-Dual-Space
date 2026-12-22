@@ -6,7 +6,7 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 
 - **Name:** "Omori Dual Space" (launcher label; "OMORI DUAL SPACE" on screen). Folder `Omori-DS`,
   package `com.omorids.companion`, code names `omorids` stay (a new package id = a separate app).
-- **Status (2026-12-07): 0.5.50, versionCode 160** (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
+- **Status (2026-12-20): 0.6.7, versionCode 176** (0.6.7: edge fill for rooms in black. 0.6.6: save screen stretch fixed. 0.6.2-0.6.5: OMORI alone at night + black letter vision, see that section. 0.6.1: X4 at full speed again, see Performance. 0.6.0 at the player's request: SHOW AS PLAYING on Steam, see "In-game on Steam") (0.5.57: 0.5.57: Steam sign-in over WebSocket only; Steam's TCP servers refuse every logon with ServiceUnavailable since about 2026-12-16) (0.5 at the player's request, after selective widescreen). Patch bump + versionCode +1 on every deploy.
 - **History:** this file was condensed on 2026-12-05. The full dated log (every round of
   feedback, research notes, the original DroidDeck/OneLoader plan) is in git: `git show
   c908913:PLAN.md`.
@@ -18,10 +18,263 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 ### Focus (player, 2026-12-05)
 1. **Polish the dream world (Headspace) sections** as the player plays them, plus the small
    items below.
-2. **Later: Faraway Town by day** (the next big step, but the player won't reach it for a
-   while). Night house + the stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36).
+   **Headspace polish called ready by the player (2026-12-22)**; playthrough has reached the
+   real world (Faraway Town).
+2. **Faraway Town by day** (the next big step, now relevant: the player is there as of
+   2026-12-22). Night house + the stairs (FEAR OF HEIGHTS) are done (0.4.34–0.4.36).
 
 ### Open items
+- **IDEA (to look at, player 2026-12-22): INVENTORY tab, opened by itself at a shop.** A new
+  bottom-screen tab with what the party carries; when the player talks to a shop
+  (Scene_OmoriItemShop, also the mailbox shop) the tab opens on its own, so you see what you
+  have while buying. Not decided yet whether it goes in. First work out how to show it nicely:
+  - What OMORI's own menu splits it into (SNACKS / TOYS / IMPORTANT, plus weapons and charms
+    not equipped), and which of those matter while shopping.
+  - Layout on the 2nd screen without scrolling (PARTY cards just hit that limit): icons +
+    counts in a grid per category? Prices of what's on sale next to how many you own?
+  - What the bridge already exports: the snack list for SnackSheet / GearPanel's gear;
+    check `$gameParty` items / weapons / armors for the rest, and how to spot the shop scene.
+  - Then a mock-up for the player to pick from before building.
+  - **Findings (CDP on 1.0.8, title screen, 2026-12-22):**
+    - Menu (Scene_OmoMenuItem, Window_OmoMenuItemCategory) has 3 tabs: SNACKS
+      (`DataManager.isConsumableItem`), TOYS (`isToyItem`: itypeId 1 + "is Toy" tag), IMPORTANT
+      (`isKeyItem`: itypeId 2), all skip `meta.HideInMenu`. Sort: `meta.ListIndex` else id;
+      IMPORTANT then by `meta.ItemPriority` (high first). Each row is name + "x<count>". Every
+      item's maxItem is 99. Weapons / charms aren't in the item menu (EQUIP only; GearPanel has them).
+    - Data: 392 items (245 regular, 147 key, 145 HideInMenu, 113 AlbumGroup polaroids),
+      58 weapons, 111 armors (charms). Icons: `meta.IconIndex` (we already draw these, ItemIconImage).
+    - Shop = `Scene_OmoriItemShop` (omorids.js already detects it, line ~922). Goods come from
+      `$gameTemp._shopData`: `shopType` 0 = buy (goods [type 0/1/2 = item/weapon/armor, id,
+      priceMode, price]), else sell (from `$gameParty.allItems()`). Its list
+      (Window_OmoriShopItemList.drawItem) shows **only name + price: not how many you own** —
+      that's the companion's real value here ("you have 4 of these").
+    - Bridge today exports only the menu-usable snacks (`omorids.snacks`, filtered by
+      `user.canUse`) and equippable gear (`omorids.gear`); a full inventory needs a new
+      `omorids.inventory()` (3 categories, counts, icons, descriptions) + `state.shop`
+      (open, buy/sell, goods with price + owned count).
+- **DONE: in-app game download through Steam (planned + built 2026-12-22, player's pick).** Came out of
+  the comparison with Plus-Cloud/OmoriDS (artifact https://claude.ai/artifact/Y9MsE3uaaj42Ut7MhYA8Me).
+  Their one-APK install (no DroidDeck, no root) is the biggest thing they have that we don't.
+  Moon-DS already does depot downloads; port that, not their code (no license).
+  Player's decisions: old setup routes (DroidDeck copy, appinfo.vdf, pasted key) **stay as a
+  fallback under ADVANCED**; the in-app updater waits until the repo goes public (see On hold).
+  Steps:
+  1. **Toolchain:** Kotlin 1.9.24 → 2.2.21 + `org.jetbrains.kotlin.plugin.compose` (drop
+     `kotlinCompilerExtensionVersion`), JavaSteam 1.5.0 → 1.8.0 + `javasteam-depotdownloader:1.8.0`,
+     `org.tukaani:xz:1.13`, `zstd-jni:1.5.7-12@aar` (Moon-DS build.gradle.kts). Re-check SteamAccount
+     against the 1.8.0 API (QR sign-in, `tryMark` busy-server retry, stats). Build + test sign-in,
+     achievement sync, SHOW AS PLAYING before anything new. ~1–2 h.
+  2. **Probe, before coding the flow:** PICS product info for 1150690 → which depot (OmoriDS uses
+     1150694 "English, Windows" — verify ourselves), its manifest gid + size, and whether the
+     launch arguments carry the 32-char key (our `keyFromAppinfo` reads the same field from
+     appinfo.vdf). Also test whether an **anonymous** session gets the key (OmoriDS claims it does;
+     unverified). Log only, never commit the key. ~30 min.
+  3. **Downloads.kt** from Moon-DS (one game, so simpler): into `<external files>/game/`,
+     pause = `close()`, resume revalidates, SHA-1 file check vs manifest → `omorids-install.json`,
+     update check by manifest gid, free-space check (~1.75 GB download, ~2.5 GB room).
+     Carry over Moon-DS's lessons: `depotPercentComplete` is 0–1; byte counts are cumulative;
+     `android:largeHeap="true"` (OOM in VZipUtil at 256 MB); 8 decompress threads; generation
+     number so an old watcher can't fail a new job; `rememberUpdatedState` in tap handlers. ~2 h.
+  4. **DownloadService** (foreground, dataSync, wake + Wi-Fi lock, progress notification with
+     Pause, POST_NOTIFICATIONS on first download). Copy from Moon-DS. ~45 min.
+  5. **Setup flow:** STEP 1 becomes "Sign in with Steam" → STEP 2 "Download OMORI" (progress on
+     both screens) → key from PICS saved like today's key → ready. Found folder / DroidDeck / vdf /
+     paste move to ADVANCED. Existing installs keep working untouched. ~1.5 h.
+  6. **Test on the Thor:** fresh install (`pm clear` on a test copy, not the player's saves), download,
+     pause/resume, kill mid-download, update path (fake manifest id), boot to title, existing
+     DroidDeck-copied install still loads. Back up saves first. ~1 h.
+  Total about a day of work. Risk: step 1 (Kotlin 2.2 upgrade) touches every Compose file's build;
+  do it as its own build + deploy before step 3.
+  - **Step 1 DONE: 0.6.8 (versionCode 177), 2026-12-22.** Kotlin 2.2.21 + compose plugin,
+    JavaSteam 1.8.0, protobuf 4.31.1, depotdownloader 1.8.0 + xz 1.13 + zstd-jni 1.5.7-12 (not used
+    yet). API changes in 1.8.0: `beginAuthSessionViaQR(...)` returns a future (`.get()`);
+    `pollingWaitForResultCompat()` → `pollingWaitForResult()`; `KeyValue.name` is nullable;
+    `PersonaStatesCallback` → `PersonaStateCallback` with `friendId` / `gamePlayedAppId`.
+    Tested on the Thor: saved login signs in; presence "Steam shows us playing app=1150690";
+    SEND NOW → "Signed in without a QR code. Steam is up to date (66 of 84 on your account)".
+    **Not tested:** a fresh QR sign-in (needs sign out + the player's phone) and the busy-server
+    retry on 1.8.0.
+  - **Step 2 DONE: 0.6.9 (versionCode 178), 2026-12-22.** Debug-only `SteamProbe.kt`
+    (`adb shell am start -n com.omorids.companion/.MainActivity --ez steamProbe true`, tag
+    `OmoriDS-probe`; never logs the key). PICS app info for 1150690, change 41059484:
+    - **Anonymous logon gets everything** (no access token needed, same answer as signed in):
+      depots, manifests and the key. So the key lookup needs internet once but no account.
+    - **Key:** launch entries 0 (`OMORI.exe`, windows) and 1 (macOS nwjs) carry `--<32 chars>`
+      (args length 34); it **equals the key this app already stores**. Entries 2 (macOS
+      Chowdren) and 3 (linux `run.sh`) have no args.
+    - **Depot to download: 1150694** (windows, english): public gid 1684408267486790136,
+      size 2,039,368,158 B installed, 1,747,243,040 B download. Others: 1150695 macOS en,
+      1150696/97 ja, 1150698/99 ko (`koreana`), 1150692/93 zh (`schinese`), each win + mac.
+      1150691 is empty (no fields). 2126640/41/42 (win/mac/linux, the Chowdren build named in
+      launch 2 + 3) have **no public manifest**: not downloadable on the public branch.
+    - Branches: public buildid 8879120 (updated 2022-06-07 = v1.0.8, the last update), plus old
+      v1.0.0–v1.0.7 branches. Updates will be rare.
+    - Our current `www/` is 1739 MB; the depot is ~1945 MiB, so ~200 MB is the NW.js runtime we
+      don't use. Step 3: check whether the 1.8.0 DepotDownloader takes a file filter (only
+      `www/`); if not, download all and delete the rest after the file check.
+  - **Step 3 DONE (engine, no UI yet): 0.6.10 (versionCode 179), 2026-12-22.** `GameDownload.kt`
+    (ported from Moon-DS Downloads.kt): its own Steam session (WebSocket, login id "OMDL" so it
+    never kicks presence / achievement sessions, busy-server retry), license list → PICS (latest
+    gid + sizes; key saved to Prefs only if the app has none) → DepotDownloader depot 1150694 →
+    SHA-1 file check → `omorids-install.json` (gid) in the folder. Pause / resume / update.
+    - **Where:** shared storage (default `/storage/emulated/0/OMORI`, so `www/` is where the app
+      already looks). Not `Android/data`: saves live in `www/save` and would go with an uninstall.
+      The app already has All files access. Saves aren't in the manifest: a test file in
+      `www/save` survived an update run.
+    - **Whole depot kept** (~200 MB NW.js extra): the 1.8.0 file filter (`filesToDownloadRegex`)
+      sits in the internal `DepotDownloader.Config`, not on `AppItem`; not worth relying on.
+    - **OOM fix: `OmoriApp` (Application) sets `kotlinx.coroutines.io.parallelism=8` first.**
+      JavaSteam's VZipUtil keeps an 8 MB ThreadLocal buffer per thread; the downloader unpacks on
+      Dispatchers.IO (up to 64 threads) → 64 × 8 MB = the whole 512 MB largeHeap, OutOfMemoryError
+      ~15 s in (twice, also with 4/4/1 workers). Moon-DS's small games never filled the pool.
+      With the cap: heap 30–120 MB through the whole download. Plus `android:largeHeap="true"`.
+    - **Tested on the Thor** (test folder `/storage/emulated/0/OMORI-dltest`, not the player's
+      install), 4 downloads / 4 unpackers / 1 writer: full download 1742 MiB in 527 s (avg
+      ~3.3 MB/s; many small files on FUSE), file check **5778 OK, 0 wrong** in 14 s, manifest
+      1684408267486790136. Deleted `www/audio` (986 MB) → restart validated the rest (started at
+      55 %), **pause** at 88 % worked, **resume** finished in 64 s, check 5778 OK. **Update**
+      (gid set to 1) → 17 s, nothing fetched, gid back.
+    - Debug-only adb trigger (MainActivity, also onNewIntent):
+      `am start --activity-single-top -n com.omorids.companion/.MainActivity --es dlTest <folder>`
+      / `--ez dlPause true`; logs `OmoriDS-download` every 5 s. MainActivity is standard
+      launchMode: without `--activity-single-top` the intent never reaches onNewIntent.
+    - **Workers: 8 downloads / 8 unpackers / 4 file writers.** Full download into a fresh folder:
+      1787 MiB in **219 s** (vs 527 s with 4/4/1), heap peak 235 of 512 MB, check 5778 OK.
+  - **Step 4 DONE: 0.6.11 (versionCode 180), 2026-12-22.** `DownloadService` (from Moon-DS):
+    foreground service type dataSync, started by `GameDownload.start`; progress notification
+    (%, MB/s, **Pause** action), partial wake lock (max 3 h) + Wi-Fi lock FULL_HIGH_PERF;
+    stops itself when the download isn't busy and leaves a note. Manifest: FOREGROUND_SERVICE,
+    FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS, WAKE_LOCK.
+    - **Tested on the Thor** (test folder, app sent Home 3 s after start): service
+      `isForeground=true`, notification id 1 with 1 action, wake lock + Wi-Fi lock held. Pause
+      action fired as root (`su -c am start-foreground-service -a
+      com.omorids.companion.PAUSE_DOWNLOAD -n com.omorids.companion/.DownloadService`; the
+      service isn't exported) → paused at 77 %, service gone, locks released, note "Paused at
+      77 %". Resumed in the background → installed in 56 s, check 5778 OK, note "Installed",
+      service and locks gone. Test folders deleted afterwards.
+    - **Not done here:** asking POST_NOTIFICATIONS on screen (Android 13; granted with `pm grant`
+      for the test). That's step 5 (first tap on DOWNLOAD). Without it the service still runs,
+      only the notification is hidden.
+  - **Step 5 DONE: 0.6.13 (versionCode 182), 2026-12-22.** Setup (MainActivity `SetupScreen`):
+    - STEP 2 = "Download OMORI from Steam": not signed in → QR sign-in (`SteamAccount.signIn`);
+      signed in → sizes + free space, DOWNLOAD OMORI / RESUME DOWNLOAD (n %) / TRY AGAIN;
+      running → line (% · MB/s, or checking), progress bar, PAUSE. Main button always focused
+      (A works). First DOWNLOAD asks POST_NOTIFICATIONS (Android 13), starts either way.
+      Target `DOWNLOAD_DIR` = parent of `Prefs.DEFAULT_GAME_DIR` (Internal storage/OMORI).
+      Installed → gameDir = .../OMORI/www, key from Prefs (the download saved Steam's).
+      2nd screen hint: "Downloading OMORI · n %" / "Checking OMORI's files · n %".
+      `GameDownload.scan` marks a folder with `.DepotDownloader` but no install file as Paused
+      (RESUME after an app restart).
+    - STEP 3 = key: tries the key the download saved, then **`GameDownload.fetchKey()`**
+      (anonymous Steam session, step 2 finding) automatically; button GET THE KEY FROM STEAM.
+      Root (DroidDeck key) only after Steam fails. Key checks run twice, 1 s apart.
+    - **Old routes under ADVANCED**: DroidDeck copy (root looked for only once ADVANCED is open,
+      so a first run never shows a Magisk prompt), copy-it-yourself text + SEARCH AGAIN,
+      PICK APPINFO.VDF (step 3), manual folder / key fields.
+    - **Tested on the Thor, real first run:** player's `OMORI` renamed to hidden `.OMORI-real`
+      (findGameDir skips dot folders), prefs without gameDir/key (backup of saves + prefs on the
+      PC first). Step 2 showed signed in + DOWNLOAD OMORI focused → A → download 1787 MiB in
+      ~215 s, check 5778 OK → straight to the ready screen (PLAY, "No saves yet") → PLAY → title
+      screen V1.0.8 + DUAL SPACE V0.6.13, CONTINUE greyed. Then restored: 14 saves, prefs equal
+      to the backup.
+    - **Bug found + fixed in that test (0.6.12):** right after the download, STEP 3 said "Steam's
+      key doesn't open this copy" with the right key (same System.KEL SHA-1 as the player's, key
+      32 chars in prefs); pressing GET THE KEY a moment later passed, and a key-only rerun passed
+      in < 14 s. Cause not pinned down (download's key write vs the screen's fetch at the same
+      moment). 0.6.13: prefs key tried first + each check retried after 1 s → full first run
+      passed without stopping at STEP 3.
+    - **Not tested in step 5:** QR sign-in, notification prompt, no-license account, full disk
+      (the last two done in step 6).
+  - **Step 6 DONE (edge cases): 0.6.14 (versionCode 183), 2026-12-22.** Debug extras on
+    MainActivity (`dlFreeBytes`, `dlNoLicenses`, `dlPause`, `dlTest`), test folder
+    /storage/emulated/0/OMORI-edgetest (deleted after):
+    - Full disk (`dlFreeBytes` 500 MB) → "Not enough free space: 2042 MB needed." PASS.
+    - **Bug found + fixed:** an account without OMORI made the downloader fetch nothing, then
+      "No manifest saved". 0.6.14: `GameDownload.owns()` checks the licenses' packages (PICS)
+      for app 1150690 first → "This Steam account doesn't have OMORI. Sign in with the account
+      that owns it." PASS (`dlNoLicenses`).
+    - Normal path still downloads after the check (0.4 %, then paused + folder deleted). PASS.
+    - POST_NOTIFICATIONS prompt: permission revoked, OMORI hidden again (step 5 method), player
+      pressed DOWNLOAD → prompt shown, allowed (flag USER_SET), download started (275 MB).
+      Test download deleted, folder + prefs restored, 18 saves hash-identical. PASS.
+    - **Still needs the player:** QR sign-in (SAVES & STEAM → sign out → scan with the Steam
+      phone app). Queue check `omori-ds--steam-qr-180`.
+- **Launcher contrast + focus + text: 0.6.15-0.6.16 (versionCode 184-185), 2026-12-22.**
+  Measured on a screenshot: body text `Color.Gray` was 2.4-2.7:1 on the backdrop
+  (#43514C-#4F4250). Now `LauncherBody` = Skin.DREAM.dim #C9B8F2 (≈ 4.9:1); LauncherGood
+  #A5D66F, LauncherBad #FFAB91 (both ≥ 4.5:1). Focused OmoButton = white window + skin.fill
+  text (was a 9 px vs 7 px white frame, couldn't see which was selected). SAVES & STEAM text:
+  "14 saves on this device" (not the slot list), shorter sign-in line, no "On your Steam
+  account: n" while signed out (it was the old DroidDeck report, showed 0), waiting line
+  points to sign-in first. 0.6.17-0.6.18 (versionCode 186-187): QR sign-in on SAVES & STEAM
+  was cut off at the bottom → while signing in, intro hidden, white 260 dp square from the
+  start (step text inside until the code comes, no jump), CANCEL beside it and focused, focus
+  back to SIGN IN after; "Sign in above" + DroidDeck report hidden while signing in; 2nd screen
+  "Scan the QR code on the top screen". "Sign-in: CancellationException" was shown when
+  CANCEL / the 5 min limit disconnected (cancels JavaSteam's poll): now "Cancelled." or "The
+  QR code ran out after 5 minutes…" (timeout text not seen on device yet).
+  **QR sign-in PASSED on the Thor (player, 0.6.18, 2026-12-22)**; queue check
+  `omori-ds--steam-qr-180` = pass. 0.6.19 (versionCode 188), signed-in view: SEND NOW focused
+  after a QR sign-in; SEND NOW / SIGN OUT no longer disabled while a sync runs (a disabled
+  button can't hold focus, pressing SEND NOW lost the controller's place; presses while
+  running are ignored); one count line "11 unlocked in this app, all on Steam." + note "Steam
+  is up to date. Your account has 66 of 84." (was two counts that looked contradictory + a
+  doubled "Signed in."); playing text without the doubled "Show as playing: on." → SHOW AS
+  PLAYING button fits on screen.
+- **Setup left-half panel: 0.6.20 (versionCode 189), 2026-12-22** (player's idea during a
+  fresh-user test). Setup's left half shows ADVANCED's options when open (`advancedOptions`;
+  toggle stays on the right; SAVES & STEAM keeps both inline), the STEP 2 Steam QR code at
+  340 dp while signing in (white square from the start), else the logo. Heading "SET UP" (was
+  "DUAL SPACE" twice). `autoFocus()` re-asks focus when the window gets focus: on a fresh
+  start from the launcher ALLOW ALL-FILES ACCESS showed as not selected.
+  0.6.21 (versionCode 190): left half animates (AnimatedContent: 160 ms fade/slide out, 320 ms
+  in, 1/12 width; direction by mode order logo → ADVANCED → QR) instead of a hard swap. Folder
+  / Key fields = `PadTextField`: D-pad only selects (white frame, "Press Ⓐ to type"), A /
+  Enter / tap opens the keyboard, Done or B (2nd B, the IME takes the 1st) ends typing and
+  focus returns to the field. Tested on the Thor (IME shown only after A).
+  0.6.22-0.6.23 (versionCode 191-192): ADVANCED panel fits without scrolling: only the
+  current step's options (`advStep`: step 2 = other ways + folder, step 3 = appinfo.vdf + key,
+  step 1 / SAVES & STEAM = folder + key), labels inside the field frames, 24 sp heading,
+  12 dp gaps, 15 sp text, shorter path texts, button "READ KEY FROM DROIDDECK (ROOT)". "No OMORI
+  www/ here" only for a typed-in folder (was orange for every new user). Step 2 text shortened
+  (ADVANCED was below the screen). Bug: step 2 never selected SIGN IN (focus asked while
+  "Looking for OMORI…" showed, never repeated) → also asked when the search ends, once per
+  state (else ADVANCED's own search pulled focus off HIDE ADVANCED). Steps 1 + 2 checked on
+  the Thor; step 3's panel not seen yet.
+  Fresh-user test recipe (2026-12-22, scratchpad fresh-setup.sh / fresh-restore.sh): force-stop,
+  PC backup (saves + tar of shared_prefs + files), `mv` app's shared_prefs + files to
+  /data/local/tmp/omorids-real (same partition keeps owner + SELinux label; the Keystore key
+  stays, so the restored Steam login still decrypts), OMORI → .OMORI-real, `pm revoke`
+  POST_NOTIFICATIONS + `appops set MANAGE_EXTERNAL_STORAGE default`. Restore = reverse + rm the
+  test download; saves hash-identical after.
+- **PARTY cards: labels dropped, 0.6.24 (versionCode 193), 2026-12-22** (player's pick of 3:
+  drop labels / drop stats / drop skills). The 4th skill was cut off and the bottom screen
+  can't scroll. WEAPON / CHARM / SKILLS labels gone (icons and juice costs say it; empty slot
+  reads "No weapon" / "No charm"), a thin line above the skills. PASSED on the Thor (player,
+  all 4 skills visible).
+  "OMORI has no Steam Cloud" is unverified (only a 2021 forum
+  post); could check PICS `ufs` with SteamProbe.
+- **Launcher redesign: BUILT in 0.5.54-0.5.55 (versionCode 165), 2026-12-13** (player's pick,
+  after In Stars and Time's 0.0.18). Launcher.kt + MainActivity.kt.
+  - Ready screen: hanging logo left; DUAL SPACE + version, PLAY (focused on open, A / Enter /
+    D-pad centre), one line "12 saves · no backup · Steam on", SAVES & STEAM. OmoButton = a game
+    window with focusable() (not clickable(): no focus in touch mode, so A did nothing before).
+  - SAVES & STEAM page: saves (backup / restore) + GAME (folder, TITLE MUSIC, ADVANCED) left,
+    Steam achievements right, on the Headspace backdrop. B / BACK returns with PLAY focused.
+  - Setup only while something is missing: "STEP n OF 3" and that step alone.
+  - 2nd screen: LauncherPresentation (Headspace backdrop, logo, "Press A to play" /
+    "Press B to go back" / "Finish setting up on the top screen").
+  - Status bar hidden. Prefs.lastBackupAt (set on a good backup). GameAssets.font no longer a
+    lazy (one load per game folder).
+  - 0.5.55 (point 5): OmoriLogo(alive = true) on the launcher: bulb + string sway 0.45 deg
+    (6.4 s), and in about half of each 7 s window a short flicker (bulbFlicker, wall-clock
+    seeded, so both screens flicker together). LauncherMusic: bgm user_title (the title's
+    default; the other title tracks belong to special endings) decrypted from .rpgmvo (16-byte
+    header, first 16 bytes XOR the image key) to cache/launcher_title.ogg, looping, fades in to
+    35% volume, stops on leaving. Off switch: SAVES & STEAM, TITLE MUSIC.
+  Checked on the Thor: both screens (screenshots), D-pad down + A opens SAVES & STEAM, B back
+  with PLAY focused, music player started (dumpsys audio). Flicker not caught on a screenshot.
+  Waiting for the player's look.
 - **Code review fixes: BUILT in 0.5.52 (versionCode 162), 2026-12-07.** /code-review high over
   App/app/src/main. Fixed: (1) a done-but-not-told quest that a newer quest replaces gets
   UPDATED again (0.5.51 had made it COMPLETE + NEW); trackerWalk shared by both quest checks;
@@ -309,6 +562,10 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   character, not a battle effect. Revisit only if Faraway shows something else.
 
 ### On hold / decided against
+- **In-app updater:** wanted, but waits until the repo goes public (player, 2026-12-22). Then:
+  check GitHub Releases, download the APK, check it's signed with our key, hand it to
+  PackageInstaller (user confirms; needs "install unknown apps"). Public README + release come
+  then too.
 - **Photo album:** on hold; some late-game photos shouldn't surface on a 2nd screen. Discuss first.
 - **Hidden built-in settings** (`screenEffectsEnabled`, `battleAnimations`, …): skip until we
   know why OMORI hides them.
@@ -347,6 +604,100 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
 ---
 
 ## 3. How to work
+
+### OMORI alone at night (0.6.2-0.6.5, 2026-12-20)
+Player: from CATTAIL FIELD on, OMORI is alone and the game turns spooky; the friends don't come
+back, it goes on to White Space and then the real world. Wanted: "subtle like the night house,
+static and muted colours".
+- Game marks: switch 1488 "Otherworld_Night" (FOREST PLAYGROUND ev1 p4 turns it on; nothing turns
+  it off), party = OMORI only, tint -68 (CATTAIL FIELD ENTRANCE ladder, after switch 994), the
+  game's fear_hair picture. PHOTO FRAME (map 213, under CATTAIL BARN) has tint 0, no music, BGS
+  AMB_scary_swell, black with white lines: so the tint can't be the trigger.
+- omorids.spook(): 1488 on + party = actor 1 only + var 22 <= 1. "field" when the map has a
+  parallax (CATTAIL FIELD), "dark" when not (PHOTO FRAME). Sent as state.spook. White Space and
+  the real world end it by themselves (their own looks; var 22 > 1).
+- field: whole 2nd screen through a colour filter (35% saturation, 85% brightness), static over
+  the map. dark: Skin.BLACK windows, night map palette + the night house's light around OMORI,
+  static. WORLD side bars: Black Space grid in both. BLUR follows the game anyway.
+- MapStatic (MapPanel.kt): grey grain ~8 fps, max alpha 16 (field) / 11 (dark), a band drifting
+  down. 0.6.2 used 26: too loud on black.
+- Checked on the Thor with save 12 in memory (friends removed in memory, nothing saved): field
+  and dark looks shown, spook "" with the full party.
+- 0.6.4 (bottom screen recorded walking into CATTAIL FIELD): the old room flashed "dark" ~0.6 s
+  ($dataMap is null while the next map loads), then grey snapped on. Now spook() keeps its last
+  value while loading/transferring, and the colours + static fade in over 1.5 s.
+- 0.6.5 black letter vision: picking up a black letter (PHOTO FRAME etc.) runs common event 37:
+  cut to black, ~3 s in DESCENT (map 148), back. Switch 1129 "[Blackletter Null]" (only CE 37
+  sets it) is on for the whole vision. The push then resends the last state from before it
+  (visionHold: map, player, markers, spook, story...) + state.vision; pushMapIfChanged is skipped,
+  so DESCENT is never drawn or marked seen. MapStatic swells to alpha 150 in 0.4 s, settles in 1.2 s.
+  Player chose this over hiding it silently or showing DESCENT. CE 161 "Blackletter Descent" (the
+  real trip there later) doesn't touch 1129.
+
+### In-game on Steam (0.6.0, 2026-12-18)
+Player: like In Stars and Time 0.1.8-0.1.9. Port of its SteamPresence.kt (same code, OMORI's app
+1150690, login id "OMDP"; SteamAccount's sync sessions use "OMDS").
+- A second Steam session while GameActivity is on screen: onResume starts it, onPause (sleep, app
+  switch, quit) sends "no games" and logs off. Offline: retries 3 s growing to 60 s; the game never
+  notices. Another device playing on the account: we take our report back and wait.
+- Once signed in it also sends deeds unlocked while offline (SteamSync.localAchievements vs onSteam).
+- Switch: SAVES & STEAM > STEAM ACHIEVEMENTS > SHOW AS PLAYING (pref playingOn, default on).
+- Log: `adb logcat -s OmoriDS-steam` ("Steam shows us playing app=1150690" is Steam's own answer).
+- Device-tested by Claude (0.6.0): in game within 2 s of start; sleep sent "stopped" within about
+  1 s; after unlock (player) in game again within 2 s; Wi-Fi off 60 s: in game again 12 s after
+  Wi-Fi came back.
+- Not tested: hours going up on Steam, another device playing, the switch on screen.
+
+### Edge fill: rooms floating in black look wide (0.6.7, 2026-12-20)
+Player (PLAYER'S HOUSE (DAY) bedroom, 90x80 map of rooms in black): with WIDESCREEN on, extend
+such rooms by making the sidebars black (or whatever colour the game's background is), not by
+showing more of the map.
+- Section 1c (omorids-ambient): after each render, every 15th frame (~4/s), the canvas' left and
+  right 2 px columns are drawn into a 2x32 probe canvas (willReadFrequently) and read back. All 64
+  samples within 6 of each other = one solid colour. Two such samples in a row put a full-screen div
+  (z 1, under the game canvas, over BLUR/WORLD) in that colour, fading in 300 ms; two misses fade
+  it out. Off while the game is wide or WIDESCREEN is OFF; BLACK sidebars look the same anyway.
+- The edge colour is the real frame's, so it follows fades and tints by itself.
+- Tried live (injected the same code by CDP in the bedroom): edges rgb(0,0,0), screen black
+  edge to edge. The faint grey line at the right screen edge is not ours (also there before,
+  under the WORLD pattern).
+
+### Save screen to 4:3 map stretch (player, 2026-12-18): FIXED in 0.6.6 (2026-12-20)
+- Player: going from the save screen back to a non-widescreen area stretches the screen for a moment.
+- 2026-12-18 not reproduced (save 3, VAST FOREST). 2026-12-20 the player recorded it at the picnic
+  basket in the HOME room (map 14), and push/pop of Scene_OmoriFile by CDP then showed it too:
+  5-9 frames of the wide save menu squeezed into 4:3. Cause: Scene_Map.createDisplayObjects
+  switches to 640x480, nothing draws until the map starts, and the WebView keeps showing the last
+  frame stretched to the new canvas size.
+- Fix: one black frame (empty PIXI.Container) right after that switch. Tested live with the same
+  patch: save menu, black, room fades in; no squeezed frame. Opening the save menu (4:3 to wide)
+  showed nothing wrong, left alone.
+
+### Performance (0.5.56, 2026-12-16)
+After In Stars and Time's power work. 45 s per screen, its measure.sh (copy on the Thor:
+/data/local/tmp/measure.sh, run as root). Trust GPU / CPU; power is estimated while charging and
+drifted about 1.2 W between the two rounds.
+
+| Screen | Before (0.5.55) | After (0.5.56) |
+|---|---|---|
+| Night house, wide | 56% GPU, 52% CPU, 6.8 W | 14%, 20%, 4.6 W |
+| Night house, 4:3 WORLD | 46% GPU, 53% CPU | 11%, 19% |
+| VAST FOREST, 4:3 WORLD, 1x | 12% GPU | 11% (nothing changed there) |
+| VAST FOREST, 4:3 BLUR, 1x | 14% GPU | 11%, same as WORLD |
+| VAST FOREST, X4 | 22% GPU, 119 draws/s | 11%, 59 draws/s, still 240 updates/s |
+| Launcher | 14% CPU, 125 fps | 8% CPU |
+
+- The 60 fps cap itself was already there (1a).
+- Night map (MapPanel moodTime): redrew the whole map at 120 fps all the time. Now only while the
+  shadow passes (~30 fps) or the marker trembles (~60 fps).
+- Deep on the stairs (map 322) is still 37% GPU / 48% CPU, because the tremble redraws the map.
+  Option if it matters: the marker on its own layer.
+- 0.6.1 (player, 2026-12-18: X4 felt much slower): the ~12 ms per-tick limit below dropped game time.
+  Measured on FOREST PLAYGROUND at X4: 211-225 updates/s with it, 240 without (standing and walking).
+  Removed. That map draws only 40-47 frames/s at X4 (3.4 ms per update fills the main thread).
+- X4 once ran at 18 draws / 144 updates a second for about 50 s (8 updates per tick), then
+  recovered. Not reproduced, cause unknown. The loop now stops after ~12 ms of updates per tick
+  in fast-forward, so a slow moment should lower the speed, not the frame rate (untested).
 
 ### Build and deploy
 ```
@@ -500,6 +851,12 @@ STATUS, cross-faded with `AnimatedContent` over a `worldBackdrop()`.
   (script + `<script>` line; unlocks when OMORI starts there).
 - DEEDS on the title screen (4th command) from Steam's cached schema (`files/steam_achievements.json`),
   or nwcompat's own list when not signed in. Already-unlocked ids re-unlock quietly (option).
+- **Busy-server retry (0.5.53, 2026-12-13):** Ayn Stars And Time showed "Steam refused the sign-in:
+  ServiceUnavailable" while Steam itself was up (one login server busy). Logon answers
+  ServiceUnavailable / TryAnotherCM / Busy / Timeout now mark that server BAD
+  (`client.servers.tryMark(currentEndpoint, config.protocolTypes, BAD)`, API checked in the 1.5.0
+  jar) and reconnect, which picks the next server; at most 2 retries (1.5 s, 3 s), then the error.
+  A QR-approved login is kept for the retry (no second QR). Same patch in ISAT 0.0.21.
 
 ### Save backup / restore
 OMORI has **no Steam Cloud**. `SaveBackup.kt`: back up `file<N>.rpgsave`, `global.rpgsave`,
