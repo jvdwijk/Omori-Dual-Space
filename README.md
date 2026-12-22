@@ -82,6 +82,14 @@ Cloned without `--recursive`? Run `git submodule update --init` to fetch `vendor
 - Fonts, faces, icons and window art are read at runtime from your own game folder.
   They are never shipped in the APK or stored in this repo.
 
+## Use of AI
+This app is built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding
+assistant. Claude wrote most of the code. I decide what gets built and how it should look,
+and I test every change on the AYN Thor while playing. Each commit that Claude worked on
+says so with a `Co-Authored-By: Claude` line.
+
+No AI-generated images are used. The game's art on screen is read from your own copy of OMORI.
+
 ## Credits
 - [nwcompat](https://github.com/fifomori/nwcompat) by cafeed28 (MIT), runs the game in a WebView.
 - [JavaSteam](https://github.com/Longi94/JavaSteam) (MIT), Steam sign-in, download and achievements.
