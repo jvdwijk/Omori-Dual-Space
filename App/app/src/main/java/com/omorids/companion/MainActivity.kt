@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG && intent.getBooleanExtra("steamProbe", false)) SteamProbe.run(this)
         // In-app download step 3: debug-only test over adb (--es dlTest <folder> / --ez dlPause true).
         if (BuildConfig.DEBUG) debugDownload(this, intent)
+        if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.fake(it) }
         // Opened from the launcher while the game is suspended: straight back into it.
         if (GameActivity.resumable) {
             launchGame()
@@ -801,13 +803,12 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text("DUAL SPACE", fontSize = 34.sp, color = Color.White, letterSpacing = 6.sp)
-                Text("v${BuildConfig.VERSION_NAME}", fontSize = 16.sp, color = skin.dim)
+                VersionLine()
                 androidx.compose.foundation.layout.Spacer(Modifier.size(40.dp))
                 OmoButton("PLAY", onClick = play, modifier = Modifier.fillMaxWidth(), big = true, focus = playFocus)
                 androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
                 val (line, lineColor) = readyLine(localSlots.size, prefs.lastBackupAt, steam)
                 Text(line, fontSize = 14.sp, color = lineColor, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                UpdateLine()
                 androidx.compose.foundation.layout.Spacer(Modifier.size(30.dp))
                 OmoButton(if (steam.account != null) "SAVES & STEAM ›" else "SAVES · CONNECT STEAM ›", onClick = { page = Page.SAVES })
             }
@@ -848,37 +849,72 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
 private enum class Page { READY, SAVES }
 
 /**
- * Under the status line on the ready screen (Updater.kt): nothing while up to date or offline;
- * "v0.6.45 is out · 48 MB  [UPDATE]" when GitHub has a newer release, then its progress or what
- * went wrong. Small and below PLAY, so PLAY stays the main thing (player review, 2026-12-22).
- * Not focused by itself: A on the ready screen stays PLAY.
+ * The version under DUAL SPACE, which is also the update notice (Updater.kt; player's pick after
+ * two reviews, 2026-12-22): "v0.6.47" while up to date or offline, "v0.6.47 · UPDATE TO V0.6.48 ›"
+ * (selectable, like a menu line) when GitHub has a newer release, then the download's progress
+ * or what went wrong in the same spot. Not focused by itself: A on the ready screen stays PLAY.
  */
 @Composable
-private fun UpdateLine() {
+private fun VersionLine() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
     val st by Updater.state.collectAsState()
-    LaunchedEffect(Unit) { Updater.checkOnce() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { Updater.check() } }
     val go: (Updater.Release) -> Unit = { r -> scope.launch { Updater.update(context, r) } }
-    val gap = Modifier.padding(top = 14.dp)
+    val mine = "v${BuildConfig.VERSION_NAME}"
+    fun mb(r: Updater.Release) = ((r.size + 500_000) / 1_000_000).let { if (it > 0) " · $it MB" else "" }
+    val plain: @Composable (String, Color) -> Unit = { t, c -> Text(t, fontSize = 16.sp, color = c, textAlign = TextAlign.Center) }
     when (val s = st) {
-        is Updater.State.Available -> Row(gap, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            val mb = (s.release.size + 500_000) / 1_000_000
-            Text("v${s.release.version} is out" + (if (mb > 0) " · $mb MB" else ""), fontSize = 14.sp, color = LauncherGood)
-            OmoButton("UPDATE", onClick = { go(s.release) })
+        is Updater.State.Available -> LinkLine("$mine · UPDATE TO V${s.release.version} ›") { go(s.release) }
+        is Updater.State.Downloading -> plain("$mine · downloading v${s.release.version}… ${s.percent}%${mb(s.release)}", skin.dim)
+        Updater.State.Installing -> plain("$mine · installing the update…", skin.dim)
+        is Updater.State.NeedsPermission -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            LinkLine("$mine · UPDATE TO V${s.release.version} ›") { go(s.release) }
+            Text("Allow \"Install unknown apps\" for Omori Dual Space first.", fontSize = 13.sp, color = LauncherBody, textAlign = TextAlign.Center)
         }
-        is Updater.State.Downloading -> Text("Downloading v${s.release.version}… ${s.percent}%", fontSize = 15.sp, color = LauncherBody, modifier = gap)
-        Updater.State.Installing -> Text("Installing the update…", fontSize = 15.sp, color = LauncherBody, modifier = gap)
-        is Updater.State.NeedsPermission -> Column(gap, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Allow \"Install unknown apps\" for Omori Dual Space, then:", fontSize = 14.sp, color = LauncherBody, textAlign = TextAlign.Center)
-            OmoButton("UPDATE TO V${s.release.version}", onClick = { go(s.release) }, modifier = Modifier.padding(top = 8.dp))
+        is Updater.State.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val r = s.release
+            if (r != null) LinkLine("$mine · TRY AGAIN ›") { go(r) } else plain(mine, skin.dim)
+            Text(s.message, fontSize = 13.sp, color = LauncherBad, textAlign = TextAlign.Center)
         }
-        is Updater.State.Failed -> Column(gap, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(s.message, fontSize = 14.sp, color = LauncherBad, textAlign = TextAlign.Center)
-            s.release?.let { r -> OmoButton("TRY AGAIN", onClick = { go(r) }, modifier = Modifier.padding(top = 8.dp)) }
-        }
-        else -> Unit
+        else -> plain(mine, skin.dim)
     }
+}
+
+/**
+ * One selectable line of text: "v0.6.48 · " in the version's grey, the action after it in the
+ * launcher's green so it reads as tappable (player, 2026-12-22); the game's menu highlight
+ * (white, skin-coloured text) when focused.
+ */
+@Composable
+private fun LinkLine(text: String, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    var focused by remember { mutableStateOf(false) }
+    val cut = text.indexOf(" · ").let { if (it < 0) 0 else it + 3 }
+    val styled = androidx.compose.ui.text.buildAnnotatedString {
+        if (focused) { append(text); return@buildAnnotatedString }
+        withStyle(androidx.compose.ui.text.SpanStyle(color = skin.dim)) { append(text.substring(0, cut)) }
+        withStyle(androidx.compose.ui.text.SpanStyle(color = LauncherGood)) { append(text.substring(cut)) }
+    }
+    Text(
+        styled, fontSize = 16.sp, textAlign = TextAlign.Center,
+        color = if (focused) skin.fill else Color.White,
+        modifier = Modifier
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { e ->
+                val k = e.nativeKeyEvent.keyCode
+                if (k == KeyEvent.KEYCODE_BUTTON_A || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) onClick()
+                    true
+                } else false
+            }
+            .focusable()
+            .pointerInput(Unit) { detectTapGestures { onClick() } }
+            .background(if (focused) Color.White else Color.Transparent)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 /** Where the Steam download goes: www/ lands at Prefs.DEFAULT_GAME_DIR (Internal storage/OMORI/www). */

@@ -45,8 +45,8 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 215
-        versionName = "0.6.46"
+        versionCode = 218
+        versionName = "0.6.49"
     }
 
     // One key for every build (debug included), so GitHub releases and builds from this PC

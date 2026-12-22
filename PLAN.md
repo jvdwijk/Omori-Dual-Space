@@ -642,7 +642,14 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
     create v<ver>`; refuses with uncommitted or unpushed work.
   - 0.6.44: the launcher no longer asks for root by itself (player): achievements without a
     Steam sign-in only go through DroidDeck from "SEND THROUGH DROIDDECK (ROOT)" on SAVES & STEAM.
-  - To do: gh installed + signed in → first release → test an update on the Thor.
+  - Releases: v0.6.45 (first, 2026-12-22), v0.6.46, v0.6.49. **Checked on device:** the
+    in-app update 0.6.44 → 0.6.45 (button, Android's dialog, app back as 0.6.45).
+  - Launcher (player, two reviews): the version line under DUAL SPACE is the notice,
+    "v0.6.49 · UPDATE TO V0.6.50 ›" with the action in green; progress / errors in the same
+    spot. Checks again whenever the launcher comes to the front, at most once a minute
+    (GitHub's API can answer from a cache for a minute; a check right after a release missed it).
+  - Test without a release (debug builds): `am start -n com.omorids.companion/.MainActivity
+    --es fakeUpdate 9.9.9` shows the notice (its UPDATE fails on purpose).
 - **Photo album:** on hold; some late-game photos shouldn't surface on a 2nd screen. Discuss first.
 - **Hidden built-in settings** (`screenEffectsEnabled`, `battleAnimations`, …): skip until we
   know why OMORI hides them.

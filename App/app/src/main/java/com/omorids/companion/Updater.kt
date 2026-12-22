@@ -44,14 +44,28 @@ object Updater {
     }
 
     val state = MutableStateFlow<State>(State.Idle)
-    private var checked = false
+    private var checkedAt = 0L
 
-    /** Once per app start; quiet on failure (no network = no update line). */
-    suspend fun checkOnce() {
-        if (checked) return
-        checked = true
+    /**
+     * Each time the launcher comes to the front, at most once a minute: GitHub's API can answer
+     * from a cache for up to a minute, so a check right after a release could miss it and a
+     * once-per-start check then never looked again (found 2026-12-22). Quiet on failure (no
+     * network = no update line); never interrupts a download or install.
+     */
+    suspend fun check() {
+        val now = System.currentTimeMillis()
+        if (now - checkedAt < 60_000) return
+        val s = state.value
+        if (s is State.Downloading || s is State.Installing || s is State.NeedsPermission || s is State.Failed) return
+        checkedAt = now
         val r = runCatching { latest() }.getOrNull() ?: return
         state.value = if (newer(r.version, BuildConfig.VERSION_NAME)) State.Available(r) else State.UpToDate
+    }
+
+    /** Debug builds only (adb: --es fakeUpdate 9.9.9): show the update line without a release. */
+    fun fake(version: String) {
+        checkedAt = System.currentTimeMillis()
+        state.value = State.Available(Release(version, "https://invalid.example/fake.apk", 48_316_928))
     }
 
     private suspend fun latest(): Release? = withContext(Dispatchers.IO) {
