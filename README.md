@@ -45,8 +45,10 @@ It only ever shows what your save has already seen, so it won't spoil anything.
 
 ## Requirements
 - AYN Thor (Android 11 or newer). Other dual-screen devices are untested.
-- Your own copy of OMORI on Steam (version 1.0.8, the current release). The app comes
-  without the game; it plays the copy you own.
+- Your own copy of OMORI (version 1.0.8, the current release). The app comes without the
+  game; it plays the copy you own. Signing in to Steam is optional: it downloads the game
+  for you and sends your achievements. Without it, bring the game files yourself (see
+  Install).
 - Root is optional. It's only needed for the advanced setup routes (copying the game from
   DroidDeck, reading the key from Steam's files).
 
@@ -62,7 +64,10 @@ On first start:
 2. Let the app download OMORI.
 3. Press PLAY.
 
-Already have the game files on the device? Open **ADVANCED** on the setup screen instead.
+**Without Steam sign-in:** copy the game's `www` folder to `Internal storage/OMORI/www` and
+open the app. It gets the game's key from Steam anonymously, with no account needed. To stay
+fully offline, pick `Steam/appcache/appinfo.vdf` from a PC that has OMORI installed under
+**ADVANCED** instead.
 
 ## Building from source
 You need JDK 17 and the Android SDK.
@@ -121,6 +126,37 @@ Cloned without `--recursive`? Run `git submodule update --init` to fetch `vendor
 - The companion is an Android `Presentation` on the second display.
 - Fonts, faces, icons and window art are read at runtime from your own game folder.
   They are never shipped in the APK or stored in this repo.
+
+## Privacy
+Omori Dual Space has no server of its own. It doesn't collect analytics, track you or show
+ads. It only talks to Steam and GitHub, and only for the things below.
+
+**Steam sign-in.** You sign in by scanning a QR code with the Steam app on your phone, so
+your password never goes through this app. Steam then gives the app a login token. The app
+stores it encrypted with a key that stays inside your device (Android Keystore), so a copy of
+the app's data is no use anywhere else. SIGN OUT deletes both the token and the key.
+
+**What goes online:**
+- **Steam:** downloading your copy of OMORI, unlocking your achievements, and showing
+  "In-Game: OMORI" with play time. Your Steam friends can see that status. Turn it off with
+  SHOW AS PLAYING on the SAVES & STEAM screen.
+- **Steam, without signing in:** if you bring your own game files, the app asks Steam for
+  OMORI's key anonymously. No account details are sent.
+- **Steam's image server:** the achievement icons on the DEEDS screen.
+- **GitHub:** checking whether a newer release exists. Nothing about you is sent.
+
+**What stays on your device:** your saves, the save backups and your settings. The app never
+uploads them.
+
+**Permissions, and why:**
+- **All files access:** your OMORI folder and saves are in shared storage.
+- **Install apps:** for the in-app updater. Android asks you to confirm every update.
+- **Notifications:** progress while OMORI downloads.
+- **Vibrate:** rumble.
+- **Internet:** Steam and GitHub.
+
+**Root** is never needed. The app only asks for it if you press SEND THROUGH DROIDDECK
+(ROOT).
 
 ## Use of AI
 This app is built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding
