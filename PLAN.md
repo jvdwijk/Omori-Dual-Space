@@ -99,6 +99,16 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
       Player: "10 looks fine". 0.6.37: "▼ more" is tappable (the whole faded strip), scrolls
       75% of the visible grid; checked on device with 32 snacks. 0.6.38: "▲ more" at the top
       once scrolled, tappable the same way, scrolls back up; checked with 42 snacks.
+      0.6.39: the same "▲ / ▼ more" moved into one shared piece (ScrollHints.kt, MoreEdges)
+      and added to the SHOP list (SELL ran past the screen), battle SNACKS/TOYS/SKILLS list,
+      PARTY snack sheet, QUESTS and GEAR choices. Only shows while there is more that way.
+      Installed; not yet seen on device (verify queue: more-edges, more-battle).
+      0.6.40: also on the FOES list (player asked).
+      0.6.41–0.6.42: the black box looked out of place on FOES and QUESTS (player). FOES now
+      fades into its own window colour (skin.fill) like the shop; QUESTS gets a small game
+      window in the right corner (in the middle it covered quest titles). Checked on device
+      with save 11: both show, "▼ more" scrolls to COMPLETE, "▲ more" shows top right.
+      Black box kept for lists of black rows (party snacks, battle list, gear).
       (Random test snacks showed TASTY SODA / ORANGE JUICE / BREAD twice: $dataItems has
       more than one item with those names; the menu lists them the same way.)
     - Note: the game's own shop does show "(OWN: N)", but only for the row under the cursor;

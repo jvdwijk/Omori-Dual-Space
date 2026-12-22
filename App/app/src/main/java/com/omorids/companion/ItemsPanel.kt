@@ -115,7 +115,6 @@ internal fun ItemsPanel(s: GameState, onUseSnack: (itemId: Int, actorId: Int) ->
                     // (player, 2026-12-22: "lets try 10 columns").
                     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     val dense = p.items.size > 24
-                    val scope = androidx.compose.runtime.rememberCoroutineScope()
                     Box {
                     LazyVerticalGrid(
                         GridCells.Fixed(if (dense) 10 else 8),
@@ -154,39 +153,8 @@ internal fun ItemsPanel(s: GameState, onUseSnack: (itemId: Int, actorId: Int) ->
                             }
                         }
                     }
-                    // Scrolled down: fade the top edge, so the half row up there reads as "more up".
-                    // Tappable like "▼ more", scrolling back up (player, 2026-12-22).
-                    if (grid.canScrollBackward) {
-                        Box(
-                            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(34.dp)
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Black, Color.Transparent)))
-                                .clickable {
-                                    scope.launch {
-                                        grid.animateScrollBy(-grid.layoutInfo.viewportSize.height * 0.75f)
-                                    }
-                                },
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            Text("▲ more", color = Color.White, fontSize = 11.sp)
-                        }
-                    }
-                    // More below: fade the bottom edge and say so, or it looks cut off.
-                    // Tap it to scroll down most of a screen (player, 2026-12-22); the whole
-                    // faded strip is the touch target, not only the words.
-                    if (grid.canScrollForward) {
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(34.dp)
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Black)))
-                                .clickable {
-                                    scope.launch {
-                                        grid.animateScrollBy(grid.layoutInfo.viewportSize.height * 0.75f)
-                                    }
-                                },
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            Text("▼ more", color = Color.White, fontSize = 11.sp)
-                        }
-                    }
+                    // ▲ / ▼ more on the edges, tappable (ScrollHints.kt; player, 2026-12-22).
+                    MoreEdges(grid, fade = Black)
                     }
                 }
             }
@@ -286,8 +254,12 @@ private fun ShopPanel(shop: Shop, gold: Int) {
                     Text("YOU HAVE", color = Muted, fontSize = 10.sp, modifier = Modifier.width(HAVE_W))
                     Text("PRICE", color = Muted, fontSize = 10.sp, textAlign = TextAlign.End, modifier = Modifier.width(PRICE_W))
                 }
-                LazyColumn(state = list) {
-                    items(goods.size) { i -> ShopRow(goods[i], i == picked, hand, shop.buy, gold, unit) { picked = i } }
+                // SELL lists the whole bag and runs past the screen (player, 2026-12-22).
+                Box {
+                    LazyColumn(state = list) {
+                        items(goods.size) { i -> ShopRow(goods[i], i == picked, hand, shop.buy, gold, unit) { picked = i } }
+                    }
+                    MoreEdges(list, fade = Black)
                 }
             }
         }

@@ -186,9 +186,13 @@ private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: M
         withFrameMillis { }
         runCatching { rowViews[r].bringIntoView() }
     }
+    // ▲ / ▼ more on the edges when the list runs past the screen (ScrollHints.kt; player,
+    // 2026-12-22). The battle backdrop is busy, so boxed words, no fade.
+    val scroll = rememberScrollState()
+    Box(modifier.fillMaxWidth()) {
     Column(
         // (verticalScroll clips only top / bottom, plus ~30 dp at the sides: room for the hand)
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(GAP),
     ) {
         if (l.items.isEmpty()) {
@@ -236,6 +240,8 @@ private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: M
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+    }
+    MoreEdges(scroll)
     }
 }
 

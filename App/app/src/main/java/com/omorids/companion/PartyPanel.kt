@@ -157,7 +157,10 @@ private fun SnackSheet(
                 if (snacks.isEmpty()) {
                     Text("No snacks to use right now.", color = skin.dim, fontSize = 13.sp)
                 }
-                androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // ▲ / ▼ more when the snacks run past the sheet (ScrollHints.kt; player, 2026-12-22).
+                val snackList = androidx.compose.foundation.lazy.rememberLazyListState()
+                Box {
+                androidx.compose.foundation.lazy.LazyColumn(state = snackList, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(snacks.size, key = { snacks[it].id }) { i ->
                         val s = snacks[i]
                         Row(
@@ -184,6 +187,8 @@ private fun SnackSheet(
                             Text("×${s.count}", color = Color.White, fontSize = 12.sp)
                         }
                     }
+                }
+                MoreEdges(snackList)
                 }
             }
         }

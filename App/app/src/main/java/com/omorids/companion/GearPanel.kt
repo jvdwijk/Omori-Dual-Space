@@ -87,19 +87,24 @@ internal fun GearPage(
             }
         }
         // Choices for the selected slot.
+        // ▲ / ▼ more once there are more charms than fit (ScrollHints.kt; player, 2026-12-22).
+        val gearList = androidx.compose.foundation.lazy.rememberLazyListState()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 slot.locked -> Text("This slot can't be changed right now.", color = skin.dim, fontSize = 12.sp)
                 slot.options.isEmpty() && slot.current == null -> Text("Nothing to equip here.", color = skin.dim, fontSize = 12.sp)
-                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (slot.current != null) {
-                        item(key = "none") {
-                            GearRow(null, "REMOVE", "Take ${slot.current.name} off.", chosen == "none:0") { choose("none", 0) }
+                else -> {
+                    LazyColumn(state = gearList, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (slot.current != null) {
+                            item(key = "none") {
+                                GearRow(null, "REMOVE", "Take ${slot.current.name} off.", chosen == "none:0") { choose("none", 0) }
+                            }
+                        }
+                        items(slot.options, key = { "${it.kind}:${it.id}" }) { g ->
+                            GearRow(g, g.name, g.text, chosen == "${g.kind}:${g.id}") { choose(g.kind, g.id) }
                         }
                     }
-                    items(slot.options, key = { "${it.kind}:${it.id}" }) { g ->
-                        GearRow(g, g.name, g.text, chosen == "${g.kind}:${g.id}") { choose(g.kind, g.id) }
-                    }
+                    MoreEdges(gearList)
                 }
             }
         }

@@ -332,7 +332,10 @@ private fun QuestsPanel(quests: List<Quest>, menu: QuestMenuText?, canTalk: Bool
     }
     // Done-but-not-told-to-MARI first in COMPLETE: they're the news.
     val done = quests.filter { it.complete }.sortedBy { if (it.awaitingMari) 0 else 1 }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // ▲ / ▼ more when the list runs past the screen (ScrollHints.kt; player, 2026-12-22).
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box {
+    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item(key = "header") { MariHeader(menu?.header?.ifBlank { null } ?: "MARI'S ADVICE", canTalk, quests.any { !it.pending }) { onQuestLine(SCREEN_PREFIX + "quest") } }
         if (quests.isEmpty()) {
             item(key = "empty") { GameWindow(Modifier.fillMaxWidth()) { Text("No quests in this world yet.", color = skin.dim, fontSize = 13.sp) } }
@@ -345,6 +348,8 @@ private fun QuestsPanel(quests: List<Quest>, menu: QuestMenuText?, canTalk: Bool
             item(key = "done") { QuestGroupLabel(menu?.done?.ifBlank { null } ?: "COMPLETE", QuestDoneGreen) }
             items(done, key = { it.id }) { q -> QuestCard(q, canTalk, onQuestLine) }
         }
+    }
+    MoreEdges(list, window = true)
     }
 }
 

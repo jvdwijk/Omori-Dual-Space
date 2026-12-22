@@ -63,7 +63,10 @@ internal fun FoesPanel(facts: FoeFacts, canOpen: Boolean = false, onOpen: () -> 
                     Text("OPEN ON TOP SCREEN", color = skin.text, fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth().clickable { onOpen() }.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
                 }
-                LazyColumn {
+                // ▲ / ▼ more once the filed list runs past the window (ScrollHints.kt; player, 2026-12-22).
+                val foeList = androidx.compose.foundation.lazy.rememberLazyListState()
+                Box {
+                LazyColumn(state = foeList) {
                     items(facts.foes, key = { it.id }) { f ->
                         val on = f.id == foe.id
                         Row(
@@ -82,6 +85,8 @@ internal fun FoesPanel(facts: FoeFacts, canOpen: Boolean = false, onOpen: () -> 
                             )
                         }
                     }
+                }
+                MoreEdges(foeList, fade = skin.fill, ink = skin.text)
                 }
             }
         }

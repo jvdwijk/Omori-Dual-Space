@@ -19,12 +19,24 @@ App/local.properties
 *.aab
 *.jks
 *.keystore
+# Release signing (needed once the in-app updater ships signed releases).
+keystore.properties
+signing.properties
+*.p12
+*.pem
+.env
+App/app/release/
+.cxx/
+captures/
+*.hprof
+*.log
 
 # ── IDEs / OS ───────────────────────────────────────────────────────────
 .idea/
 *.iml
 .vscode/
 Thumbs.db
+.DS_Store
 desktop.ini
 
 # ── Claude Code local state ─────────────────────────────────────────────
