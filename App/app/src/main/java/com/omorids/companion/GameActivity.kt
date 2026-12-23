@@ -42,6 +42,8 @@ class GameActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         current = this
         pad.onSelect = { backlogOpen.value = !backlogOpen.value }
+        // L2: camera zoom, next level (omorids-zoom: 1× → 1.5× → 2×).
+        pad.onL2 = { webView?.evaluateJavascript("window.omorids && omorids.cycleZoom && omorids.cycleZoom()", null) }
         val prefs = Prefs(this)
         val gameDir = prefs.gameDir
         val key = prefs.key

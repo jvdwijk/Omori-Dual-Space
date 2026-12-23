@@ -45,8 +45,28 @@ class ThorPad {
      */
     var onSelect: (() -> Unit)? = null
 
+    /**
+     * L2: camera zoom, next level (player, 0.6.65). Called on the UI thread. OMORI maps gamepad
+     * button 6 to a placeholder ("SIX6", read live 2026-12-23), so the game loses nothing.
+     */
+    var onL2: (() -> Unit)? = null
+    private var lastZoom = 0L
+    private var leftTriggerDown = false
+
+    private fun zoom() {
+        val now = SystemClock.uptimeMillis()
+        // Key and analog axis for one press: count it once (as R2).
+        if (now - lastZoom < 250) return
+        lastZoom = now
+        onL2?.invoke()
+    }
+
     /** Returns true when the event was a controller event and has been consumed. */
     fun onKey(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) zoom()
+            return true // never forwarded
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggleSpeed()
             return true // never forwarded: the game has no use for it
@@ -100,6 +120,14 @@ class ThorPad {
         } else if (rt < 0.3f) {
             triggerDown = false
         }
+        // L2 as an analog trigger: zoom on the press edge.
+        val lt = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+        if (lt > 0.6f && !leftTriggerDown) {
+            leftTriggerDown = true
+            zoom()
+        } else if (lt < 0.3f) {
+            leftTriggerDown = false
+        }
         return true
     }
 
@@ -143,8 +171,7 @@ class ThorPad {
             KeyEvent.KEYCODE_BUTTON_Y -> 3
             KeyEvent.KEYCODE_BUTTON_L1 -> 4
             KeyEvent.KEYCODE_BUTTON_R1 -> 5
-            KeyEvent.KEYCODE_BUTTON_L2 -> 6
-            // (Select and R2 never get here: onKey consumes them first.)
+            // (Select, R2 and L2 never get here: onKey consumes them first.)
             // OMORI maps button 9 to a placeholder ("NINE9"); Start acts like B ("escape":
             // opens/closes the menu, cancels). Its own bit internally, reported as B in state(),
             // so releasing Start doesn't release a B that's still held (review 2026-12-07).

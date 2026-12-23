@@ -108,10 +108,19 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   install v0.6.64 from GitHub Releases, Steam QR sign-in, game download/setup. Wipes the app's
   own data (Steam sign-in, app settings); game files and saves in Internal storage/OMORI stay.
   Ask the ISAT session for the Thor first.
-- **TODO (player, 2026-12-23): camera ZOOM on L2.** Cycle 1× → 1.25× → 1.5× on L2, like R2
-  cycles fast forward (comparison board: OmoriDS has this in fixups.js). L2 is free: OMORI maps
-  gamepad button 6 to the placeholder "SIX6" (read live, 2026-12-23). ThorPad would consume
-  KEYCODE_BUTTON_L2 like R2 instead of forwarding it as bit 6. Plus an EXTRAS option.
+- **L2 camera ZOOM: BUILT (0.6.65, 2026-12-23; player picked 1× → 1.5× → 2×).** ThorPad
+  consumes L2 (key + analog edge) → omorids.cycleZoom; app state, 1× each start; "ZOOM X…"
+  label (its z-index gets reset to 0 by something in the game: set with !important).
+  Patch omorids-zoom: the map-space layers (_baseSprite, _reflectSurfaceSprite, _weather,
+  _mapFogContainer) render at 1× into a RenderTexture, shown as one sprite (NEAREST in SHARP)
+  cropped around the player inside the map; layers hidden via renderable. 1.5× in SHARP sets
+  the renderer resolution to 2 (screen's own) with NEAREST on all textures: windows/text
+  identical. Dark rooms: _ambienceLightOverlaySprite moved and scaled to match. Back to 1×
+  while the camera scrolls / Galv cam / screen zoom / a video / a picture is up (except
+  black/white_screen, area cards, HUD, fear effects).
+  Checked on the Thor: 1.5× crisp 3×3 blocks, 2× crisp, menu over zoom and back, text box
+  sharp at resolution 2, label. Not checked: a dark room, a 4:3 room, a cutscene scroll,
+  performance over a longer walk.
 - **TODO: controls list.** Our own buttons are documented nowhere as a list: README only says
   "fast forward on R2"; SELECT (backlog) only shows in the AUTO TEXT help. Ours: R2 fast
   forward, SELECT backlog, START = B (menu/cancel), later L2 zoom. OMORI's own: L1 hangman,

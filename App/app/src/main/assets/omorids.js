@@ -4962,5 +4962,185 @@ nwcompat.patches.push({
             last = key;
             try { setBand(); Graphics._updateAllElements(); } catch (e) {}
         }, 250);
+        omorids.pixelsSharp = sharp;
+    },
+});
+
+// L2 camera zoom (player, 0.6.65): 1× → 1.5× → 2× → 1×, on maps only. Like R2's fast forward
+// it's app state: 1× at every start.
+// Pixel-perfect (player: "keep the pixel perfect in mind"): the map layers are drawn at 1× into
+// a texture as the game would draw them, and that texture is scaled up with NEAREST. At 2× that
+// is 4 screen pixels per game pixel. 1.5× is 3 screen pixels per game pixel, which the
+// 960×540 canvas can't hold (it would be 1.5 canvas pixels): in SHARP the renderer then draws
+// at the screen's own resolution (2), with NEAREST on every texture so menus and text look the
+// same as before. SMOOTH just scales.
+// What zooms: the map layers (_baseSprite: tiles and characters; reflections, weather, fog) and
+// the darkness around the player in dark rooms (moved to match). What doesn't: pictures, videos,
+// windows, text boxes. Back to 1× by itself while the camera isn't on the player (event scrolls,
+// screen zoom) or a picture is up (cutscene art and room lighting are drawn for the 1× view).
+nwcompat.patches.push({
+    stage: "onload",
+    target: "omori",
+    name: "omorids-zoom",
+    patch: () => {
+        const LEVELS = [1, 1.5, 2];
+        const LABELS = ["ZOOM X1", "ZOOM X1.5", "ZOOM X2"];
+        let index = 0;
+        let z = 1; // shown zoom, eases towards the wanted level
+
+        // Short label at the top of the game when L2 is pressed.
+        const label = document.createElement("div");
+        Object.assign(label.style, {
+            position: "fixed", left: "0", right: "0", top: "4vh", textAlign: "center",
+            pointerEvents: "none", color: "#fff", fontFamily: "OMORI_GAME2, GameFont, sans-serif",
+            fontSize: "5.5vh", textShadow: "0 0 4px #000, 0 2px 3px #000", opacity: "0",
+            transition: "opacity 250ms ease-out",
+        });
+        document.body.appendChild(label);
+        let labelTimer = 0;
+        omorids.cycleZoom = () => {
+            index = (index + 1) % LEVELS.length;
+            label.textContent = LABELS[index];
+            // Something in the game resets this div's z-index to 0 (seen live, 0.6.65), which puts
+            // it behind the canvas.
+            label.style.setProperty("z-index", "6", "important");
+            label.style.opacity = "1";
+            clearTimeout(labelTimer);
+            labelTimer = setTimeout(() => { label.style.opacity = "0"; }, 1100);
+            try { SoundManager.playCursor(); } catch (e) {}
+        };
+        omorids.zoomLevel = () => LEVELS[index];
+
+        const QUIET_PICTURE = /^(black_screen|white_screen)$/i; // fades over the whole screen
+        const held = (ss) => {
+            if ($gameMap.isScrolling() || $gameMap._scrollTarget || $gameMap.camNorm === false) return true;
+            if ($gameScreen.zoomScale() !== 1) return true;
+            if (ss._videosContainer && ss._videosContainer.children.length) return true;
+            return $gameScreen._pictures.some((p) => p && p._name && p.opacity() > 0 &&
+                !QUIET_PICTURE.test(p._name) && !omorids.CARD_PICTURE.test(p._name) &&
+                !omorids.HUD_PICTURE.test(p._name) && !omorids.FEAR_PICTURE.test(p._name));
+        };
+        /** The children of the spriteset drawn in map space, bottom to top (contiguous). */
+        const mapLayers = (ss) => [ss._baseSprite, ss._reflectSurfaceSprite, ss._weather, ss._mapFogContainer].filter(Boolean);
+
+        const view = { x: 0, y: 0, w: 0, h: 0 };
+        // Called after the spriteset's own update: picks the zoom and the part of the 1× view to show.
+        const update = (ss) => {
+            const want = held(ss) ? 1 : LEVELS[index];
+            z += (want - z) * 0.2;
+            if (Math.abs(want - z) < 0.01) z = want;
+            const W = Graphics.width, H = Graphics.height;
+            const vw = W / z, vh = H / z;
+            // Centre on the player, kept inside the map and the 1× view.
+            const tw = $gameMap.tileWidth(), th = $gameMap.tileHeight();
+            let left = 0, top = 0, right = W, bottom = H;
+            if (!$gameMap.isLoopHorizontal()) {
+                left = Math.max(0, -$gameMap.displayX() * tw);
+                right = Math.min(W, left + $gameMap.width() * tw);
+            }
+            if (!$gameMap.isLoopVertical()) {
+                top = Math.max(0, -$gameMap.displayY() * th);
+                bottom = Math.min(H, top + $gameMap.height() * th);
+            }
+            const fit = (c, lo, hi, size) => hi - lo <= size ? (lo + hi) / 2 : Math.min(hi - size / 2, Math.max(lo + size / 2, c));
+            const cx = fit($gamePlayer.screenX(), left, right, vw);
+            const cy = fit($gamePlayer.screenY() - th / 2, top, bottom, vh);
+            // Whole game pixels, inside the texture.
+            view.w = vw; view.h = vh;
+            view.x = Math.max(0, Math.min(Math.floor(W - vw), Math.round(cx - vw / 2)));
+            view.y = Math.max(0, Math.min(Math.floor(H - vh), Math.round(cy - vh / 2)));
+            ss._omoridsZoomOn = z !== 1;
+            // Darkness around the player (dark rooms): moved and scaled with the map.
+            const amb = ss._ambienceLightOverlaySprite;
+            if (amb && amb.bitmap) {
+                if (z !== 1) {
+                    amb.x = (amb.x - view.x) * z;
+                    amb.y = (amb.y - view.y) * z;
+                }
+                amb.scale.set(z, z);
+            }
+        };
+        const spritesetUpdate = Spriteset_Map.prototype.update;
+        Spriteset_Map.prototype.update = function () {
+            spritesetUpdate.apply(this, arguments);
+            try { update(this); } catch (e) { this._omoridsZoomOn = false; }
+        };
+
+        // Renderer resolution: the screen's own scale while SHARP shows a zoom that isn't whole.
+        const nearestAll = (o) => {
+            const bt = o.texture && o.texture.baseTexture;
+            if (bt && bt.scaleMode !== PIXI.SCALE_MODES.NEAREST) bt.scaleMode = PIXI.SCALE_MODES.NEAREST;
+            if (o.children) for (const c of o.children) nearestAll(c);
+        };
+        let nearestFrame = 0;
+        const setResolution = (scene, r) => {
+            const rd = Graphics._renderer;
+            if (!rd) return;
+            if (r > 1) {
+                PIXI.settings.SCALE_MODE = PIXI.SCALE_MODES.NEAREST;
+                if (rd.resolution !== r || ++nearestFrame % 20 === 0) nearestAll(scene);
+            }
+            if (rd.resolution === r) return;
+            // New textures smooth again at 1× (ones made NEAREST meanwhile look the same at 1:1).
+            if (r === 1) PIXI.settings.SCALE_MODE = PIXI.SCALE_MODES.LINEAR;
+            rd.resolution = r;
+            rd.resize(Graphics._width, Graphics._height);
+        };
+
+        const renderScene = SceneManager.renderScene;
+        SceneManager.renderScene = function () {
+            const scene = this._scene;
+            const ss = scene instanceof Scene_Map && this.isCurrentSceneStarted() ? scene._spriteset : null;
+            let res = 1;
+            try {
+                if (ss && ss._omoridsZoomOn) {
+                    const sharp = omorids.pixelsSharp && omorids.pixelsSharp();
+                    const dev = Math.max(1, Math.round(Graphics._realScale * (window.devicePixelRatio || 1)));
+                    if (sharp && !Number.isInteger(LEVELS[index])) res = dev;
+                    drawZoomed(ss, sharp);
+                } else if (ss && ss._omoridsZoomSprite && ss._omoridsZoomSprite.visible) {
+                    ss._omoridsZoomSprite.visible = false;
+                    for (const l of mapLayers(ss)) l.renderable = true;
+                }
+                setResolution(scene, res);
+            } catch (e) {}
+            return renderScene.apply(this, arguments);
+        };
+
+        // The map layers at 1× into a texture, shown as one sprite scaled by z.
+        const drawZoomed = (ss, sharp) => {
+            const W = Graphics.width, H = Graphics.height;
+            const mode = sharp ? PIXI.SCALE_MODES.NEAREST : PIXI.SCALE_MODES.LINEAR;
+            let rt = ss._omoridsZoomRT;
+            if (!rt || rt.width !== W || rt.height !== H) {
+                if (rt) rt.destroy(true);
+                rt = ss._omoridsZoomRT = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1 });
+                const tex = new PIXI.Texture(rt.baseTexture, new PIXI.Rectangle(0, 0, W, H));
+                if (!ss._omoridsZoomSprite) {
+                    ss._omoridsZoomSprite = new PIXI.Sprite(tex);
+                    const layers = mapLayers(ss);
+                    ss.addChildAt(ss._omoridsZoomSprite, ss.children.indexOf(layers[layers.length - 1]) + 1);
+                } else ss._omoridsZoomSprite.texture = tex;
+            }
+            if (rt.baseTexture.scaleMode !== mode) rt.baseTexture.scaleMode = mode;
+            const layers = mapLayers(ss);
+            const sp = ss._omoridsZoomSprite;
+            sp.visible = false;
+            const rd = Graphics._renderer;
+            let clear = true;
+            // Hidden from the stage with renderable, so the game's own visible stays its own.
+            for (const l of layers) {
+                l.renderable = true;
+                if (l.visible) {
+                    rd.render(l, { renderTexture: rt, clear });
+                    clear = false;
+                }
+                l.renderable = false;
+            }
+            if (clear) rd.render(new PIXI.Container(), { renderTexture: rt, clear: true });
+            sp.texture.frame = new PIXI.Rectangle(view.x, view.y, view.w, view.h);
+            sp.scale.set(W / view.w, H / view.h);
+            sp.visible = true;
+        };
     },
 });

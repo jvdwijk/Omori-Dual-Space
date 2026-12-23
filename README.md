@@ -76,6 +76,7 @@ fully offline, pick `Steam/appcache/appinfo.vdf` from a PC that has OMORI instal
 | A | Confirm, talk, advance text |
 | B or START | Cancel; open and close the menu |
 | R2 | Fast forward on / off (set the speed in OPTIONS → EXTRAS) |
+| L2 | Zoom the map: 1×, 1.5×, 2× (menus and text stay their size) |
 | SELECT | Dialogue backlog on the bottom screen |
 | D-pad, X, Y, L1, R1 | As in OMORI on PC with a controller |
 | Touch, top screen | Menus, dialogue, the title and save screens (OPTIONS → EXTRAS → TOUCH) |
