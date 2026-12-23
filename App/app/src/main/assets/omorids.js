@@ -46,8 +46,8 @@ nwcompat.patches.push({
 // 0. Data cache fix. nwcompat's patches/omori/performance.js caches DataManager.loadDataFile
 //    by the variable *name*, not the file. YEP_CallEvent loads every map it calls from into
 //    the same name ($callEventMap), so after the first CallEvent every later one got that first
-//    map's events. Found 2026-12-07: JUNKYARD (X)'s conveyor (map 151 ev5, "CallEvent 2, Page 2"
-//    = teleport to JUNKYARD (I)) ran JUNKYARD (VIII)'s event 2 instead (teleport to map 150),
+//    map's events. Found 2026-12-07: map 151's conveyor (ev5, "CallEvent 2, Page 2"
+//    = teleport to map 142) ran another map's event 2 instead (teleport to map 150),
 //    and the conveyor's move to (5,3) then looped forever on the wrong map: stuck player.
 //    Now a name asked for with a different file than it last held is read again.
 nwcompat.patches.push({
@@ -585,7 +585,7 @@ nwcompat.patches.push({
                     "linear-gradient(180deg, #4a4626 0%, #34311a 100%)",
                 filter: "none",
             },
-            // Black Space: black with a faint hand-ruled grid and a vignette.
+            // The third world (variable 22 ≥ 3): black with a faint hand-ruled grid and a vignette.
             black: {
                 background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.85) 100%)," +
                     "repeating-linear-gradient(0deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 23px)," +
@@ -662,7 +662,7 @@ nwcompat.patches.push({
             world.style.display = mode === 1 ? "" : "none";
             if (mode !== 1) return;
             const v = typeof $gameVariables !== "undefined" && $gameVariables ? $gameVariables.value(22) : 0;
-            // OMORI alone at night: the faint Black Space grid, not the pastel dots.
+            // OMORI alone at night: the faint black grid, not the pastel dots.
             const key = omorids.spook() ? "black" : v === 2 ? "faraway" : v >= 3 && v <= 5 ? "black" : "dream";
             if (key === shownWorld) return;
             shownWorld = key;
@@ -821,13 +821,13 @@ omorids.isFullScreenPicture = (pic) => {
 /** Full-screen pictures that only float over the map: the area cards ("VAST FOREST", one sprite
  *  sheet shown when entering an area). Not scene pictures: no frame, no size switch (player,
  *  2026-12-05: the card's fade-out looked odd: 4:3 → wide before 0.5.8, the frame popping off since). */
-// Also the tag photos (DW_T_JY behind DW_T_HEROKEL etc., JUNKYARD tag game; player 2026-12-06:
+// Also the tag photos (DW_T_JY behind DW_T_HEROKEL etc., a tag game; player 2026-12-06:
 // "remove the frame for the tag pictures").
 omorids.CARD_PICTURE = /^(area_logos|DW_T_[A-Z]+)$/i;
-/** Corner counters (JUNKYARD's key count, junk_key_0..): kept in their corner on a wide screen. */
+/** Corner counters (one area's key count, junk_key_0..): kept in their corner on a wide screen. */
 omorids.HUD_PICTURE = /^junk_key_\d+$/i;
 /** Fear effects over the map (spider legs, hands reaching in from the edges): not scenes, so no
- *  frame; scaled up evenly to reach the wide screen's edges (player, 2026-12-05: PYREFLY FOREST's
+ *  frame; scaled up evenly to reach the wide screen's edges (player, 2026-12-05: a forest's
  *  "afraid of spiders" stayed in a dimmed 4:3 box, the dark overlay clipped with it). */
 omorids.FEAR_PICTURE = /^fear_[a-z]+_effect(_?\d)?$/i;
 /** Look-through masks (black with a hole): on a wide map their black fills the sides, no frame. */
@@ -919,12 +919,11 @@ omorids.mapCanBeWide = () => {
     const c = omorids.loadMap();
     if (!c || c.rooms) return false;
     if (c.w >= 30 && c.h >= 17) return true;
-    // One or two tiles short of the 30-wide view (player, 2026-12-06: JUNKYARD (I), map 142,
-    // 29×30): the game centres a map narrower than the screen, a 16-32 px black edge each side.
+    // One or two tiles short of the 30-wide view (player, 2026-12-06: map 142, 29×30): the game
+    // centres a map narrower than the screen, a 16-32 px black edge each side.
     // Only when the room itself spans 20+ tiles: tiny rooms and corridors in a big dark map
-    // (SHRINKING ROOM, VERY SMALL ROOM, GATES TO THE TREE, BAKING ROOM...) stay 4:3. Checked all
-    // 517 maps: newly wide are JUNKYARD (I)/(VIII), MARINA HALL TO BOSS, HUMPHREY BOSS ROOM,
-    // SPROUTMOLE TOWN 4, MARI COFFIN; RECITAL STAGE, LIGHTHOUSE, Mari's Tree have 2+ rooms.
+    // stay 4:3. Checked all 517 maps: this makes six more maps wide; three others of that size
+    // have 2+ rooms and stay 4:3.
     if (c.w >= 28 && c.h >= 17 && c.mainRoomW >= 20) return true;
     // A smaller room over a moving / looping background (parallax): that background fills the
     // screen past the map's edges, so it can be wide once the map is the 4:3 view's size
@@ -1604,8 +1603,8 @@ nwcompat.patches.push({
                 this.x = pic.x() * Graphics._width / 640;
                 this.y = pic.y() * Graphics._height / 480;
             } else if (omorids.HUD_PICTURE.test(pic._name)) {
-                // Counters in a corner of the screen keep that corner (player, 2026-12-06: the
-                // JUNKYARD key counter sat 160 px in from the right edge).
+                // Counters in a corner of the screen keep that corner (player, 2026-12-06: a
+                // key counter sat 160 px in from the right edge).
                 const off = omorids.wideOffset();
                 this.x += pic.x() >= 320 ? off.x * 2 : 0;
                 this.y += pic.y() >= 240 ? off.y * 2 : 0;
@@ -1792,7 +1791,7 @@ nwcompat.patches.push({
 //    paramRate), so they match the damage code exactly, including non-emotion states.
 
 // OMORI's emotion states (data/States): [family, tier]. 9/13/17 are separator entries.
-// 119–126 and 197 are boss-specific copies (e.g. "SPACE EX ANGRY") that
+// 119–126 and 197 are boss-specific copies (a boss's own ANGRY, for example) that
 // YIN_OmoriFixes.calcElementRate treats as emotions too; we report them by their
 // plain emotion so the companion never names the boss variant.
 omorids.EMOTIONS = {
@@ -2078,7 +2077,7 @@ omorids.loadMap = () => {
 // (NIGHT), map 78: 8 rooms on 90x80). Walkable tiles within ROOM_GAP of each other form one
 // room; a map with 2+ rooms shows only the room the player is in (player, 2026-12-04). Open
 // maps checked live come out as one room (FOREST PLAYGROUND, PATH TO BASIL I/II, ORANGE OASIS,
-// PYREFLY FOREST/II, SWEETHEART DUNGEON 1, LOST LIBRARY 1, ABANDONED HOUSE INTERIOR).
+// and four big open maps later in the game).
 omorids.ROOM_GAP = 3;
 omorids.ROOM_MARGIN = 2;
 omorids.ROOM_MIN = 20;
@@ -2320,8 +2319,8 @@ omorids.loadQuestStartSwitches = () => {
     return map;
 };
 // Quests that replace another: the tracker's removeQuest('A') under "switch S is ON", where S is
-// also quest B's start switch → B replaces A (BASIL: switch 981 removes BasilHouse and adds
-// Missing). Until MARI logs B, the 2nd screen shows A once, marked UPDATED, instead of both
+// also quest B's start switch → B replaces A (the two story quests, MAIN_QUESTS: switch 981).
+// Until MARI logs B, the 2nd screen shows A once, marked UPDATED, instead of both
 // (player, 2026-12-05: two BASIL quests on the QUESTS tab, one in MARI's menu).
 omorids.questReplaces = null;
 omorids.loadQuestReplaces = () => {
@@ -2448,7 +2447,7 @@ omorids.questLogAvailable = () =>
     !!$gameSystem[omorids.QUEST_LOG_KEY] || omorids.option("omoridsUnloggedQuests") === 1;
 
 // Main-story quests. OMORI has no "main" flag (its quest menu lists everything alike); these two
-// are the story quests, both named "BASIL" (BasilHouse: 4 steps, then Missing: 18 steps).
+// are the story quests, both named "BASIL" (the game's own quest ids; the second replaces the first).
 omorids.MAIN_QUESTS = ["BasilHouse", "Missing"];
 
 omorids.questCache = { sig: null, value: [] };
@@ -2457,8 +2456,8 @@ omorids.quests = () => {
     const world = SceneManager.currentWorldIndex ? SceneManager.currentWorldIndex() : 1;
     const showUnlogged = omorids.option("omoridsUnloggedQuests") === 1;
     // Pending = start switch ON but not logged by MARI yet (only when the option says SHOW).
-    // Not pending either: a quest that a logged one replaced (MARI logged Missing; BasilHouse's
-    // start switch stays ON after its removeQuest, so it showed as a second BASIL quest).
+    // Not pending either: a quest that a logged one replaced (MARI logged the second story quest;
+    // the first one's start switch stays ON after its removeQuest, so it showed as a second BASIL quest).
     const pending = [];
     let would = {};
     if (showUnlogged) {
@@ -4246,7 +4245,7 @@ omorids.sceneEventRunning = () => {
     return false;
 };
 // BREAK TIME at a picnic (cooler → CE399): the friends' chat comes from "breaktime_chatter",
-// shown by the map's parallel "BreakCam" event (JUNKYARD (IV), map 145, EV15 page 1), not the
+// shown by the map's parallel "BreakCam" event (map 145, EV15 page 1), not the
 // main event, so the line count never saw it (player, 2026-12-06: "most picnic conversations are
 // 5+ lines" but kept the map). Any line from that file is a long dialogue from its first line,
 // while its message is open and for the grace period after.

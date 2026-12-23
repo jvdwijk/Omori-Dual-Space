@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * The game's window skins (img/system/Window_*, 192×192 RPG Maker MV layout), per world.
  * Colours are the skins' own palette entries, used as a fallback until the image is loaded
  * and for text/accents. World index = variable 22, as the game's battle/party command code
- * picks its art: ≤ 1 Headspace, 2 Faraway, ≥ 3 Black Space.
+ * picks its art: ≤ 1 Headspace, 2 Faraway, ≥ 3 the third world.
  */
 enum class Skin(val path: String, val fill: Color, val line: Color, val text: Color, val dim: Color) {
     DREAM("img/system/Window_DreamWorld", Color(0xFF5525C2), Color.White, Color.White, Color(0xFFC9B8F2)),

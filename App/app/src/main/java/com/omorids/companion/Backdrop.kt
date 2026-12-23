@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 /**
  * The page behind the 2nd screen's windows, per world, in the same spirit as the top screen's
  * WORLD sidebars (own drawing, no game art): Headspace a dimmed pastel sky with chalk dots,
- * Faraway olive newsprint hatching, Black Space near-black with a faint ruled grid and a
+ * Faraway olive newsprint hatching, the third world near-black with a faint ruled grid and a
  * vignette. Kept dark so the windows and the game stay the brightest things.
  */
 fun Modifier.worldBackdrop(skin: Skin): Modifier = drawBehind {

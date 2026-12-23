@@ -193,8 +193,8 @@ class LauncherPresentation(
 }
 
 /**
- * OMORI's title music (bgm user_title, what its title screen plays outside the special
- * endings) quietly under the launcher. The game's .rpgmvo is RPG Maker MV's audio format: a
+ * OMORI's title music (bgm user_title, what its title screen usually plays) quietly under
+ * the launcher. The game's .rpgmvo is RPG Maker MV's audio format: a
  * 16-byte header, then the .ogg with its first 16 bytes XORed with the image key (System.KEL's
  * encryptionKey). Decrypted once into the app's cache; never shipped.
  */
