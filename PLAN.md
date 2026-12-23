@@ -104,6 +104,27 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   `Presentation` on the second display, and the launcher assumes one too. To work out: how
   the companion shows on one screen (switch / overlay / split), which parts make sense there,
   and that the Thor keeps working exactly as now.
+- **NEXT TEST SESSION (player, 2026-12-23): clean install from the release APK.** Uninstall,
+  install v0.6.64 from GitHub Releases, Steam QR sign-in, game download/setup. Wipes the app's
+  own data (Steam sign-in, app settings); game files and saves in Internal storage/OMORI stay.
+  Ask the ISAT session for the Thor first.
+- **TODO (player, 2026-12-23): camera ZOOM on L2.** Cycle 1× → 1.25× → 1.5× on L2, like R2
+  cycles fast forward (comparison board: OmoriDS has this in fixups.js). L2 is free: OMORI maps
+  gamepad button 6 to the placeholder "SIX6" (read live, 2026-12-23). ThorPad would consume
+  KEYCODE_BUTTON_L2 like R2 instead of forwarding it as bit 6. Plus an EXTRAS option.
+- **TODO: controls list.** Our own buttons are documented nowhere as a list: README only says
+  "fast forward on R2"; SELECT (backlog) only shows in the AUTO TEXT help. Ours: R2 fast
+  forward, SELECT backlog, START = B (menu/cancel), later L2 zoom. OMORI's own: L1 hangman,
+  R1 world map, X/Y as in the game.
+- **NEXT SESSION (player, 2026-12-23): split omorids.js + a test suite.** Comparison board:
+  Maintainability 3 vs their 4 (one 5k-line file). Do both together.
+- **Directories (2026-12-23).** The player submitted the app to recompa.app. Others:
+  - GAFT (andreyvelsk/GAFT): PR adding content/<slug>/index.md (frontmatter title,
+    description, date, slug, category game, project_page = our GitHub repo, tags, media).
+  - codm2000/Dual-Screen-Games: PR adding a README table row (Project 🤖 | Game | Description).
+  - aynthor-recomps/aynthor-dualscreen-recomps: no submission process, one maintainer.
+  - recompa.app extra: a recompa.json release asset + the GitHub topic "recompa" makes the
+    catalog pick up each new release by itself.
 - **IDEA (LOW PRIO, player 2026-12-23: "I do like the idea"; a shared device isn't relevant
   for them right now): profiles.** Several people on one device, each with
   their own profile: own saves, own achievements, own Steam sign-in (or none). The game files
@@ -734,8 +755,9 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
     the version on the ready screen → "install unknown apps" switch if needed → download to
     cache → check package, newer versionCode, same signer → PackageInstaller session; its
     answers come back to MainActivity (ACTION_STATUS). Quiet when offline / no release.
-  - `tools/release.sh notes.md`: signed release APK `OmoriDualSpace-v<ver>.apk` + `gh release
-    create v<ver>`; refuses with uncommitted or unpushed work.
+  - `tools/release.sh`: signed release APK `OmoriDualSpace-v<ver>.apk` + `gh release
+    create v<ver>` with the `## [<ver>]` section of CHANGELOG.md as notes (or a notes file as
+    argument); refuses with uncommitted or unpushed work or an empty section.
   - 0.6.44: the launcher no longer asks for root by itself (player): achievements without a
     Steam sign-in only go through DroidDeck from "SEND THROUGH DROIDDECK (ROOT)" on SAVES & STEAM.
   - Releases: v0.6.45 (first, 2026-12-22), v0.6.46, v0.6.49. **Checked on device:** the
@@ -784,10 +806,11 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   1. Dev builds: patch bump on every install to the Thor; never released.
   2. Regular release: when a batch of player-visible work has passed on the verify queue;
      Claude suggests it (end of such a session), the player decides. Notes cover everything
-     since the last release (from the commits).
+     since the last release, written for players in CHANGELOG.md under `## Unreleased`.
   3. Every 0.x jump (the player's milestones) always gets a release, with fuller notes.
   4. Hotfix: a bug in a released version that breaks play or setup is released right away.
-  Publish with `tools/release.sh notes.md`, only when the player says so.
+  Publish only when the player says so: rename `## Unreleased` to `## [<ver>] - <date>`, add a
+  new empty `## Unreleased`, commit + push, run `tools/release.sh`.
 
 ---
 

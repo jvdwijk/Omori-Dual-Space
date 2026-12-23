@@ -1,0 +1,16 @@
+{
+  "$schema": "https://recompa.app/schema/recompa.json",
+  "format": 1,
+  "kind": "port",
+  "name": "Omori Dual Space",
+  "game": "OMORI",
+  "original_platform": "pc",
+  "type": "source-port",
+  "upstream": "https://github.com/jvdwijk/Omori-Dual-Space",
+  "license": "MIT",
+  "description": "Runs your own copy of OMORI natively on the top screen, with a spoiler-safe companion on the bottom screen: battles by touch, a map with fog of war, quests, party and pocket. Sign in to Steam inside the app to download the game, or copy its www folder to Internal storage/OMORI.",
+  "genres": ["rpg", "adventure", "horror"],
+  "dual_screen": true,
+  "asset_pattern": "(?i)^OmoriDualSpace-v.*\\.apk$",
+  "developer": "jvdwijk"
+}
