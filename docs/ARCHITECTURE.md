@@ -197,10 +197,17 @@ The tests cover:
 - **Rooms:** when walkable tiles count as one room, separate rooms, thin strips.
 - **Widescreen:** which maps go wide, FILL or stay 4:3, night moods, and when FILL and the zoom
   step back for pictures and atmosphere.
-- **Story and battle:** counting dialogue lines ahead, emotions and their tiers.
+- **Story:** when a scene counts as a cutscene or long dialogue (lines, cutscene files, the
+  stab and wake-up events, videos), the grace period after it, and counting lines ahead.
+- **Pictures:** what counts as a full-screen picture, the battle face boxes, and how a
+  full-screen battle animation's sheets are moved for widescreen.
+- **Text:** how dialogue and quest text is cleaned for the bottom screen (names, colours,
+  control codes).
+- **Battle:** emotions and their tiers.
 
-Patches that change how the game draws or plays can only be checked in the real game, so
-those are still tested on the device.
+What the tests don't run: the patch bodies themselves. A patch wraps the game's own classes, so
+it only runs inside the real game, and the tests only check that it registers. Drawing (the
+zoom, sharp pixels, the side bars) and the Kotlin side are tested on the device.
 
 ### On the device
 
