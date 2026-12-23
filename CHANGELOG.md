@@ -15,6 +15,16 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### 4:3 rooms can fill the screen
+
+New in EXTRAS: **4:3 ROOMS: BOX / FILL** (FILL by default, with WIDESCREEN on). Big one-room maps that used to sit in the 4:3 box now fill the screen edge to edge, at exactly 3× so the pixels stay crisp. You see a little less of the room above and below you. Small rooms, buildings with several rooms, and scenes with cutscene art or room lighting stay in the 4:3 box. In these rooms L2 goes FILL → 2× → FILL.
+
+### Fixes
+
+- L2 does nothing where the zoom has to stay at 1× (cutscenes, areas with lighting such as CATTAIL FIELD). It used to show the ZOOM label anyway.
+- The 1.5× zoom is crisp now. Lines looked uneven before, like on the kitchen counter.
+- Opening OPTIONS → LOAD from the pause menu in a 4:3 room and going back showed a black screen behind the menu. The room shows again.
+
 ## [0.6.65] - 2026-12-23
 
 ### Zoom on L2

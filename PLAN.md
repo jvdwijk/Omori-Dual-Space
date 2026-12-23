@@ -125,6 +125,21 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
     Cutscenes and spooky parts (night scene, omorids.spook / mapMood, fear effects, Black
     Space...) should show the game's own framing. Today it only steps back for camera scrolls,
     pictures and videos; work out which signals mark "atmosphere" and hold the zoom there too.
+  - 0.6.66: 1.5× had rows of 2 and 4 screen px. Two causes: PIXI's mediump fragment precision
+    (10 bits on the Thor) → own PIXI.Mesh with a highp shader that snaps samples to pixel
+    centres; and OMORI's six spriteset filters at resolution 1 → they follow the renderer
+    (filterResolution). Checked: run lengths all multiples of 3.
+  - 0.6.67: OPTIONS → LOAD → back in a 4:3 room left the menu wide over a black backdrop.
+    setResolution copies the old backdrop when growing; changeScene restores the menu's size
+    (menuSize). Checked on the Thor.
+  - 0.6.68: **4:3 ROOMS: BOX / FILL** (EXTRAS, FILL default; player: "make these rooms
+    widescreen again while keeping them sharp"). omorids.mapCanFill: one room, ≥20×15, walkable
+    width ≥18, no zoom-holding picture → map built wide (omorids.fillMap) and the zoom floor is
+    1.5 (640×360 of the room, 3 screen px per game px). L2 there: FILL → 2× → FILL. A picture
+    rebuilds it to 4:3 (the map update check). Checked: CATTAIL FIELD ENTRANCE crisp, L2, menu,
+    BOX/FILL switch. Not checked: a cutscene in a FILL room, a small room staying boxed.
+  - 0.6.69: L2 does nothing while the zoom is held or off a map (player: label showed in
+    CATTAIL FIELD, held by its lighting_overlay picture). Checked with that picture shown.
 - **TODO: controls list.** Our own buttons are documented nowhere as a list: README only says
   "fast forward on R2"; SELECT (backlog) only shows in the AUTO TEXT help. Ours: R2 fast
   forward, SELECT backlog, START = B (menu/cancel), later L2 zoom. OMORI's own: L1 hangman,

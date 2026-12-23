@@ -178,9 +178,21 @@ omorids.OPTIONS = [
         tab: "extras",
         header: "WIDESCREEN:",
         labels: ["OFF", "ON"],
-        help: "Battles, open areas and their menus go wide. Rooms stay 4:3.",
+        help: "Battles, open areas and their menus go wide.",
         spacing: 100,
         def: 0,
+    },
+    // FILL (player, 2026-12-23: "is there not a way to make these rooms widescreen again while
+    // keeping them sharp?"): a 4:3 room big enough is drawn at exactly 3 screen pixels per game
+    // pixel (the 1.5× zoom on the wide canvas), 640×360 of it around the player, edge to edge.
+    {
+        key: "omoridsRooms",
+        tab: "extras",
+        header: "4:3 ROOMS:",
+        labels: ["BOX", "FILL"],
+        help: "Fill: big rooms fill the screen, cut a bit top and bottom.",
+        spacing: 100,
+        def: 1,
     },
     {
         key: "omoridsSidebars",
@@ -926,7 +938,26 @@ omorids.mapLetterboxed = () => {
 };
 // Night maps stay wide through their picture scenes (player, 2026-12-05: switching to 4:3 on the
 // stairs and back after the door scene "feels weird"); the picture gets black bars beside it.
-omorids.mapWantsWide = () => omorids.wideWanted() && (omorids.mapLetterboxed() || omorids.mapCanBeWide());
+omorids.mapWantsWide = () => omorids.wideWanted() && (omorids.mapLetterboxed() || omorids.mapCanBeWide() || omorids.mapCanFill());
+/** Pictures the L2 zoom (and FILL) steps back for: cutscene art and room lighting, drawn for the
+ *  1× view. Not the full-screen black / white fades, cards, the HUD or the fear overlay. */
+omorids.QUIET_PICTURE = /^(black_screen|white_screen)$/i;
+omorids.zoomPictureUp = () => {
+    if (typeof $gameScreen === "undefined" || !$gameScreen) return false;
+    return $gameScreen._pictures.some((p) => p && p._name && p.opacity() > 0 &&
+        !omorids.QUIET_PICTURE.test(p._name) && !omorids.CARD_PICTURE.test(p._name) &&
+        !omorids.HUD_PICTURE.test(p._name) && !omorids.FEAR_PICTURE.test(p._name));
+};
+/** 4:3 ROOMS: FILL. One room at least the 4:3 view's size (20×15 tiles) whose walkable part spans
+ *  18+ tiles: shown wide at a 1.5× zoom (omorids-zoom), 640×360 of the room. CATTAIL FIELD
+ *  ENTRANCE (map 118, 24×20) was the player's example. Small rooms, maps of several rooms and
+ *  rooms with a picture up (lighting, cutscene art) stay in the 4:3 box. */
+omorids.mapCanFill = () => {
+    if (omorids.option("omoridsRooms") !== 1) return false;
+    const c = omorids.loadMap();
+    if (!c || c.rooms || c.w < 20 || c.h < 15 || c.mainRoomW < 18) return false;
+    return !omorids.zoomPictureUp();
+};
 /** Overlay scenes that keep the size they're opened from (see 1h): the world map (R1), and the
  *  hangman (L1) unless it is about to run its all-letters "crash" (it then closes the game and
  *  moves a sprite around by Graphics' size: left at 4:3 as before). */
@@ -951,7 +982,9 @@ nwcompat.patches.push({
         // Snapshot for the next scene's backdrop, taken now (the old scene, centre-cropped when
         // the size shrinks); nwcompat's own snapForBackground is skipped once after this.
         let skipSnap = false;
-        const setResolution = (w, h) => {
+        // fromSnap: build the new backdrop from the old one (centred / centre-cropped), not from
+        // the scene on screen. Used going back to the pause menu from a scene of another size.
+        const setResolution = (w, h, fromSnap) => {
             const dx = (Graphics._width - w) / 2, dy = (Graphics._height - h) / 2;
             if ((Graphics._width > 640) !== (w > 640) && omorids.sideCurtain) {
                 try { omorids.sideCurtain(w > 640); } catch (e) {}
@@ -972,15 +1005,26 @@ nwcompat.patches.push({
             // nwcompat's menu backdrop (performance.js) is a render texture made once at boot
             // size: made anew at the new size (resizing it in place left it cut off).
             if (SceneManager._renderTexture) {
+                const old = SceneManager._renderTexture;
                 SceneManager._renderTexture = PIXI.RenderTexture.create({ width: w, height: h });
                 SceneManager._backgroundSprite = new PIXI.Sprite(SceneManager._renderTexture);
                 const scene = SceneManager._scene;
-                if (scene && Graphics._renderer && dx > 0) {
+                if (scene && Graphics._renderer && dx > 0 && !fromSnap) {
                     try {
                         const m = new PIXI.Matrix();
                         m.translate(-dx, -dy);
                         Graphics._renderer.render(scene, { renderTexture: SceneManager._renderTexture, transform: m });
                         skipSnap = true;
+                    } catch (e) {}
+                } else if (Graphics._renderer) {
+                    // Growing (the pause menu over a 4:3 room → the wide SAVE / LOAD screen), or
+                    // fromSnap: the backdrop moves along, centred. Made empty, it showed black
+                    // behind the menu after going back (player, 2026-12-23).
+                    try {
+                        const copy = new PIXI.Sprite(old);
+                        copy.position.set(-dx, -dy);
+                        Graphics._renderer.render(copy, { renderTexture: SceneManager._renderTexture });
+                        if (fromSnap) skipSnap = true;
                     } catch (e) {}
                 }
             }
@@ -1006,6 +1050,7 @@ nwcompat.patches.push({
         };
 
         let snapWrapped = false;
+        let menuSize = null;
         const changeScene = SceneManager.changeScene;
         SceneManager.changeScene = function () {
             if (!snapWrapped) {
@@ -1020,6 +1065,17 @@ nwcompat.patches.push({
             const next = this.isSceneChanging() && !this.isCurrentSceneBusy() ? this._nextScene : null;
             if (next) {
                 skipSnap = false;
+                // The size the pause menu opened at over the map. Going back to the menu from a
+                // scene of another size (OPTIONS → LOAD, wide over a 4:3 room) returns to it.
+                const from = this._scene;
+                if (from instanceof Scene_Map && omorids.keepsSize(next)) {
+                    menuSize = [Graphics._width, Graphics._height];
+                } else if (next instanceof Scene_Map) {
+                    menuSize = null;
+                } else if (menuSize && omorids.keepsSize(next) && from && !omorids.keepsSize(from) &&
+                    (Graphics._width !== menuSize[0] || Graphics._height !== menuSize[1])) {
+                    setResolution(menuSize[0], menuSize[1], true);
+                }
                 // Maps decide once their data is loaded (createDisplayObjects below).
                 if (!(next instanceof Scene_Map) && !omorids.keepsSize(next)) {
                     const wide = omorids.wideWanted() && (next instanceof Scene_Battle || next instanceof Scene_Boot ||
@@ -1167,6 +1223,9 @@ nwcompat.patches.push({
         Scene_Map.prototype.createDisplayObjects = function () {
             let wide = false;
             try { wide = omorids.mapWantsWide(); } catch (e) {}
+            // Wide only for FILL: the zoom shows it at 1.5× (omorids-zoom).
+            omorids.fillMap = false;
+            try { omorids.fillMap = wide && !omorids.mapLetterboxed() && !omorids.mapCanBeWide(); } catch (e) {}
             const w = wide ? omorids.WIDE_W : 640, h = wide ? omorids.WIDE_H : 480;
             const oldW = Graphics._width, oldH = Graphics._height;
             if (oldW !== w || oldH !== h) {
@@ -4998,9 +5057,18 @@ nwcompat.patches.push({
         });
         document.body.appendChild(label);
         let labelTimer = 0;
+        // A FILL room (4:3 ROOMS, built wide by omorids-widescreen) is never below 1.5×: there L2
+        // goes FILL → 2× → FILL.
+        const fillOn = () => !!omorids.fillMap && omorids.isWide() && SceneManager._scene instanceof Scene_Map;
+        const level = () => (fillOn() ? Math.max(1.5, LEVELS[index]) : LEVELS[index]);
         omorids.cycleZoom = () => {
+            // Not while the zoom is held at 1× (player, 2026-12-23: CATTAIL FIELD's lighting_overlay
+            // kept it at 1× but L2 still showed the label) or off a map: nothing changes, no label.
+            const scene = SceneManager._scene;
+            if (!(scene instanceof Scene_Map) || !scene._spriteset || held(scene._spriteset)) return;
             index = (index + 1) % LEVELS.length;
-            label.textContent = LABELS[index];
+            if (fillOn() && index === 1) index = 2;
+            label.textContent = fillOn() && index === 0 ? "ZOOM FILL" : LABELS[index];
             // Something in the game resets this div's z-index to 0 (seen live, 0.6.65), which puts
             // it behind the canvas.
             label.style.setProperty("z-index", "6", "important");
@@ -5009,16 +5077,13 @@ nwcompat.patches.push({
             labelTimer = setTimeout(() => { label.style.opacity = "0"; }, 1100);
             try { SoundManager.playCursor(); } catch (e) {}
         };
-        omorids.zoomLevel = () => LEVELS[index];
+        omorids.zoomLevel = level;
 
-        const QUIET_PICTURE = /^(black_screen|white_screen)$/i; // fades over the whole screen
         const held = (ss) => {
             if ($gameMap.isScrolling() || $gameMap._scrollTarget || $gameMap.camNorm === false) return true;
             if ($gameScreen.zoomScale() !== 1) return true;
             if (ss._videosContainer && ss._videosContainer.children.length) return true;
-            return $gameScreen._pictures.some((p) => p && p._name && p.opacity() > 0 &&
-                !QUIET_PICTURE.test(p._name) && !omorids.CARD_PICTURE.test(p._name) &&
-                !omorids.HUD_PICTURE.test(p._name) && !omorids.FEAR_PICTURE.test(p._name));
+            return omorids.zoomPictureUp();
         };
         /** The children of the spriteset drawn in map space, bottom to top (contiguous). */
         const mapLayers = (ss) => [ss._baseSprite, ss._reflectSurfaceSprite, ss._weather, ss._mapFogContainer].filter(Boolean);
@@ -5026,7 +5091,9 @@ nwcompat.patches.push({
         const view = { x: 0, y: 0, w: 0, h: 0 };
         // Called after the spriteset's own update: picks the zoom and the part of the 1× view to show.
         const update = (ss) => {
-            const want = held(ss) ? 1 : LEVELS[index];
+            const want = held(ss) ? 1 : level();
+            // A new map starts at its own zoom (a FILL room didn't zoom in from 1× on entering).
+            if (!ss._omoridsZoomSeen) { ss._omoridsZoomSeen = true; z = want; }
             z += (want - z) * 0.2;
             if (Math.abs(want - z) < 0.01) z = want;
             const W = Graphics.width, H = Graphics.height;
@@ -5087,6 +5154,17 @@ nwcompat.patches.push({
             rd.resize(Graphics._width, Graphics._height);
         };
 
+        // OMORI keeps six effect filters on the whole spriteset (blur, zoom blur, bloom...; read
+        // live, 0.6.66), always running. A filter draws what's under it into a texture at its own
+        // resolution, 1 by default: at renderer resolution 2 the zoomed map was drawn at 640×480
+        // there and stretched 2×, rows of 2 and 4 screen pixels again. They follow the renderer.
+        const filterResolution = (scene, ss, r) => {
+            PIXI.settings.FILTER_RESOLUTION = r;
+            for (const o of [scene, ss]) {
+                for (const f of o.filters || []) if (f && f.resolution !== r) f.resolution = r;
+            }
+        };
+
         const renderScene = SceneManager.renderScene;
         SceneManager.renderScene = function () {
             const scene = this._scene;
@@ -5096,33 +5174,70 @@ nwcompat.patches.push({
                 if (ss && ss._omoridsZoomOn) {
                     const sharp = omorids.pixelsSharp && omorids.pixelsSharp();
                     const dev = Math.max(1, Math.round(Graphics._realScale * (window.devicePixelRatio || 1)));
-                    if (sharp && !Number.isInteger(LEVELS[index])) res = dev;
+                    if (sharp && !Number.isInteger(level())) res = dev;
                     drawZoomed(ss, sharp);
                 } else if (ss && ss._omoridsZoomSprite && ss._omoridsZoomSprite.visible) {
                     ss._omoridsZoomSprite.visible = false;
                     for (const l of mapLayers(ss)) l.renderable = true;
                 }
                 setResolution(scene, res);
+                if (ss) filterResolution(scene, ss, res);
             } catch (e) {}
             return renderScene.apply(this, arguments);
         };
 
-        // The map layers at 1× into a texture, shown as one sprite scaled by z.
+        // The map layers at 1× into a texture, shown as one quad scaled by z.
+        // Own shader, not a Sprite (player, 0.6.66: "crunchy" lines at 1.5×): PIXI's fragment
+        // shaders run at mediump, 10 bits on the Thor's GPU (read live), so a texture coordinate
+        // across a 640-960 px texture is off by up to ~0.3 px. At 3 screen pixels per game pixel
+        // the samples sit 1/6 px from a pixel's edge, so some picked the neighbour: rows of 2 and
+        // 4 screen pixels instead of 3. Here the maths is highp and SHARP snaps every sample to
+        // the centre of its game pixel.
+        const VERT = "precision highp float;\n" +
+            "attribute vec2 aVertexPosition; attribute vec2 aTextureCoord;\n" +
+            "uniform mat3 translationMatrix; uniform mat3 projectionMatrix;\n" +
+            "varying highp vec2 vUv;\n" +
+            "void main() { gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0); vUv = aTextureCoord; }";
+        const FRAG = "precision highp float;\n" +
+            "varying highp vec2 vUv; uniform sampler2D uSampler;\n" +
+            "uniform highp vec4 uFrame; uniform highp vec2 uSize; uniform float uSnap;\n" +
+            "void main() {\n" +
+            "  highp vec2 t = uFrame.xy + vUv * uFrame.zw;\n" +
+            "  if (uSnap > 0.5) t = floor(t) + 0.5;\n" +
+            "  gl_FragColor = texture2D(uSampler, t / uSize);\n" +
+            "}";
+        const makeQuad = (rt, W, H) => {
+            const geo = new PIXI.Geometry()
+                .addAttribute("aVertexPosition", [0, 0, W, 0, W, H, 0, H], 2)
+                .addAttribute("aTextureCoord", [0, 0, 1, 0, 1, 1, 0, 1], 2)
+                .addIndex([0, 1, 2, 0, 2, 3]);
+            const shader = PIXI.Shader.from(VERT, FRAG, {
+                uSampler: rt, uFrame: new Float32Array([0, 0, W, H]), uSize: new Float32Array([W, H]), uSnap: 1,
+            });
+            return new PIXI.Mesh(geo, shader);
+        };
         const drawZoomed = (ss, sharp) => {
             const W = Graphics.width, H = Graphics.height;
             const mode = sharp ? PIXI.SCALE_MODES.NEAREST : PIXI.SCALE_MODES.LINEAR;
             let rt = ss._omoridsZoomRT;
             if (!rt || rt.width !== W || rt.height !== H) {
                 if (rt) rt.destroy(true);
-                rt = ss._omoridsZoomRT = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1 });
-                const tex = new PIXI.Texture(rt.baseTexture, new PIXI.Rectangle(0, 0, W, H));
-                if (!ss._omoridsZoomSprite) {
-                    ss._omoridsZoomSprite = new PIXI.Sprite(tex);
+                rt = ss._omoridsZoomRT = PIXI.RenderTexture.create({ width: W, height: H, resolution: 1, scaleMode: mode });
+                const old = ss._omoridsZoomSprite;
+                const quad = ss._omoridsZoomSprite = makeQuad(rt, W, H);
+                if (old) {
+                    ss.addChildAt(quad, ss.children.indexOf(old));
+                    ss.removeChild(old);
+                    old.destroy();
+                } else {
                     const layers = mapLayers(ss);
-                    ss.addChildAt(ss._omoridsZoomSprite, ss.children.indexOf(layers[layers.length - 1]) + 1);
-                } else ss._omoridsZoomSprite.texture = tex;
+                    ss.addChildAt(quad, ss.children.indexOf(layers[layers.length - 1]) + 1);
+                }
             }
-            if (rt.baseTexture.scaleMode !== mode) rt.baseTexture.scaleMode = mode;
+            if (rt.baseTexture.scaleMode !== mode) {
+                rt.baseTexture.scaleMode = mode;
+                rt.baseTexture.update();
+            }
             const layers = mapLayers(ss);
             const sp = ss._omoridsZoomSprite;
             sp.visible = false;
@@ -5138,8 +5253,9 @@ nwcompat.patches.push({
                 l.renderable = false;
             }
             if (clear) rd.render(new PIXI.Container(), { renderTexture: rt, clear: true });
-            sp.texture.frame = new PIXI.Rectangle(view.x, view.y, view.w, view.h);
-            sp.scale.set(W / view.w, H / view.h);
+            const u = sp.shader.uniforms;
+            u.uFrame[0] = view.x; u.uFrame[1] = view.y; u.uFrame[2] = view.w; u.uFrame[3] = view.h;
+            u.uSnap = sharp ? 1 : 0;
             sp.visible = true;
         };
     },
