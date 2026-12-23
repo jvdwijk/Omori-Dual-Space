@@ -7,20 +7,19 @@ category: "game"
 project_page: "https://github.com/jvdwijk/Omori-Dual-Space"
 media:
   - type: "image"
-    url: "https://raw.githubusercontent.com/jvdwijk/Omori-Dual-Space/main/docs/screenshots/battle.png"
+    url: "/content/omori-dual-space/preview.webp"
   - type: "image"
-    url: "https://raw.githubusercontent.com/jvdwijk/Omori-Dual-Space/main/docs/screenshots/map.png"
+    url: "/content/omori-dual-space/map.webp"
   - type: "image"
-    url: "https://raw.githubusercontent.com/jvdwijk/Omori-Dual-Space/main/docs/screenshots/shop.png"
+    url: "/content/omori-dual-space/shop.webp"
   - type: "image"
-    url: "https://raw.githubusercontent.com/jvdwijk/Omori-Dual-Space/main/docs/screenshots/deeds.png"
+    url: "/content/omori-dual-space/deeds.webp"
 tags:
+  - rpg maker
   - rpg
-  - android
-  - dual screen
-  - companion
-  - steam
   - touch controls
+  - map
+  - achievements
 ---
 
 ## Description
@@ -36,10 +35,10 @@ Heads up:
 ## Features
 
 - **Top screen: the game.**
-  - Selective widescreen: battles, big open maps, the title and save screens fill the screen; rooms drawn for 4:3 stay 4:3, with sidebars (a blur of the game, a pattern per world, or black) and an optional clock and battery.
+  - Selective widescreen: battles, big open maps, the title and save screens fill the screen; big rooms drawn for 4:3 can fill it too (a sharp 3×, a little cut off top and bottom), and small rooms stay 4:3, with sidebars (a blur of the game, a pattern per world, or black) and an optional clock and battery.
   - Sharp pixels: exactly 2× on the Thor, every game pixel a crisp block (or a softer SMOOTH look).
   - Touch: tap menus, dialogue, the title screen and the save list.
-  - Fast forward on R2, auto text, rumble, 20 save slots, and a dialogue backlog on SELECT.
+  - Camera zoom on L2 (1×, 1.5×, 2×, pixels stay sharp), fast forward on R2, auto text, rumble, 20 save slots, and a dialogue backlog on SELECT.
   - All extras are switched on or off in the game's own OPTIONS menu (EXTRAS tab).
 - **Bottom screen: the companion.**
   - Battles by touch: commands, skill / snack / toy lists, targets and follow-ups, with emotion matchups, turn order and the emotion chart.
@@ -68,5 +67,5 @@ Without Steam sign-in: copy the game's `www` folder to `Internal storage/OMORI/w
 
 ## Tips
 
-- Controls: A confirms, B or START opens the menu and cancels, R2 toggles fast forward, SELECT opens the dialogue backlog.
+- Controls: A confirms, B or START opens the menu and cancels, L2 zooms the map, R2 toggles fast forward, SELECT opens the dialogue backlog.
 - Turn extras on or off under OPTIONS → EXTRAS in the game.

@@ -11,11 +11,13 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -45,11 +47,24 @@ class DownloadService : Service() {
             watching = true
             acquireLocks()
             scope.launch {
-                // Whole percents and 0.1 MB/s steps: enough for the shade, not 4 updates a second.
+                // Whole percents and 0.1 MB/s steps, and at most one update a second within a phase:
+                // at ~12 MB/s the steps alone came faster than Android's 5 a second, and it dropped
+                // updates ("Package enqueue rate is 5.0. Shedding", fresh-install test 2026-12-23).
+                // A newer value cancels a waiting one (collectLatest), so the latest is shown.
+                var lastPost = 0L
+                var lastPhase: GameDownload.Phase? = null
                 GameDownload.state.map { Triple(it.phase, it.percent.toInt(), it.speed / 100_000) to it.message }
                     .distinctUntilChanged().collectLatest {
-                        val s = GameDownload.state.value
+                        var s = GameDownload.state.value
                         if (!s.running) { finish(); return@collectLatest }
+                        val wait = NOTIFY_EVERY_MS - (SystemClock.elapsedRealtime() - lastPost)
+                        if (s.phase == lastPhase && wait > 0) {
+                            delay(wait)
+                            s = GameDownload.state.value
+                            if (!s.running) { finish(); return@collectLatest }
+                        }
+                        lastPost = SystemClock.elapsedRealtime()
+                        lastPhase = s.phase
                         getSystemService(NotificationManager::class.java).notify(ID, build(s))
                     }
             }
@@ -127,6 +142,7 @@ class DownloadService : Service() {
         private const val CHANNEL = "downloads"
         private const val ID = 1
         private const val ID_END = 2
+        private const val NOTIFY_EVERY_MS = 1000L
         private const val ACTION_PAUSE = "com.omorids.companion.PAUSE_DOWNLOAD"
 
         fun start(context: Context) {

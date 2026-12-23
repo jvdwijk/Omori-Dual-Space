@@ -15,6 +15,15 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### Zoom respects the game's atmosphere
+
+The L2 zoom now also steps back to 1× during cutscenes, the night scene, OMORI alone at night and fear effects, so these moments keep the game's own framing. Big 4:3 rooms that fill the screen go back to their 4:3 box for them, then fill again afterwards. L2 does nothing meanwhile.
+
+### Fixes
+
+- A new install shows controller button prompts (A CONFIRM / B CANCEL) from the start, not keyboard keys. You can still switch it under OPTIONS → GENERAL → GAME INPUT TYPE.
+- The download notification no longer misses updates on a fast connection.
+
 ## [0.6.69] - 2026-12-23
 
 ### 4:3 rooms can fill the screen

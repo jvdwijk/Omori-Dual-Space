@@ -379,11 +379,16 @@ nwcompat.patches.push({
                 const i = config ? config[o.key] : undefined;
                 this[o.key] = i >= 0 && i < o.labels.length ? i : o.def;
             }
+            // OMORI's own gamepadTips (controller button prompts) is off in a new config: a fresh
+            // install showed Z CONFIRM / X CANCEL on the Thor (fresh-install test, 2026-12-23).
+            // On here unless the player's config says otherwise.
+            if (!config || config.gamepadTips === undefined) this.gamepadTips = true;
         };
         const restoreDefaults = ConfigManager.restoreDefaultConfig;
         ConfigManager.restoreDefaultConfig = function () {
             restoreDefaults.apply(this, arguments);
             for (const o of omorids.OPTIONS) this[o.key] = o.def;
+            this.gamepadTips = true;
         };
 
         // EXTRAS: a copy of the GENERAL window with only our entries (GENERAL is the game's own
@@ -956,7 +961,7 @@ omorids.mapCanFill = () => {
     if (omorids.option("omoridsRooms") !== 1) return false;
     const c = omorids.loadMap();
     if (!c || c.rooms || c.w < 20 || c.h < 15 || c.mainRoomW < 18) return false;
-    return !omorids.zoomPictureUp();
+    return !omorids.zoomPictureUp() && !omorids.atmosphere();
 };
 /** Overlay scenes that keep the size they're opened from (see 1h): the world map (R1), and the
  *  hangman (L1) unless it is about to run its all-letters "crash" (it then closes the game and
@@ -4280,6 +4285,21 @@ omorids.storyKind = () => {
     omorids.storyEndedAt = 0;
     return 0;
 };
+/** The game is building atmosphere (player, 2026-12-23: "when the game is trying to build
+ *  atmosphere (cutscenes, spooky parts, etc) we might want to put the zoom level back to
+ *  default"): a cutscene (storyKind 1: story lines, scenes told in pictures, videos, STAB /
+ *  wake scenes; the 2nd screen's quiet logo goes by the same), the night scene and FEAR OF
+ *  HEIGHTS (mapMood), OMORI alone at night (spook), or a fear effect over the map. The L2 zoom
+ *  steps back to 1× and a FILL room goes back to its 4:3 box meanwhile. */
+omorids.atmosphere = () => {
+    try {
+        if (omorids.storyKind() === 1) return true;
+        if (omorids.mapMood() || omorids.spook()) return true;
+        return $gameScreen._pictures.some((p) => p && p._name && p.opacity() > 0 && omorids.FEAR_PICTURE.test(p._name));
+    } catch (e) {
+        return false;
+    }
+};
 /** What the 2nd screen shows for it, after the options: 0 normal, 1 logo, 2 dialogue. */
 omorids.storyView = (kind) => {
     if (kind === 1) return [1, 2, 0][omorids.option("omoridsStoryScenes")];
@@ -5036,7 +5056,8 @@ nwcompat.patches.push({
 // What zooms: the map layers (_baseSprite: tiles and characters; reflections, weather, fog) and
 // the darkness around the player in dark rooms (moved to match). What doesn't: pictures, videos,
 // windows, text boxes. Back to 1× by itself while the camera isn't on the player (event scrolls,
-// screen zoom) or a picture is up (cutscene art and room lighting are drawn for the 1× view).
+// screen zoom), a picture is up (cutscene art and room lighting are drawn for the 1× view), or
+// the game builds atmosphere (omorids.atmosphere: cutscenes, the night scene, fear effects).
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -5083,7 +5104,7 @@ nwcompat.patches.push({
             if ($gameMap.isScrolling() || $gameMap._scrollTarget || $gameMap.camNorm === false) return true;
             if ($gameScreen.zoomScale() !== 1) return true;
             if (ss._videosContainer && ss._videosContainer.children.length) return true;
-            return omorids.zoomPictureUp();
+            return omorids.zoomPictureUp() || omorids.atmosphere();
         };
         /** The children of the spriteset drawn in map space, bottom to top (contiguous). */
         const mapLayers = (ss) => [ss._baseSprite, ss._reflectSurfaceSprite, ss._weather, ss._mapFogContainer].filter(Boolean);
