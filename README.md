@@ -69,6 +69,18 @@ open the app. It gets the game's key from Steam anonymously, with no account nee
 fully offline, pick `Steam/appcache/appinfo.vdf` from a PC that has OMORI installed under
 **ADVANCED** instead.
 
+## Controls
+
+| Button | What it does |
+|---|---|
+| A | Confirm, talk, advance text |
+| B or START | Cancel; open and close the menu |
+| R2 | Fast forward on / off (set the speed in OPTIONS → EXTRAS) |
+| SELECT | Dialogue backlog on the bottom screen |
+| D-pad, X, Y, L1, R1 | As in OMORI on PC with a controller |
+| Touch, top screen | Menus, dialogue, the title and save screens (OPTIONS → EXTRAS → TOUCH) |
+| Touch, bottom screen | The companion: battle commands, tabs, snacks, gear |
+
 ## Building from source
 You need JDK 17 and the Android SDK.
 
@@ -101,7 +113,8 @@ Cloned without `--recursive`? Run `git submodule update --init` to fetch `vendor
 ### Updates
 - **No update shows.** The start screen checks when you open it, at most once a minute,
   and needs internet. The newest version is always on the
-  [Releases](https://github.com/jvdwijk/Omori-Dual-Space/releases) page.
+  [Releases](https://github.com/jvdwijk/Omori-Dual-Space/releases) page; what changed in
+  each version is in [CHANGELOG.md](CHANGELOG.md).
 - **Android asks about "Install unknown apps".** Switch it on for Omori Dual Space, go
   back and tap UPDATE again.
 - **"signed with a different key"** Your copy was built somewhere else. Uninstall Omori

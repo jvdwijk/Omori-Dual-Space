@@ -1,0 +1,64 @@
+# Changelog
+
+What changed in each release of Omori Dual Space. New versions show up in the app on the
+start screen as **UPDATE TO V…**; the APKs are on the
+[Releases](https://github.com/jvdwijk/Omori-Dual-Space/releases) page.
+
+<!--
+How releases use this file (tools/release.sh):
+- Write player-facing notes under "## Unreleased" as work is verified.
+- To release: rename "## Unreleased" to "## [x.y.z] - YYYY-MM-DD" (x.y.z = versionName in
+  App/app/build.gradle.kts), add a fresh empty "## Unreleased" above it, commit, push, then
+  run tools/release.sh. The script publishes that version's section as the release notes.
+- Headings inside a version use "###".
+-->
+
+## Unreleased
+
+## [0.6.64] - 2026-12-23
+
+### Sharp pixels
+
+New setting: **OPTIONS → EXTRAS → PIXELS** (SHARP by default).
+
+- **SHARP:** every game pixel shows as a crisp block at exactly 2× size. Wide areas fill the screen; 4:3 rooms are a little smaller, with thin bars above and below.
+- **SMOOTH:** the softer look from earlier versions. It now fits the screen exactly instead of being one pixel too wide.
+
+The change applies right away, no restart needed. If you picked a PIXELS setting in an earlier build, the app keeps your choice.
+
+### Steam sign-out
+
+**SIGN OUT** (on SAVES & STEAM) now also deletes the saved achievement list, so nothing of the account stays behind. DEEDS then shows the offline list until you sign in again.
+
+## [0.6.62] - 2026-12-22
+
+### Touch controls
+
+New setting: **OPTIONS → EXTRAS → TOUCH** (on by default). Tap the top screen to play the menus without a controller.
+
+- **Menus:** tap an entry to point at it, tap it again to open it. Tap empty space to go back one step. Tap a panel that's showing (like the AUDIO settings under the AUDIO tab) to open it.
+- **Dialogue:** tap to move the text on, tap a choice to pick it.
+- **Title screen:** NEW GAME, CONTINUE, OPTIONS and DEEDS take taps.
+- **Saves:** swipe through the save list, tap a file, tap it again to load or save.
+- **Party:** tap a portrait to pick a party member (EQUIP, SKILLS, POCKET, TAG).
+- **Options:** slide the AUDIO volume bars, tap a value (like FAST or WALK) to set it.
+- **Battle:** tapping enemies and friends to target works as before.
+
+Tapping the map doesn't walk, and two fingers no longer zoom the screen or open the menu.
+
+## [0.6.49] - 2026-12-22
+
+- New versions now show in the version line under DUAL SPACE: "UPDATE TO V… ›" in green. PLAY stays the main button.
+- The start screen checks for updates again each time you come back to it, not only when the app starts.
+
+## [0.6.46] - 2026-12-22
+
+- The update notice on the start screen is now a small line under PLAY ("v… is out · size" with an UPDATE button), so PLAY stays the main button.
+
+## [0.6.45] - 2026-12-22
+
+The first release of Omori Dual Space.
+
+**Install:** download `OmoriDualSpace-v0.6.45.apk` from the release on your AYN Thor and open it. You need your own copy of OMORI on Steam; see the [README](https://github.com/jvdwijk/Omori-Dual-Space#readme).
+
+**From now on:** new versions show up on the start screen as **UPDATE TO V…**.

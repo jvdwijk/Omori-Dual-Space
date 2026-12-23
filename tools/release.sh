@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build a signed release APK and publish it as a GitHub release (tag v<versionName>), which the
 # in-app updater (Updater.kt) then offers. Run from anywhere:
-#   tools/release.sh notes.md      # release notes from a file
+#   tools/release.sh               # notes = the "## [<versionName>]" section of CHANGELOG.md
+#   tools/release.sh notes.md      # notes from another file instead
 # Needs: App/keystore.properties (release key, not in git), gh signed in, a clean tree that's pushed.
 set -euo pipefail
 cd "$(dirname "$0")/../App"
@@ -12,10 +13,24 @@ git fetch -q origin
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "main isn't pushed (or is behind)"; exit 1; }
 
 v=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
-notes="${1:?release notes file}"
-./gradlew.bat assembleRelease -q
+
 mkdir -p build
+if [ $# -ge 1 ]; then
+  notes="$1"
+else
+  # Lines after "## [<v>]" up to the next "## " heading, outer blank lines trimmed.
+  notes="build/notes-v$v.md"
+  awk -v head="## [$v]" '
+    index($0, head) == 1 { on = 1; next }
+    on && /^## / { exit }
+    on { print }
+  ' ../CHANGELOG.md | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}' > "$notes"
+  [ -s "$notes" ] || { echo "CHANGELOG.md has no notes under \"## [$v]\": rename \"## Unreleased\" to \"## [$v] - $(date +%F)\" first"; exit 1; }
+fi
+
+./gradlew.bat assembleRelease -q
 apk="build/OmoriDualSpace-v$v.apk"
 cp app/build/outputs/apk/release/app-release.apk "$apk"
-gh release create "v$v" "$apk" --repo jvdwijk/Omori-Dual-Space --target main --title "v$v" --notes-file "$notes"
+# recompa.json (repo root): the recompa.app catalog reads it from each release.
+gh release create "v$v" "$apk" ../recompa.json --repo jvdwijk/Omori-Dual-Space --target main --title "v$v" --notes-file "$notes"
 echo "Released v$v"
