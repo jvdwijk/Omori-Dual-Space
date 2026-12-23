@@ -1,5 +1,7 @@
 # Omori Dual Space
 
+[![Tests](https://github.com/jvdwijk/Omori-Dual-Space/actions/workflows/tests.yml/badge.svg)](https://github.com/jvdwijk/Omori-Dual-Space/actions/workflows/tests.yml)
+
 Play **OMORI** on a dual-screen Android handheld, with a companion on the second screen.
 Built for, and tested on, the **AYN Thor**.
 
