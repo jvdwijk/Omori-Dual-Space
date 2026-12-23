@@ -15,6 +15,8 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+## [0.6.69] - 2026-12-23
+
 ### 4:3 rooms can fill the screen
 
 New in EXTRAS: **4:3 ROOMS: BOX / FILL** (FILL by default, with WIDESCREEN on). Big one-room maps that used to sit in the 4:3 box now fill the screen edge to edge, at exactly 3× so the pixels stay crisp. You see a little less of the room above and below you. Small rooms, buildings with several rooms, and scenes with cutscene art or room lighting stay in the 4:3 box. In these rooms L2 goes FILL → 2× → FILL.
