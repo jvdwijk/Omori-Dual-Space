@@ -15,6 +15,8 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+## [0.6.65] - 2026-12-23
+
 ### Zoom on L2
 
 Press **L2** while walking to zoom the map: 1×, 1.5×, 2× and back. Pixels stay crisp at every step, and text boxes and menus keep their normal size. The view follows you and never shows past the edge of the map. In cutscenes the zoom steps back to 1× by itself. Like fast forward, it starts at 1× every time you open the game.

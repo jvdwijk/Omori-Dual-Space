@@ -121,6 +121,10 @@ screen; the companion is a Compose `Presentation` on the bottom screen.
   Checked on the Thor: 1.5× crisp 3×3 blocks, 2× crisp, menu over zoom and back, text box
   sharp at resolution 2, label. Not checked: a dark room, a 4:3 room, a cutscene scroll,
   performance over a longer walk.
+  - **TO LOOK AT (player, 2026-12-23): zoom back to 1× where the game builds atmosphere.**
+    Cutscenes and spooky parts (night scene, omorids.spook / mapMood, fear effects, Black
+    Space...) should show the game's own framing. Today it only steps back for camera scrolls,
+    pictures and videos; work out which signals mark "atmosphere" and hold the zoom there too.
 - **TODO: controls list.** Our own buttons are documented nowhere as a list: README only says
   "fast forward on R2"; SELECT (backlog) only shows in the AUTO TEXT help. Ours: R2 fast
   forward, SELECT backlog, START = B (menu/cancel), later L2 zoom. OMORI's own: L1 hangman,
