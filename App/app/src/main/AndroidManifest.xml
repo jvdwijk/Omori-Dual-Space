@@ -25,6 +25,8 @@
          folder, which lists installed games and leaves out other apps). isGame is the
          older flag (FLAG_IS_GAME), still read by some launchers. -->
     <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:name=".OmoriApp"
         android:label="@string/app_name"
         android:appCategory="game"
