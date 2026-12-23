@@ -192,7 +192,7 @@ class GameActivity : ComponentActivity() {
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
         // Is the companion's BATTLE page on screen? If not, the game shows its own battle
-        // buttons on the top screen again (omorids.js 3b3).
+        // buttons on the top screen again (omorids/12-battle-commands.js).
         val onBattleVisible: (Boolean) -> Unit = { v ->
             webView?.evaluateJavascript("window.omorids && omorids.setCompanionBattleVisible && omorids.setCompanionBattleVisible($v)", null)
         }
@@ -231,7 +231,7 @@ class GameActivity : ComponentActivity() {
         v.vibrate(android.os.VibrationEffect.createOneShot(ms.toLong(), amp), rumbleAttrs)
     }
 
-    /** Sidebar clock (omorids.js 1c): battery % + charging, and the system's 12/24 h choice. */
+    /** Sidebar clock (omorids/03-sidebars.js): battery % + charging, and the system's 12/24 h choice. */
     private fun sidebarInfo(): String {
         val bm = getSystemService(android.os.BatteryManager::class.java)
         val pct = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1

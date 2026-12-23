@@ -148,7 +148,7 @@ object GameSetup {
 
     /**
      * The game's atlas table (data/Atlas.PLUTO, YAML: per image `atlasName`, `rect`,
-     * `sourceRect`) in the same JSON shape the page sends while playing (omorids.js →
+     * `sourceRect`) in the same JSON shape the page sends while playing (omorids/17-state-push.js →
      * GameAssets.setAtlas), so the title logo can be drawn before the game runs.
      */
     fun atlasJson(gameDir: String, key: String): String? {

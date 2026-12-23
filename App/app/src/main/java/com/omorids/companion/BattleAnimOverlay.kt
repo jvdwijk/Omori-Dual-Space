@@ -28,7 +28,7 @@ private const val STAGE_W = 640f
 private const val STAGE_H = 480f
 
 /**
- * Plays a mirrored RPG Maker battle animation (RELEASE ENERGY's hits, omorids.js 3m) over the
+ * Plays a mirrored RPG Maker battle animation (RELEASE ENERGY's hits, omorids/15-battle-visuals.js) over the
  * battle screen: the same cells from the player's img/animations sheets, at the game's rate and
  * speed, without its screen flashes. Each playback is a little different from the top screen
  * (player's wish): a random flip, a small shift, tilt and size change. Gone when it ends.
@@ -66,7 +66,7 @@ fun BattleAnimOverlay(anim: BattleAnim, onCard: Boolean = false) {
         if (gameFrame < 0) return@Canvas
         val fi = floor(gameFrame / anim.rate).toInt()
         val mirror = anim.mirror xor look.flip
-        // On a target card (omorids.js 3p): centred on the card, sized so a 192-px cell about
+        // On a target card (omorids/15-battle-visuals.js): centred on the card, sized so a 192-px cell about
         // fills it, head / centre / feet like the game; no random shift, only flip and tilt.
         // Otherwise on the 640×480 stage fitted to the screen.
         val tx: Float

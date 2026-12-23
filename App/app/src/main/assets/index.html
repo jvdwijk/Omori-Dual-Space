@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Based on vendor/nwcompat/index.html (MIT). Changes: omorids.js after bundle.js; zoom off. -->
+<!-- Based on vendor/nwcompat/index.html (MIT). Changes: our patches (omorids/) after bundle.js; zoom off. -->
 <html>
     <head>
         <meta charset="UTF-8" />
@@ -19,7 +19,27 @@
 
         <script type="text/javascript" src="nwcompat.js"></script>
         <script type="text/javascript" src="bundle.js"></script>
-        <script type="text/javascript" src="omorids.js"></script>
+        <!-- Our patches (omorids/), in this order: later parts use earlier ones. -->
+        <script type="text/javascript" src="omorids/01-input.js"></script>
+        <script type="text/javascript" src="omorids/02-options.js"></script>
+        <script type="text/javascript" src="omorids/03-sidebars.js"></script>
+        <script type="text/javascript" src="omorids/04-widescreen.js"></script>
+        <script type="text/javascript" src="omorids/05-system.js"></script>
+        <script type="text/javascript" src="omorids/06-state.js"></script>
+        <script type="text/javascript" src="omorids/07-map.js"></script>
+        <script type="text/javascript" src="omorids/08-quests.js"></script>
+        <script type="text/javascript" src="omorids/09-auto-text.js"></script>
+        <script type="text/javascript" src="omorids/10-mood.js"></script>
+        <script type="text/javascript" src="omorids/11-journal.js"></script>
+        <script type="text/javascript" src="omorids/12-battle-commands.js"></script>
+        <script type="text/javascript" src="omorids/13-touch.js"></script>
+        <script type="text/javascript" src="omorids/14-party.js"></script>
+        <script type="text/javascript" src="omorids/15-battle-visuals.js"></script>
+        <script type="text/javascript" src="omorids/16-story.js"></script>
+        <script type="text/javascript" src="omorids/17-state-push.js"></script>
+        <script type="text/javascript" src="omorids/18-achievements.js"></script>
+        <script type="text/javascript" src="omorids/19-touch-title.js"></script>
+        <script type="text/javascript" src="omorids/20-pixels-zoom.js"></script>
 
         <script type="text/javascript" src="js/libs/fpsmeter.js"></script>
         <script type="text/javascript" src="js/libs/lz-string.js"></script>

@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * OMORI's achievement list for the game's ACHIEVEMENTS screen (omorids.js 3n). Names,
+ * OMORI's achievement list for the game's ACHIEVEMENTS screen (omorids/18-achievements.js). Names,
  * descriptions, hidden flags and icon names come from Steam's own schema, cached by
  * [SteamAccount] in the app's private storage (nothing ships with the app). Unlock state =
  * Steam's unlock times + what OMORI unlocked in this app (save/nwcompat.json).

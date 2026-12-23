@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 private const val LINGER_FRAMES = 18f
 
 /**
- * Attack and skill effects (omorids.js 3p): every battle animation the game plays on a battler
+ * Attack and skill effects (omorids/15-battle-visuals.js): every battle animation the game plays on a battler
  * also plays here, on a small card with that foe's sprite or that friend's face. Hits on several
  * targets at once (a group attack) show side by side, at most four. A card goes once its
  * animation is over.

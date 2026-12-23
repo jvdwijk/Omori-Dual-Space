@@ -44,11 +44,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** The deed selected in the title screen's DEEDS panel (omorids.js 3n), shown large here. */
+/** The deed selected in the title screen's DEEDS panel (omorids/18-achievements.js), shown large here. */
 data class Deed(val name: String, val desc: String, val icon: String, val status: String, val unlocked: Boolean)
 
 /**
- * A deed the game just unlocked (omorids.js 3n). [steam]: 0 = goes to Steam when the player is
+ * A deed the game just unlocked (omorids/18-achievements.js). [steam]: 0 = goes to Steam when the player is
  * back on the setup screen, 1 = already on the Steam account, 2 = not signed in to Steam.
  */
 data class DeedUnlock(val seq: Int, val name: String, val desc: String, val icon: String, val steam: Int)

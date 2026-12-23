@@ -21,7 +21,7 @@ import java.io.FileInputStream
  * Settings and the serving scheme follow fifomori/android's OmoWebView (MIT).
  *
  * Requests to http://game/<path> are answered from APK assets first (our index.html,
- * nwcompat, omorids.js, js/main.js), otherwise from the game folder.
+ * nwcompat, our omorids/ patches, js/main.js), otherwise from the game folder.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 class GameWebView(

@@ -11,6 +11,9 @@ cd "$(dirname "$0")/../App"
 [ -z "$(git status --porcelain)" ] || { echo "Uncommitted changes: commit first"; exit 1; }
 git fetch -q origin
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "main isn't pushed (or is behind)"; exit 1; }
+if ! tests=$(cd .. && node --test test/*.test.js 2>&1); then
+  echo "$tests" | tail -40; echo "Tests fail: fix them before releasing"; exit 1
+fi
 
 v=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
 

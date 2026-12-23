@@ -1,0 +1,230 @@
+// Omori Dual Space patches, part 7 of 20: Area map with fog of war, rooms.
+// index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
+
+// 3. Traveling screen data.
+//
+// 3a. Area map with fog of war. Walkability comes from the game's own $gameMap.isPassable
+//     (works with OMORI's Tiled collision maps). Only tiles that have been on screen are
+//     revealed, so secret paths aren't spoiled. "Seen" is stored per map inside
+//     $gameSystem, i.e. in the player's own save file (the desktop game ignores it).
+omorids.SEEN_KEY = "_omoridsSeen";
+omorids.mapCache = { id: 0, w: 0, h: 0, passable: null, seen: null, dirty: false, lastPush: 0, rooms: null, roomBoxes: [], room: -1 };
+
+/**
+ * True while the map data can be trusted to belong to $gameMap.mapId(). During a transfer
+ * Scene_Map has already loaded the NEW $dataMap while mapId() still names the old map, so
+ * width/height/passability are the new map's: reading then wrote a blank fog grid of the new
+ * size over the old map's entry (player, 2026-12-04: "maps reset between days").
+ */
+omorids.mapReady = () =>
+    SceneManager._scene instanceof Scene_Map && !$gamePlayer.isTransferring() &&
+    DataManager.isMapLoaded() && !!$dataMap;
+
+omorids.loadMap = () => {
+    const c = omorids.mapCache;
+    const id = $gameMap.mapId();
+    if (!omorids.mapReady()) return c.id === id ? c : null;
+    const w = $gameMap.width();
+    const h = $gameMap.height();
+    if (c.id === id && c.w === w && c.h === h) return c;
+    c.id = id; c.w = w; c.h = h;
+    c.passable = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            if ([2, 4, 6, 8].some((d) => $gameMap.isPassable(x, y, d))) c.passable[y * w + x] = 1;
+        }
+    }
+    const all = $gameSystem[omorids.SEEN_KEY] || ($gameSystem[omorids.SEEN_KEY] = {});
+    const stored = all[id];
+    c.seen = new Uint8Array(w * h);
+    if (typeof stored === "string" && stored.length === w * h) {
+        for (let i = 0; i < stored.length; i++) c.seen[i] = stored.charCodeAt(i) === 49 ? 1 : 0;
+    }
+    omorids.updateFull(c);
+    omorids.findRooms(c);
+    c.room = -1;
+    c.passY = undefined; // walkable y range, for the stairs depth (3o)
+    c.dirty = true;
+    return c;
+};
+
+// Rooms: some maps put every room of a building side by side in empty space (PLAYER'S HOME
+// (NIGHT), map 78: 8 rooms on 90x80). Walkable tiles within ROOM_GAP of each other form one
+// room; a map with 2+ rooms shows only the room the player is in (player, 2026-12-04). Open
+// maps checked live come out as one room (FOREST PLAYGROUND, PATH TO BASIL I/II, ORANGE OASIS,
+// and four big open maps later in the game).
+omorids.ROOM_GAP = 3;
+omorids.ROOM_MARGIN = 2;
+omorids.ROOM_MIN = 20;
+omorids.ROOM_SIDE = 4;
+omorids.findRooms = (c) => {
+    const w = c.w, h = c.h, R = omorids.ROOM_GAP;
+    const lab = new Int16Array(w * h).fill(-1);
+    const boxes = [];
+    const raw = []; // walkable extent per room, without the margin
+    for (let i = 0; i < w * h; i++) {
+        if (!c.passable[i] || lab[i] >= 0) continue;
+        const n = boxes.length;
+        const b = [w, h, 0, 0];
+        const q = [i];
+        lab[i] = n;
+        while (q.length) {
+            const j = q.pop();
+            const x = j % w, y = (j / w) | 0;
+            if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
+            for (let yy = Math.max(0, y - R); yy <= Math.min(h - 1, y + R); yy++) {
+                for (let xx = Math.max(0, x - R); xx <= Math.min(w - 1, x + R); xx++) {
+                    const k = yy * w + xx;
+                    if (c.passable[k] && lab[k] < 0) { lab[k] = n; q.push(k); }
+                }
+            }
+        }
+        const m = omorids.ROOM_MARGIN;
+        raw.push(b);
+        boxes.push([Math.max(0, b[0] - m), Math.max(0, b[1] - m), Math.min(w - 1, b[2] + m), Math.min(h - 1, b[3] + m)]);
+    }
+    // Only real rooms count: PINWHEEL FOREST EAST (map 99, 87x50) has an 11-tile strip cut off
+    // at its left edge next to the open forest (1035 tiles), which made it "2 rooms" and kept it
+    // 4:3 (player, 2026-12-05). A map with at most one room of ROOM_MIN+ tiles is one open map.
+    // Thin strips don't count either, however long: CATTAIL FIELD (map 119, 99x55) has its whole
+    // bottom row walkable, cut off by tall grass, 99 tiles in one line (player, 2026-12-06). A room
+    // needs ROOM_SIDE+ tiles both ways.
+    const size = new Array(boxes.length).fill(0);
+    for (let i = 0; i < w * h; i++) if (lab[i] >= 0) size[lab[i]]++;
+    const S = omorids.ROOM_SIDE;
+    const real = size.filter((n, r) => n >= omorids.ROOM_MIN &&
+        raw[r][2] - raw[r][0] + 1 >= S && raw[r][3] - raw[r][1] + 1 >= S).length;
+    c.rooms = real > 1 ? lab : null;
+    c.roomBoxes = boxes;
+    // Walkable width of the biggest piece (mapCanBeWide: maps a tile or two short of the wide view).
+    let big = -1;
+    size.forEach((n, r) => { if (big < 0 || n > size[big]) big = r; });
+    c.mainRoomW = big < 0 ? 0 : raw[big][2] - raw[big][0] + 1;
+};
+
+/** The room the player is in (nearest walkable tile's room if standing elsewhere), -1 = whole map. */
+omorids.playerRoom = (c) => {
+    if (!c.rooms) return -1;
+    const px = $gamePlayer.x, py = $gamePlayer.y;
+    for (let r = 0; r <= 4; r++) {
+        for (let y = py - r; y <= py + r; y++) {
+            for (let x = px - r; x <= px + r; x++) {
+                if (x < 0 || y < 0 || x >= c.w || y >= c.h) continue;
+                const l = c.rooms[y * c.w + x];
+                if (l >= 0) return l;
+            }
+        }
+    }
+    return c.room; // between rooms (a transfer animation): keep the last one
+};
+
+/** [x0, y0, x1, y1] of what the 2nd screen shows: the player's room, or the whole map. */
+omorids.viewBox = (c) => (c.room >= 0 && c.roomBoxes[c.room]) || [0, 0, c.w - 1, c.h - 1];
+
+// Once almost every walkable tile has been seen, reveal the rest (wall/void corners the
+// camera never reaches; FOREST PLAYGROUND: 782/782 walkable seen but only 86% of all tiles).
+// Display only: the stored "seen" string stays the truth.
+omorids.AUTO_REVEAL = 0.95;
+omorids.updateFull = (c) => {
+    let walk = 0, seen = 0;
+    for (let i = 0; i < c.seen.length; i++) {
+        if (c.passable[i]) { walk++; seen += c.seen[i]; }
+    }
+    c.full = walk > 0 && seen >= walk * omorids.AUTO_REVEAL;
+};
+omorids.isSeen = (c, i) => c.full || c.seen[i] === 1;
+
+/** Reveal what's on screen right now. */
+omorids.revealScreen = (c) => {
+    if (!omorids.mapReady()) return;
+    const x0 = Math.max(0, Math.floor($gameMap.displayX()));
+    const y0 = Math.max(0, Math.floor($gameMap.displayY()));
+    const x1 = Math.min(c.w, x0 + Math.ceil($gameMap.screenTileX()) + 1);
+    const y1 = Math.min(c.h, y0 + Math.ceil($gameMap.screenTileY()) + 1);
+    let changed = false;
+    for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+            const i = y * c.w + x;
+            if (!c.seen[i]) { c.seen[i] = 1; changed = true; }
+        }
+    }
+    if (changed) {
+        let s = "";
+        for (let i = 0; i < c.seen.length; i++) s += c.seen[i] ? "1" : "0";
+        $gameSystem[omorids.SEEN_KEY][c.id] = s;
+        omorids.updateFull(c);
+        c.dirty = true;
+    }
+};
+
+/** Rows: ' ' = not seen yet, '#' = blocked, '.' = walkable. Pushed only when it changes. */
+omorids.pushMapIfChanged = () => {
+    const c = omorids.loadMap();
+    if (!c) return;
+    omorids.revealScreen(c);
+    if (omorids.mapReady()) {
+        const room = omorids.playerRoom(c);
+        if (room !== c.room) { c.room = room; c.dirty = true; c.lastPush = 0; }
+    }
+    const now = performance.now();
+    if (!c.dirty || now - c.lastPush < 500) return;
+    c.dirty = false;
+    c.lastPush = now;
+    const [x0, y0, x1, y1] = omorids.viewBox(c);
+    const rows = [];
+    for (let y = y0; y <= y1; y++) {
+        let r = "";
+        for (let x = x0; x <= x1; x++) {
+            const i = y * c.w + x;
+            r += !omorids.isSeen(c, i) ? " " : c.passable[i] ? "." : "#";
+        }
+        rows.push(r);
+    }
+    omoridsNative.pushMap(JSON.stringify({
+        id: c.id, room: c.room, name: omorids.mapTitle(), w: x1 - x0 + 1, h: y1 - y0 + 1, rows: rows,
+    }));
+};
+
+/**
+ * What kind of map marker an event is, or null for none. OMORI's own naming conventions
+ * (checked on FOREST PLAYGROUND): exits are invisible "MAP TELEPORT" events (they move the
+ * player via plugin commands, not code 201), the save spot is "Picnic Save", shops are
+ * "… SHOP", NPC sprite sheets mostly carry "NPC" (plus the party's own sheets).
+ */
+omorids.markerKind = (e) => {
+    const name = (e.event() && e.event().name) || "";
+    const page = e.page();
+    if (/TELEPORT|TRANSFER/i.test(name) || (page && page.list.some((c) => c.code === 201))) return "exit";
+    if (/\bSAVE\b/i.test(name)) return "save";
+    if (/\bSHOP\b/i.test(name)) return "shop";
+    const sheet = e.characterName();
+    if (!sheet || e.opacity() === 0) return null;
+    if (/NPC|_(MARI|AUBREY|KEL|HERO|BASIL|OMORI|SUNNY)\b/i.test(sheet)) return "npc";
+    return "obj";
+};
+
+/**
+ * Tap label for a marker, or "" for none. Event names are the developers' labels:
+ * "HAPPY (16)" → "HAPPY"; generic ones ("EV028") get no label.
+ */
+omorids.markerLabel = (e, kind) => {
+    if (kind === "save") return "SAVE";
+    if (kind !== "npc" && kind !== "shop") return "";
+    const name = String((e.event() && e.event().name) || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+    return /^(EV\d+|)$/i.test(name) ? "" : name;
+};
+
+/** Markers [x, y, kind, label, eventId] on tiles the player has seen. Exits aren't drawn. */
+omorids.markers = () => {
+    const c = omorids.mapCache;
+    if (!c.seen || c.id !== $gameMap.mapId()) return [];
+    const [x0, y0, x1, y1] = omorids.viewBox(c);
+    const out = [];
+    for (const e of $gameMap.events()) {
+        if (e.isTransparent() || !omorids.isSeen(c, e.y * c.w + e.x)) continue;
+        if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
+        const k = omorids.markerKind(e);
+        if (k && k !== "exit") out.push([e.x - x0, e.y - y0, k, omorids.markerLabel(e, k), e.eventId()]);
+    }
+    return out;
+};

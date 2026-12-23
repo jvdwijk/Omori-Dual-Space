@@ -124,7 +124,7 @@ private fun CompanionScreen(
     var tab by remember { mutableStateOf(TravelTab.MAP) }
     // Context switch: the screen follows what the player is doing.
     val battle = s.battle
-    // Story scenes (omorids.js 3l): the running dialogue, closed by hand → a cutscene falls back
+    // Story scenes (omorids/16-story.js): the running dialogue, closed by hand → a cutscene falls back
     // to the logo, a long conversation to the normal screen, until the next scene/conversation.
     var storyClosed by remember { mutableStateOf(false) }
     val storyActive = s.storyKind != 0
@@ -161,7 +161,7 @@ private fun CompanionScreen(
     if (context == Ctx.TRAVEL) lastTravel = s
     var lastDeed by remember { mutableStateOf(s.deed) }
     if (s.deed != null) lastDeed = s.deed
-    // Battle buttons are on this screen only while its BATTLE page is showing (omorids.js 3b3).
+    // Battle buttons are on this screen only while its BATTLE page is showing (omorids/12-battle-commands.js).
     var battlePage by remember { mutableStateOf(true) }
     val buttonsHere = context == Ctx.BATTLE && battlePage
     LaunchedEffect(buttonsHere, context) {
@@ -252,9 +252,9 @@ private fun CompanionScreen(
         // RELEASE ENERGY's hits (a mirrored battle animation), over the battle screen.
         val a = animation
         if (a != null && context == Ctx.BATTLE) androidx.compose.runtime.key(a.seq) { BattleAnimOverlay(a) }
-        // Attack and skill effects on target cards (omorids.js 3p).
+        // Attack and skill effects on target cards (omorids/15-battle-visuals.js).
         if (context == Ctx.BATTLE) HitOverlay(hits, lastBattle)
-        // The game's battle encounter transition (omorids.js 3n), over everything.
+        // The game's battle encounter transition (omorids/15-battle-visuals.js), over everything.
         EncounterOverlay(encounter, context == Ctx.BATTLE)
         if (dimAlpha > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
         }

@@ -24,6 +24,12 @@ The L2 zoom now also steps back to 1× during cutscenes, the night scene, OMORI 
 - A new install shows controller button prompts (A CONFIRM / B CANCEL) from the start, not keyboard keys. You can still switch it under OPTIONS → GENERAL → GAME INPUT TYPE.
 - The download notification no longer misses updates on a fast connection.
 
+### For developers
+
+- The game patches are split into 20 files by topic in `App/app/src/main/assets/omorids/`, loaded in order by `index.html`. The code itself is unchanged.
+- A test suite for the patches: `node --test test/*.test.js` (Node 20+, nothing to install). `tools/release.sh` runs it before every release.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app fits together.
+
 ## [0.6.69] - 2026-12-23
 
 ### 4:3 rooms can fill the screen

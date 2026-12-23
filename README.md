@@ -94,6 +94,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Cloned without `--recursive`? Run `git submodule update --init` to fetch `vendor/nwcompat`.
 
+Tests for the game patches need Node 20 or newer and nothing else: `node --test test/*.test.js` from
+the repo root. How the code fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Troubleshooting
 
 ### Setup and the Steam download
@@ -135,8 +138,8 @@ Cloned without `--recursive`? Run `git submodule update --init` to fetch `vendor
 ## How it works
 - A Kotlin / Jetpack Compose app. OMORI (RPG Maker MV on NW.js) runs in a WebView on the top
   screen; [nwcompat](https://github.com/fifomori/nwcompat) stands in for NW.js.
-- `App/app/src/main/assets/omorids.js` patches the game and sends its state to the app on
-  every tick.
+- Our patches in `App/app/src/main/assets/omorids/` change the game and send its state to
+  the app on every tick.
 - The companion is an Android `Presentation` on the second display.
 - Fonts, faces, icons and window art are read at runtime from your own game folder.
   They are never shipped in the APK or stored in this repo.

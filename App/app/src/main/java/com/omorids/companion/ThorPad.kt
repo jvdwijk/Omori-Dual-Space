@@ -131,7 +131,7 @@ class ThorPad {
         return true
     }
 
-    /** "mask,axisX,axisY,speed" — parsed by omorids.js. */
+    /** "mask,axisX,axisY,speed" — parsed by omorids/01-input.js. */
     fun state(): String {
         val mask: Int
         synchronized(this) {

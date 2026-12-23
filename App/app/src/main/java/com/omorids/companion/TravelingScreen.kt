@@ -425,7 +425,7 @@ private fun QuestCard(q: Quest, canTalk: Boolean, onQuestLine: (String) -> Unit)
 }
 
 /**
- * \u0002#rrggbb…\u0003 (the game's \c[n] coloured words, with the game's own colour, omorids.js
+ * \u0002#rrggbb…\u0003 (the game's \c[n] coloured words, with the game's own colour, omorids/08-quests.js
  * textHex) → that colour. Without a colour after \u0002: [strong].
  */
 internal fun highlighted(text: String, strong: Color) = buildAnnotatedString {

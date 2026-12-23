@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Raw game state pushed by omorids.js. The app decides what to show. */
+/** Raw game state pushed by our patches (assets/omorids/). The app decides what to show. */
 data class GameState(
     val scene: String? = null,
     val mapId: Int = 0,
@@ -57,7 +57,7 @@ data class GameState(
     val day: FarawayDay? = null,
     /** The player is in White Space: no map on the 2nd screen. */
     val whiteSpace: Boolean = false,
-    /** omorids.js 3o: "" normal, "night" (night homes), "stairs" (FEAR OF HEIGHTS). */
+    /** omorids/10-mood.js: "" normal, "night" (night homes), "stairs" (FEAR OF HEIGHTS). */
     val mood: String = "",
     /** How far down the stairs Sunny is, 0..1 (mood "stairs"). */
     val moodDepth: Float = 0f,
@@ -65,11 +65,11 @@ data class GameState(
     val spook: String = "",
     /** Black letter vision (switch 1129): the map holds the room OMORI was in, static swells. */
     val vision: Boolean = false,
-    /** omorids.js 3l: 0 none, 1 cutscene, 2 long dialogue. */
+    /** omorids/16-story.js: 0 none, 1 cutscene, 2 long dialogue. */
     val storyKind: Int = 0,
     /** What to show for it, after the CUTSCENES / LONG DIALOGUE options: 0 normal, 1 logo, 2 dialogue. */
     val storyView: Int = 0,
-    /** The deed selected in the title's DEEDS panel while it's open (omorids.js 3n), else null. */
+    /** The deed selected in the title's DEEDS panel while it's open (omorids/18-achievements.js), else null. */
     val deed: Deed? = null,
     /** The last deed the game unlocked; a new [DeedUnlock.seq] = show the card. */
     val deedUnlock: DeedUnlock? = null,
@@ -90,7 +90,7 @@ data class BattleAnim(
     val flashes: List<AnimFlash>,
     /** System.nanoTime() when it arrived: playback counts from here, so it never replays. */
     val receivedAt: Long = System.nanoTime(),
-    /** Who it plays on (omorids.js 3p): "enemy" (troop [targetIndex]) / "actor" ([targetActor]); "" = full screen. */
+    /** Who it plays on (omorids/15-battle-visuals.js): "enemy" (troop [targetIndex]) / "actor" ([targetActor]); "" = full screen. */
     val target: String = "",
     val targetIndex: Int = -1,
     val targetActor: Int = 0,
@@ -182,7 +182,7 @@ data class QuestMenuText(val header: String, val open: String, val done: String)
 data class ItemIcon(val sheet: String, val index: Int, val rows: Int, val cols: Int)
 
 /**
- * updated: a newer quest replaces this one (omorids.js loadQuestReplaces) but MARI hasn't logged it yet.
+ * updated: a newer quest replaces this one (omorids/08-quests.js loadQuestReplaces) but MARI hasn't logged it yet.
  * awaitingMari: done (complete = true) but MARI hasn't marked it yet (omorids.questsMariWouldComplete).
  */
 data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val main: Boolean, val text: String, val updated: Boolean = false, val awaitingMari: Boolean = false)
@@ -315,7 +315,7 @@ class OmoriDsBridge(
     private val achievements: (String) -> String = { "{\"list\":[]}" },
 ) {
     private val _picture = MutableStateFlow<BattlePicture?>(null)
-    /** A big battle animation the game is showing right now (omorids.js 3k), or null. */
+    /** A big battle animation the game is showing right now (omorids/15-battle-visuals.js), or null. */
     val picture: StateFlow<BattlePicture?> = _picture
 
     /** Called on every change (≤ once per game frame): JSON, or "" when there's none. */
@@ -331,7 +331,7 @@ class OmoriDsBridge(
     }
 
     private val _encounter = MutableStateFlow<Encounter?>(null)
-    /** The battle encounter transition playing on the map right now (omorids.js 3n), or null. */
+    /** The battle encounter transition playing on the map right now (omorids/15-battle-visuals.js), or null. */
     val encounter: StateFlow<Encounter?> = _encounter
 
     @JavascriptInterface
@@ -356,7 +356,7 @@ class OmoriDsBridge(
     }
 
     private val _animation = MutableStateFlow<BattleAnim?>(null)
-    /** The last mirrored battle animation (omorids.js 3m); a new [BattleAnim.seq] = play it. */
+    /** The last mirrored battle animation (omorids/15-battle-visuals.js); a new [BattleAnim.seq] = play it. */
     val animation: StateFlow<BattleAnim?> = _animation
     private var animSeq = 0
 
@@ -366,7 +366,7 @@ class OmoriDsBridge(
     }
 
     private val _hits = MutableStateFlow<List<BattleAnim>>(emptyList())
-    /** Attack / skill animations on single foes or friends (omorids.js 3p), newest last. */
+    /** Attack / skill animations on single foes or friends (omorids/15-battle-visuals.js), newest last. */
     val hits: StateFlow<List<BattleAnim>> = _hits
 
     @JavascriptInterface

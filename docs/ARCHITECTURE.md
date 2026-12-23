@@ -12,7 +12,7 @@ For what the app does and how to install it, see the [README](../README.md).
 │  └ GameWebView               │  state    │  (Jetpack Compose)           │
 │     ├ player's OMORI www/    │ ────────▶ │  BATTLE / TRAVEL / STORY /   │
 │     ├ nwcompat (NW.js shim)  │           │  BACKLOG / DEEDS / STATUS    │
-│     └ omorids.js (patches)   │ ◀──────── │                              │
+│     └ omorids/ (our patches) │ ◀──────── │                              │
 │                              │  actions  │                              │
 └──────────────────────────────┘           └──────────────────────────────┘
         ▲ ThorPad (controller)
@@ -23,9 +23,9 @@ OMORI is an RPG Maker MV game made for NW.js (Chromium plus Node). Android has n
 1. The app runs the player's own `www/` folder in an Android WebView.
 2. [nwcompat](https://github.com/fifomori/nwcompat) (MIT, a git submodule in `vendor/nwcompat`)
    stands in for Node's `fs`, `path`, `crypto` and the rest that OMORI expects.
-3. Our own patch file, `App/app/src/main/assets/omorids.js`, changes the game: widescreen,
-   zoom, touch, sharp pixels, extra options. It also reads the game's state and sends it to the
-   app.
+3. Our own patches, in `App/app/src/main/assets/omorids/`, change the game: widescreen,
+   zoom, touch, sharp pixels, extra options. They also read the game's state and send it to
+   the app.
 4. The bottom screen is a native Android `Presentation`, drawn with Compose. It never
    draws inside the game. It only shows what the page sent.
 
@@ -37,11 +37,11 @@ show.** Spoiler rules, layouts and wording live in Kotlin, not in the patch file
 `GameWebView.kt` serves everything from a made-up host, `http://game/<path>`:
 
 - Our own files come from the APK assets first: `index.html`, nwcompat's `bundle.js` and
-  `omorids.js`.
+  our patch files in `omorids/`.
 - Everything else comes from the player's game folder.
 
-`assets/index.html` is nwcompat's page with one change: `omorids.js` loads right after
-`bundle.js` and before the game's own scripts. Each patch registers with nwcompat's patch API:
+`assets/index.html` is nwcompat's page with one change: our patch files load right after
+`bundle.js`, one `<script>` each in numbered order, before the game's own scripts. Each patch registers with nwcompat's patch API:
 
 ```js
 nwcompat.patches.push({ stage: "onload", target: "omori", name: "omorids-zoom", patch() { … } });
@@ -67,9 +67,37 @@ The page sees two JavaScript interfaces (`addJavascriptInterface` in `GameWebVie
 it, so the bottom screen updates by itself. Actions go the other way: a button on the bottom
 screen runs a small script in the page (for example, a battle command).
 
-## The patch file
+## The patch files
 
-`omorids.js` (~5.3k lines, 34 patches) is grouped by topic. In the order they appear:
+`assets/omorids/` holds 20 files (~5.2k lines, 34 patches), one per topic. `index.html` loads
+them in their numbered order, and that order matters: a later file may wrap a method that an
+earlier one wrapped, and uses the helpers that earlier files define. A new file gets the next
+number and its own `<script>` line in `index.html`. The load test checks both.
+
+| File | What is in it |
+|---|---|
+| `01-input.js` | Controller, data cache fix, game loop and fast-forward |
+| `02-options.js` | Our OPTIONS entries (EXTRAS tab) and idle activity |
+| `03-sidebars.js` | The 4:3 side bars (BLUR / WORLD / BLACK) |
+| `04-widescreen.js` | Widescreen per map, FILL, boxed 4:3 scenes |
+| `05-system.js` | Last frame while loading, 20 save slots, quitting |
+| `06-state.js` | Raw state helpers for the companion: emotions, party, victory |
+| `07-map.js` | Area map with fog of war, rooms |
+| `08-quests.js` | Quests and MARI's quest lines |
+| `09-auto-text.js` | AUTO TEXT |
+| `10-mood.js` | Rumble and night moods |
+| `11-journal.js` | FOE FACTS!, dialogue backlog, clams |
+| `12-battle-commands.js` | Battle commands on the 2nd screen |
+| `13-touch.js` | TOUCH on the top screen: targets, menus, chain taps |
+| `14-party.js` | Party, SNACKs, ITEMS and shop, gear |
+| `15-battle-visuals.js` | Battle pictures, encounters, animations and hits |
+| `16-story.js` | Scene pictures and story scenes |
+| `17-state-push.js` | The state push to the app |
+| `18-achievements.js` | Achievements (DEEDS) |
+| `19-touch-title.js` | TOUCH on the title screen and the save list |
+| `20-pixels-zoom.js` | PIXELS (sharp scaling) and the L2 zoom |
+
+The same patches, grouped by area:
 
 | Area | Patches | What they do |
 |---|---|---|
@@ -84,9 +112,8 @@ screen runs a small script in the page (for example, a battle command).
 | State | `omorids-state`, `omorids-clams`, `omorids-save-slots`, `omorids-achievements`, `omorids-quit` | The state push itself, achievements, and quitting back to the launcher. |
 
 Shared helpers hang off one global object, `omorids` (`omorids.option(...)`, `omorids.isWide()`,
-`omorids.atmosphere()`, …), so patches can use each other's answers.
-
-Splitting this file into one file per area is planned.
+`omorids.atmosphere()`, …), defined at the top of `01-input.js`, so patches can use each
+other's answers.
 
 ### Widescreen per map
 
@@ -151,12 +178,34 @@ client on the device) off.
 
 ## Testing
 
-There are no automated tests yet. Changes are checked on the device:
+### Automated tests
+
+```
+node --test test/*.test.js
+```
+
+Node 20 or newer, no packages to install. `test/harness.js` loads the patch files into a Node
+`vm` context in `index.html`'s order, with just enough of a browser for them to run. The game
+itself isn't loaded: each test stubs the few game objects a helper reads. `gameMap()` draws a
+map as text, `.` for walkable tiles, so a test reads like the room it describes.
+
+The tests cover:
+
+- **Loading:** every part runs, `index.html` lists exactly the files in the folder, and the 34
+  patches register in the expected order.
+- **Options:** defaults, bad stored values, hidden and derived options, the speed badge cycle.
+- **Rooms:** when walkable tiles count as one room, separate rooms, thin strips.
+- **Widescreen:** which maps go wide, FILL or stay 4:3, night moods, and when FILL and the zoom
+  step back for pictures and atmosphere.
+- **Story and battle:** counting dialogue lines ahead, emotions and their tiers.
+
+Patches that change how the game draws or plays can only be checked in the real game, so
+those are still tested on the device.
+
+### On the device
 
 - Debug builds turn on WebView debugging, so the page can be inspected and driven over
   Chrome DevTools (`adb forward` to the WebView's socket).
 - `tools/scene-watch.js` records what a scene does frame by frame (event commands, pictures,
   screen size), to see why something happens.
 - Release builds have debugging off, so checks there go by screenshot.
-
-A test suite comes with the planned split of `omorids.js`.

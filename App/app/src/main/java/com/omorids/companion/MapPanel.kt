@@ -93,7 +93,7 @@ private fun styleFor(world: Int) = when (world) {
         hatch = Color(0x5C3A3550), ink = Color(0xFF2E2A3F), npc = Color(0xFFF2A0C8),
         save = Color(0xFFF2C94C), shop = Color(0xFF7FD8BE),
     )
-    // Night mood (omorids.js 3o): near-black paper, faint blue-grey ink, dim markers.
+    // Night mood (omorids/10-mood.js): near-black paper, faint blue-grey ink, dim markers.
     NIGHT_WORLD -> MapStyle(
         paper = Color(0xFF111318), grid = Color(0x0FA0B4D2), floor = Color(0xFF232733),
         hatch = Color(0x40525C74), ink = Color(0xFF7D879C), npc = Color(0xFF8C7A4E),
