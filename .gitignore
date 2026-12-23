@@ -9,6 +9,10 @@ www/
 *.PLUTO
 *.rpgsave
 
+# ── Private working notes ───────────────────────────────────────────────
+# Session notes with story spoilers; the public design overview is docs/ARCHITECTURE.md.
+PLAN.md
+
 # ── Android / Gradle ────────────────────────────────────────────────────
 App/.gradle/
 App/.kotlin/
