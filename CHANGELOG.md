@@ -15,6 +15,8 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+## [0.6.73] - 2026-12-23
+
 ### App icon
 
 Omori Dual Space has its own icon now: a white lightbulb on black, instead of the plain Android icon. It also works with Android's themed (single-color) icons.
