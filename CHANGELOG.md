@@ -15,6 +15,10 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### App icon
+
+Omori Dual Space has its own icon now: a white lightbulb on black, instead of the plain Android icon. It also works with Android's themed (single-color) icons.
+
 ### Zoom respects the game's atmosphere
 
 The L2 zoom now also steps back to 1× during cutscenes, the night scene, OMORI alone at night and fear effects, so these moments keep the game's own framing. Big 4:3 rooms that fill the screen go back to their 4:3 box for them, then fill again afterwards. L2 does nothing meanwhile.
