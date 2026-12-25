@@ -77,10 +77,11 @@ fun TravelingScreen(
     onGear: (GearAction) -> Unit = {},
 ) {
     // QUESTS only exists once the game would show quests (player has seen MARI's quest log),
-    // or when the "UNLOGGED QUESTS" option is SHOW.
+    // or when the "UNLOGGED QUESTS" option is SHOW, and only in a world that has some: Faraway
+    // has none, and MARI's empty Headspace list there looked broken (player, 2026-12-25).
     val tabs = TravelTab.entries.filter {
         when (it) {
-            TravelTab.QUESTS -> s.questLog
+            TravelTab.QUESTS -> s.questLog && s.quests.isNotEmpty()
             // FOE FACTS! only once the player owns the journal (item 128).
             TravelTab.FOES -> s.foes != null
             else -> true

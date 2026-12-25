@@ -12,6 +12,8 @@ www/
 # ── Private working notes ───────────────────────────────────────────────
 # Session notes with story spoilers; the public design overview is docs/ARCHITECTURE.md.
 PLAN.md
+# Audit dumps (contain game text) and the scripts that make them.
+private/
 
 # ── Android / Gradle ────────────────────────────────────────────────────
 App/.gradle/

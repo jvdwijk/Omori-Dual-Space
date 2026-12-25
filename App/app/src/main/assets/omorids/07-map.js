@@ -190,7 +190,14 @@ omorids.pushMapIfChanged = () => {
  * (checked on FOREST PLAYGROUND): exits are invisible "MAP TELEPORT" events (they move the
  * player via plugin commands, not code 201), the save spot is "Picnic Save", shops are
  * "… SHOP", NPC sprite sheets mostly carry "NPC" (plus the party's own sheets).
+ * Faraway Town (the real world) names its sheets after the town instead: "FA_Residents1",
+ * "$fa_old_lady". Its things carry a "!" or say what they are ("FA_TV", "$FA_swings"); checked
+ * against every sheet in the game's maps. Pets and cats ("fa_pets", "fa_cats") get a paw.
  */
+omorids.PERSON_SHEET = /NPC|_(MARI|AUBREY|KEL|HERO|BASIL|OMORI|SUNNY)\b/i;
+omorids.TOWN_SHEET = /^[!$]*FA_/i;
+omorids.PET_SHEET = /^[!$]*FA_(PETS|CATS)/i;
+omorids.THING_SHEET = /OBJ|SWING|DOOR|SIGN|DEV_|TEST|CURTAIN|TREE\b|JUKEBOX|FLOWER|SCOOTER|_TV\b|_CARS?\b|_EN_\d/i;
 omorids.markerKind = (e) => {
     const name = (e.event() && e.event().name) || "";
     const page = e.page();
@@ -199,18 +206,30 @@ omorids.markerKind = (e) => {
     if (/\bSHOP\b/i.test(name)) return "shop";
     const sheet = e.characterName();
     if (!sheet || e.opacity() === 0) return null;
-    if (/NPC|_(MARI|AUBREY|KEL|HERO|BASIL|OMORI|SUNNY)\b/i.test(sheet)) return "npc";
+    if (omorids.PERSON_SHEET.test(sheet)) return "npc";
+    if (omorids.PET_SHEET.test(sheet)) return "pet";
+    // "!" marks an object sheet in RPG Maker (drawn without the character offset).
+    if (!/^\$*!/.test(sheet) && omorids.TOWN_SHEET.test(sheet) && !omorids.THING_SHEET.test(sheet)) return "npc";
     return "obj";
 };
 
+/** Whether an event sits on the map's outer edge, where scenes park actors that are off stage. */
+omorids.isParked = (e, c) => e.x === 0 || e.y === 0 || e.x === c.w - 1 || e.y === c.h - 1;
+
 /**
  * Tap label for a marker, or "" for none. Event names are the developers' labels:
- * "HAPPY (16)" → "HAPPY"; generic ones ("EV028") get no label.
+ * "HAPPY (16)" → "HAPPY"; generic ones ("EV028") get no label. Faraway names carry the day and
+ * time they're used on: "KimsMom1D_2" (day 1, daytime), "SALLY2S" (day 2, sunset),
+ * "ADRIANALLDAYS" → "KIMS MOM", "SALLY", "ADRIAN".
  */
 omorids.markerLabel = (e, kind) => {
     if (kind === "save") return "SAVE";
-    if (kind !== "npc" && kind !== "shop") return "";
-    const name = String((e.event() && e.event().name) || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (kind !== "npc" && kind !== "pet" && kind !== "shop") return "";
+    const name = String((e.event() && e.event().name) || "").replace(/\s*\([^)]*\)\s*$/, "").trim()
+        .replace(/^FA_/i, "")
+        .replace(/(\d+[DS][A-Z_\d]*|ALLDAYS)$/i, "")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/_/g, " ").trim().toUpperCase();
     return /^(EV\d+|)$/i.test(name) ? "" : name;
 };
 
@@ -221,7 +240,7 @@ omorids.markers = () => {
     const [x0, y0, x1, y1] = omorids.viewBox(c);
     const out = [];
     for (const e of $gameMap.events()) {
-        if (e.isTransparent() || !omorids.isSeen(c, e.y * c.w + e.x)) continue;
+        if (e.isTransparent() || omorids.isParked(e, c) || !omorids.isSeen(c, e.y * c.w + e.x)) continue;
         if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
         const k = omorids.markerKind(e);
         if (k && k !== "exit") out.push([e.x - x0, e.y - y0, k, omorids.markerLabel(e, k), e.eventId()]);

@@ -115,7 +115,7 @@ data class Encounter(val pics: List<EncounterPic>, val dark: Float, val fear: Bo
 
 data class BattlePicture(val path: String, val x: Int, val y: Int, val w: Int, val h: Int, val opacity: Int)
 
-/** kind: "save", "shop", "npc" or "obj" (see omorids.markerKind). label: tap name tag, "" for none. */
+/** kind: "save", "shop", "npc", "pet" or "obj" (see omorids.markerKind). label: tap name tag, "" for none. */
 data class Marker(val x: Int, val y: Int, val kind: String, val label: String = "", val id: Int = 0)
 
 /**

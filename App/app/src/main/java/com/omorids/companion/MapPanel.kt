@@ -402,7 +402,7 @@ private fun DrawScope.drawNameTag(tm: TextMeasurer, base: TextStyle, label: Stri
     drawText(text, topLeft = Offset(left + padX, top + padY))
 }
 
-private fun markerOrder(kind: String) = when (kind) { "obj" -> 0; "npc" -> 1; else -> 2 }
+private fun markerOrder(kind: String) = when (kind) { "obj" -> 0; "npc", "pet" -> 1; else -> 2 }
 
 /** Faint grid lines, like squared sketchbook paper. */
 private fun DrawScope.drawPaperGrid(style: MapStyle) {
@@ -432,6 +432,18 @@ private fun DrawScope.drawMarker(m: Marker, c: Offset, r: Float, style: MapStyle
         "npc" -> {
             drawCircle(style.npc, radius = r * 0.4f, center = c)
             drawCircle(style.ink, radius = r * 0.4f, center = c, style = outline)
+        }
+        "pet" -> {
+            // Paw print: a pad and four toes.
+            val thin = Stroke(width = r * 0.08f)
+            val pad = c + Offset(0f, r * 0.17f)
+            drawCircle(style.npc, radius = r * 0.29f, center = pad)
+            drawCircle(style.ink, radius = r * 0.29f, center = pad, style = thin)
+            for ((dx, dy) in listOf(-0.4f to -0.1f, -0.15f to -0.38f, 0.15f to -0.38f, 0.4f to -0.1f)) {
+                val toe = c + Offset(r * dx, r * dy)
+                drawCircle(style.npc, radius = r * 0.13f, center = toe)
+                drawCircle(style.ink, radius = r * 0.13f, center = toe, style = thin)
+            }
         }
         "obj" -> {
             val h = r * 0.22f
@@ -511,7 +523,7 @@ private fun DrawScope.drawPlayer(c: Offset, r: Float, dir: Int, style: MapStyle)
 @Composable
 private fun MapLegend(markers: List<Marker>, style: MapStyle, modifier: Modifier) {
     val kinds = markers.map { it.kind }.toSet()
-    val entries = listOf("save" to "save", "shop" to "shop", "npc" to "people").filter { it.first in kinds }
+    val entries = listOf("save" to "save", "shop" to "shop", "npc" to "people", "pet" to "pets").filter { it.first in kinds }
     if (entries.isEmpty()) return
     Row(
         modifier.background(style.paper.copy(alpha = 0.85f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 3.dp),

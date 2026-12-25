@@ -15,6 +15,13 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### Faraway Town on the map
+
+- People in Faraway Town show up on the bottom-screen map as people, not as grey squares, with their names on tap (no more "1D" day codes in the names).
+- Pets and cats get a paw mark.
+- Characters waiting off-stage on the map's edge are no longer drawn.
+- The QUESTS tab is hidden in worlds without quests, so it no longer opens on an empty list in Faraway.
+
 ## [0.6.73] - 2026-12-23
 
 ### App icon
