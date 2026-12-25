@@ -118,7 +118,6 @@ fun BattleScreen(
         Modifier
             .fillMaxSize()
             .worldBackdrop()
-            .padding(12.dp)
             .pointerInput(tabs, tab) {
                 val threshold = 48.dp.toPx()
                 var dx = 0f
@@ -130,7 +129,8 @@ fun BattleScreen(
                         }
                     },
                 ) { change, amount -> dx += amount; change.consume() }
-            },
+            }
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

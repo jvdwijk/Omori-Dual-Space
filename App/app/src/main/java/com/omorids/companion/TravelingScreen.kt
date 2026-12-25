@@ -9,7 +9,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
 import androidx.compose.foundation.border
@@ -150,17 +149,17 @@ fun TravelingScreen(
         // Faraway: which day it is and the time of day, under the map.
         if (tab == TravelTab.MAP) s.day?.let { DayCard(it) }
     }
-    // Edge strips on top of everything (also over the map): drag from the side to switch tabs.
-    // With gesture navigation the system back gesture owns both edges; systemGestureExclusion
-    // takes them back, but Android honours at most 200 dp of height per edge.
-    val edge = Modifier.width(EDGE_W).height(EDGE_H).systemGestureExclusion().then(swipeModifier)
+    // Edge strips on top of everything: drag from the side to switch tabs. Over the map they
+    // are wider (its own drags pan) and start below the tab bar; elsewhere they only fill the
+    // screen's margin. CompanionPresentation keeps Android's back gesture off both edges.
+    val edge = (if (tab == TravelTab.MAP) Modifier.padding(top = 64.dp).width(EDGE_W) else Modifier.width(12.dp))
+        .fillMaxHeight().then(swipeModifier)
     Box(Modifier.align(Alignment.CenterStart).then(edge))
     Box(Modifier.align(Alignment.CenterEnd).then(edge))
     }
 }
 
 private val EDGE_W = 28.dp
-private val EDGE_H = 200.dp
 
 // ── White Space static ──────────────────────────────────────────────────────
 

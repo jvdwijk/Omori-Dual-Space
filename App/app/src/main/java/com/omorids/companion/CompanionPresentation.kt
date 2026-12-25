@@ -2,6 +2,7 @@ package com.omorids.companion
 
 import android.app.Presentation
 import androidx.compose.ui.graphics.drawscope.rotate
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.Display
 import android.view.KeyCharacterMap
@@ -79,6 +80,15 @@ class CompanionPresentation(
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
             setContent { CompanionScreen(state, map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, picture, onTarget, battleAnim, encounter, hits) }
+        }
+        // Swipes that start at the far left / right edge are ours, not Android's back gesture.
+        // Stock Android honours only the bottom 200 dp of each edge; the rest needs its
+        // system_gesture_exclusion_limit_dp raised.
+        view.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val edge = (48 * v.resources.displayMetrics.density).toInt()
+            val w = r - l
+            val h = b - t
+            v.systemGestureExclusionRects = listOf(Rect(0, 0, edge, h), Rect(w - edge, 0, w, h))
         }
         setContentView(view)
     }
