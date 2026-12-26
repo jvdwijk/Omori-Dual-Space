@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 13 of 21: TOUCH on the top screen: targets, menus, chain taps.
+// Omori Dual Space patches, part 13 of 22: TOUCH on the top screen: targets, menus, chain taps.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // Tapping a foe (its sprite) or a friend (their status box) on the TOP screen while the game

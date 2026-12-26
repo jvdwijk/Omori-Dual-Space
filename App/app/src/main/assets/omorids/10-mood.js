@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 10 of 21: Rumble and night moods.
+// Omori Dual Space patches, part 10 of 22: Rumble and night moods.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3i. Rumble (OPTIONS → RUMBLE). The Thor's motor (Android's default vibrator) via

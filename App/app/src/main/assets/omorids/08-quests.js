@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 8 of 21: Quests and MARI's quest lines.
+// Omori Dual Space patches, part 8 of 22: Quests and MARI's quest lines.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3b. Quests: what the game's own quest menu shows (Omori Quest Menu.js), current world only.

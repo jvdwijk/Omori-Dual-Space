@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 14 of 21: Party, SNACKs, ITEMS and shop, gear.
+// Omori Dual Space patches, part 14 of 22: Party, SNACKs, ITEMS and shop, gear.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3c. Party: level, HP/JUICE, gear, equipped skills with JUICE cost.

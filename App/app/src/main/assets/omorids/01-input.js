@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 1 of 21: Controller, data cache fix, game loop and fast-forward.
+// Omori Dual Space patches, part 1 of 22: Controller, data cache fix, game loop and fast-forward.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // OMORI-DS patches, registered through nwcompat's patch API.

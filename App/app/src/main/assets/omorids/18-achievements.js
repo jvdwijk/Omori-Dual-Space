@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 18 of 21: Achievements (DEEDS).
+// Omori Dual Space patches, part 18 of 22: Achievements (DEEDS).
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3n. Achievements (PLAN: Steam achievements). The list comes from Steam's own schema, cached by the app

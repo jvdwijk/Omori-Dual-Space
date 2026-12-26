@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 17 of 21: The state push to the app.
+// Omori Dual Space patches, part 17 of 22: The state push to the app.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 nwcompat.patches.push({
@@ -87,6 +87,8 @@ nwcompat.patches.push({
                     state.party = omorids.party();
                     state.day = omorids.farawayDay();
                     state.errands = omorids.errands();
+                    const town = omorids.town();
+                    if (town) state.town = town;
                     // White Space (maps named WHITESPACE / WHITE SPACE: 87, 308, 388 in 1.0.8): no
                     // map on the 2nd screen there — the place should feel empty (player, 2026-12-02).
                     state.whiteSpace = /white ?space/i.test((($dataMapInfos[$gameMap.mapId()] || {}).name) || "");

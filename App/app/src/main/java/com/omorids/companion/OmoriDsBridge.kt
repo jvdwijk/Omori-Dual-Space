@@ -22,6 +22,8 @@ data class GameState(
     val quests: List<Quest> = emptyList(),
     /** Faraway Town errands (omorids/21-errands.js), empty elsewhere. */
     val errands: List<Errand> = emptyList(),
+    /** Faraway Town's TOWN map (omorids/22-town.js), null outside town. */
+    val town: Town? = null,
     /** False until the player has seen OMORI's quest log (via MARI), unless the option shows unlogged quests. */
     val questLog: Boolean = false,
     /** MARI's quest menu texts (header, INCOMPLETE, COMPLETE), from the game's language data. */
@@ -192,6 +194,15 @@ data class Quest(val id: String, val name: String, val complete: Boolean, val pe
 
 /** One Faraway errand: state "open", "missed" or "done"; text: its line for the step reached. */
 data class Errand(val id: String, val name: String, val place: String, val state: String, val text: String)
+
+/**
+ * The TOWN map: [here] = the place you're in (a map id, see TownPanel.kt), [house] = which of its
+ * houses you're inside (1-based, 0 outside). Places you haven't been to aren't in [places].
+ */
+data class Town(val here: Int, val house: Int, val places: List<TownPlace>)
+data class TownPlace(val id: Int, val name: String, val houses: List<TownHouse>)
+/** A house on a street (or a shop): [name] is empty until you've been inside. */
+data class TownHouse(val name: String, val seen: Boolean)
 
 data class Skill(val name: String, val cost: Int)
 
@@ -481,6 +492,11 @@ class OmoriDsBridge(
             },
             errands = o.optJSONArray("errands").objects().map { e ->
                 Errand(e.optString("id"), e.optString("name"), e.optString("place"), e.optString("state", "open"), e.optString("text"))
+            },
+            town = o.optJSONObject("town")?.let { t ->
+                Town(t.optInt("here"), t.optInt("house"), t.optJSONArray("places").objects().map { p ->
+                    TownPlace(p.optInt("id"), p.optString("name"), p.optJSONArray("houses").objects().map { h -> TownHouse(h.optString("name"), h.optBoolean("seen")) })
+                })
             },
             questLog = o.optBoolean("questLog"),
             questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },

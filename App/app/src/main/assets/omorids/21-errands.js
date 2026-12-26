@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 21 of 21: Faraway Town errands.
+// Omori Dual Space patches, part 21 of 22: Faraway Town errands.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3k. ERRANDS. Faraway has no quest log (MARI's tracker, CE 63, only logs Headspace quests),

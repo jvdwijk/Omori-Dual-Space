@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 7 of 21: Area map with fog of war, rooms.
+// Omori Dual Space patches, part 7 of 22: Area map with fog of war, rooms.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3. Traveling screen data.

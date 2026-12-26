@@ -69,7 +69,7 @@ import kotlin.math.sin
  * pencil-hatched walls and a wobbly ink outline where floor meets wall. Our own drawing only,
  * no game art. Unseen tiles stay blank paper (fog of war).
  */
-private data class MapStyle(
+internal data class MapStyle(
     val paper: Color,
     val grid: Color,
     val floor: Color,
@@ -80,7 +80,7 @@ private data class MapStyle(
     val shop: Color,
 )
 
-private fun styleFor(world: Int) = when (world) {
+internal fun styleFor(world: Int) = when (world) {
     // Faraway Town: muted, warm newsprint.
     2 -> MapStyle(
         paper = Color(0xFFEDE6D8), grid = Color(0x1A5A4A30), floor = Color(0xFFD8CCB4),
@@ -165,6 +165,14 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
             kotlinx.coroutines.delay(if (!moving) 100L else if (s.mood == "stairs") 10L else 25L)
         }
     }
+    // TOWN (Faraway Town only): pinch out past the whole map, or tap TOWN (TownPanel.kt).
+    var showTown by remember { mutableStateOf(false) }
+    val town = s.town
+    if (showTown && town != null) {
+        TownPanel(s, town, map) { showTown = false }
+        return
+    }
+    val canTown by rememberUpdatedState(town != null)
     val paper = Modifier.fillMaxSize().clipToBounds().background(style.paper)
     if (map == null || map.id != s.mapId) {
         Box(paper.padding(12.dp)) { Text("Mapping this area…", color = style.ink.copy(alpha = 0.6f), fontSize = 13.sp) }
@@ -238,9 +246,12 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                     // Pinch zoom + drag pan, the point under the fingers stays put.
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
+                        var out = 1f // pinch-out past the whole map, toward TOWN
                         do {
                             val event = awaitPointerEvent()
                             val zoomChange = event.calculateZoom()
+                            if (zoom <= 1.001f && zoomChange < 1f) out *= zoomChange else if (zoomChange > 1f) out = 1f
+                            if (out < 0.75f && canTown) { showTown = true; break }
                             val panChange = event.calculatePan()
                             if (zoomChange != 1f || panChange != Offset.Zero) {
                                 val w = size.width.toFloat()
@@ -347,6 +358,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
             burst = s.vision,
         )
         MapLegend(markers, style, Modifier.align(Alignment.BottomStart).padding(6.dp))
+        if (town != null) TownChip("TOWN", style, Modifier.align(Alignment.TopEnd).padding(6.dp)) { showTown = true }
         Text(
             "pinch to zoom · tap someone",
             color = style.ink.copy(alpha = 0.45f), fontSize = 10.sp,
@@ -355,8 +367,20 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
     }
 }
 
+/** Small ink tab in the corner that switches between the room map and TOWN. */
+@Composable
+internal fun TownChip(label: String, style: MapStyle, modifier: Modifier, onTap: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(style.ink)
+            .pointerInput(Unit) { detectTapGestures { onTap() } }
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) { Text(label, color = style.paper, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+}
+
 /** styleFor key of the night mood palette (not a real world number). */
-private const val NIGHT_WORLD = -100
+internal const val NIGHT_WORLD = -100
 private const val MAX_ZOOM = 6f
 private const val DOUBLE_TAP_ZOOM = 2.5f
 
@@ -383,7 +407,7 @@ private class MapView(val ox: Float, val oy: Float, val cell: Float, val mw: Flo
 }
 
 /** Ink bubble with the name, its bottom tip at [anchor]. */
-private fun DrawScope.drawNameTag(tm: TextMeasurer, base: TextStyle, label: String, anchor: Offset, style: MapStyle) {
+internal fun DrawScope.drawNameTag(tm: TextMeasurer, base: TextStyle, label: String, anchor: Offset, style: MapStyle) {
     val text = tm.measure(label, base.merge(TextStyle(color = style.paper, fontSize = 12.sp, fontWeight = FontWeight.Bold)))
     val padX = 6.dp.toPx()
     val padY = 3.dp.toPx()
@@ -405,7 +429,7 @@ private fun DrawScope.drawNameTag(tm: TextMeasurer, base: TextStyle, label: Stri
 private fun markerOrder(kind: String) = when (kind) { "obj" -> 0; "npc", "pet" -> 1; else -> 2 }
 
 /** Faint grid lines, like squared sketchbook paper. */
-private fun DrawScope.drawPaperGrid(style: MapStyle) {
+internal fun DrawScope.drawPaperGrid(style: MapStyle) {
     val step = 14.dp.toPx()
     var x = step
     while (x < size.width) { drawLine(style.grid, Offset(x, 0f), Offset(x, size.height), 1f); x += step }
@@ -506,7 +530,7 @@ private fun DrawScope.drawPassingShadow(t: Float) {
     )
 }
 
-private fun DrawScope.drawPlayer(c: Offset, r: Float, dir: Int, style: MapStyle) {
+internal fun DrawScope.drawPlayer(c: Offset, r: Float, dir: Int, style: MapStyle) {
     val angle = when (dir) { 4 -> 180f; 6 -> 0f; 8 -> -90f; else -> 90f }
     drawCircle(style.ink.copy(alpha = 0.18f), radius = r * 0.95f, center = c)
     rotate(angle, pivot = c) {

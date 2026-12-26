@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 19 of 21: TOUCH on the title screen and the save list.
+// Omori Dual Space patches, part 19 of 22: TOUCH on the title screen and the save list.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // Title screen taps (TOUCH, player 0.6.53: "make the menu buttons tappable"). NEW GAME / CONTINUE /

@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 12 of 21: Battle commands on the 2nd screen.
+// Omori Dual Space patches, part 12 of 22: Battle commands on the 2nd screen.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3b3. Battle buttons off the top screen. Window_ActorCommand (ATTACK / SKILL / SNACK / TOY,

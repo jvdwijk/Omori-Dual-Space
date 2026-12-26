@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 9 of 21: AUTO TEXT.
+// Omori Dual Space patches, part 9 of 22: AUTO TEXT.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3d. Auto text (OPTIONS → AUTO TEXT). While a message waits for input (Window_Message.pause:

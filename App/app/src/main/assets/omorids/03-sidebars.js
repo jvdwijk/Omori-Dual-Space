@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 3 of 21: The 4:3 side bars (BLUR / WORLD / BLACK).
+// Omori Dual Space patches, part 3 of 22: The 4:3 side bars (BLUR / WORLD / BLACK).
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 1c. Ambient fill for the 4:3 game's black sidebars: a tiny copy of each frame, stretched

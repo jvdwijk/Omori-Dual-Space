@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 20 of 21: PIXELS (sharp scaling) and the L2 zoom.
+// Omori Dual Space patches, part 20 of 22: PIXELS (sharp scaling) and the L2 zoom.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // PIXELS option (player, 0.6.63). nwcompat's plugins_undo scales the 960×540 / 640×480 canvas

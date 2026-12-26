@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 6 of 21: Raw state helpers for the companion: emotions, party, victory.
+// Omori Dual Space patches, part 6 of 22: Raw state helpers for the companion: emotions, party, victory.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 2. State push for the companion screen. Raw values only; the app decides what to show.
