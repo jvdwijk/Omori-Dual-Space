@@ -231,6 +231,15 @@ private fun DayCard(d: FarawayDay) {
         else -> PhaseDay
     }
     GameWindow(Modifier.fillMaxWidth(), padding = 9.dp) {
+        // Sunset: the card warms from the sun's side (idea 3's sunset tint, 2026-12-26).
+        if (d.phase == "SUNSET") Box(
+            Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    0f to PhaseSunset.copy(alpha = 0.3f), 0.55f to PhaseSunset.copy(alpha = 0.08f), 1f to Color.Transparent,
+                ),
+                RoundedCornerShape(6.dp),
+            ),
+        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PhaseIcon(d.phase, color, Modifier.size(34.dp))
             Column(Modifier.weight(1f)) {

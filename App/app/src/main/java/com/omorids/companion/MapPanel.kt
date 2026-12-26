@@ -114,13 +114,15 @@ internal enum class Ground { STREET, PARK, INDOOR }
  * Faraway Town as a printed town map rather than a sketchbook (player's idea 4, 2026-12-26):
  * off-white paper, charcoal ink, grey streets, green park and churchyard, warm floors indoors.
  * Headspace keeps its pastel sketchbook, so the change of world shows on the bottom screen too.
+ * [sunset]: the same map in warm evening light (idea 3's sunset tint).
  */
-internal fun farawayStyle(ground: Ground) = MapStyle(
-    paper = Color(0xFFF3F1EB), grid = Color(0x12344A5E),
+internal fun farawayStyle(ground: Ground, sunset: Boolean = false) = MapStyle(
+    paper = if (sunset) Color(0xFFF7EBDB) else Color(0xFFF3F1EB),
+    grid = if (sunset) Color(0x16804A20) else Color(0x12344A5E),
     floor = when (ground) {
-        Ground.STREET -> Color(0xFFD7D7D2)
-        Ground.PARK -> Color(0xFFCBDAB4)
-        Ground.INDOOR -> Color(0xFFE8DDC7)
+        Ground.STREET -> if (sunset) Color(0xFFE0D2C2) else Color(0xFFD7D7D2)
+        Ground.PARK -> if (sunset) Color(0xFFD6D6AC) else Color(0xFFCBDAB4)
+        Ground.INDOOR -> if (sunset) Color(0xFFEDD7BA) else Color(0xFFE8DDC7)
     },
     hatch = Color(0x4D4A4E54), ink = Color(0xFF34373B), npc = Color(0xFFD9A441),
     save = Color(0xFFE07A5F), shop = Color(0xFF6FA287),
@@ -180,9 +182,11 @@ private fun buildGeometry(map: MapLayout): MapGeometry {
 @Composable
 internal fun MapPanel(s: GameState, map: MapLayout?) {
     // Night palette for the night scene and for dark rooms while OMORI is alone at night.
+    val phase = s.day?.phase.orEmpty().uppercase()
     val style = when {
-        s.mood.isNotEmpty() || s.spook == "dark" -> styleFor(NIGHT_WORLD)
-        s.world == 2 -> farawayStyle(groundHere(s))
+        // Faraway at night takes the night palette too, like the TOWN map.
+        s.mood.isNotEmpty() || s.spook == "dark" || (s.world == 2 && phase == "NIGHT") -> styleFor(NIGHT_WORLD)
+        s.world == 2 -> farawayStyle(groundHere(s), sunset = phase == "SUNSET")
         else -> styleFor(s.world)
     }
     // Stairs depth eased, so the light shrinks smoothly per step instead of jumping.

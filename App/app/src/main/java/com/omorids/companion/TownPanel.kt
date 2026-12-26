@@ -94,9 +94,10 @@ private val PARK_TO_SHOPS = Rect(15.0f, 1.55f, 16.4f, 2.35f)
 @Composable
 internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> Unit) {
     val night = s.mood.isNotEmpty() || s.day?.phase.equals("NIGHT", ignoreCase = true)
-    val style = if (night) styleFor(NIGHT_WORLD) else farawayStyle(Ground.STREET)
+    val sunset = s.day?.phase.equals("SUNSET", ignoreCase = true)
+    val style = if (night) styleFor(NIGHT_WORLD) else farawayStyle(Ground.STREET, sunset)
     /** Each place's ground colour; at night everything takes the night floor. */
-    fun floorOf(ground: Ground) = if (night) style.floor else farawayStyle(ground).floor
+    fun floorOf(ground: Ground) = if (night) style.floor else farawayStyle(ground, sunset).floor
     val textMeasurer = rememberTextMeasurer()
     val baseStyle = LocalTextStyle.current
     val known = town.places.associateBy { it.id }
