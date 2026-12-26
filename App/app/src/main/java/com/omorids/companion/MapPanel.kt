@@ -1,6 +1,9 @@
 package com.omorids.companion
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -60,6 +65,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -210,9 +216,19 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
     }
     // TOWN (Faraway Town only): pinch out past the whole map, or tap TOWN (TownPanel.kt).
     var showTown by remember { mutableStateOf(false) }
+    // Moving between the levels: a pinch shrinks the room map (or grows TOWN) and fades it as it goes,
+    // and the level you land on eases in from the other side. 0 = at rest, 1 = all the way over.
+    val shift = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    fun pinchTo(to: Float) { scope.launch { shift.snapTo(to) } }
+    fun settle() { scope.launch { shift.animateTo(0f, tween(160)) } }
+    fun toLevel(townLevel: Boolean) {
+        showTown = townLevel
+        scope.launch { shift.snapTo(1f); shift.animateTo(0f, tween(260, easing = FastOutSlowInEasing)) }
+    }
     val town = s.town
     if (showTown && town != null) {
-        TownPanel(s, town, map) { showTown = false }
+        TownPanel(s, town, map, shift = { shift.value }, onPinch = ::pinchTo, onPinchEnd = ::settle) { toLevel(false) }
         return
     }
     val canTown by rememberUpdatedState(town != null)
@@ -290,11 +306,13 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var out = 1f // pinch-out past the whole map, toward TOWN
+                        var switched = false
                         do {
                             val event = awaitPointerEvent()
                             val zoomChange = event.calculateZoom()
                             if (zoom <= 1.001f && zoomChange < 1f) out *= zoomChange else if (zoomChange > 1f) out = 1f
-                            if (out < 0.75f && canTown) { showTown = true; break }
+                            if (canTown && (out < 1f || shift.value != 0f)) pinchTo(((1f - out) / (1f - TOWN_PINCH)).coerceIn(0f, 1f))
+                            if (out < TOWN_PINCH && canTown) { switched = true; toLevel(true); break }
                             val panChange = event.calculatePan()
                             if (zoomChange != 1f || panChange != Offset.Zero) {
                                 val w = size.width.toFloat()
@@ -308,6 +326,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
+                        if (!switched && canTown) settle()
                     }
                 }
                 .pointerInput(map.id, map.room) {
@@ -339,6 +358,11 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                             selected = if (hit != null && hit.id != selected) hit.id else null
                         },
                     )
+                }
+                // After the gestures, so the fingers keep measuring in the unscaled box.
+                .graphicsLayer {
+                    val t = shift.value
+                    scaleX = 1f - LEVEL_SCALE * t; scaleY = scaleX; alpha = 1f - LEVEL_FADE * t
                 },
         ) {
             drawPaperGrid(style)
@@ -401,7 +425,7 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
             burst = s.vision,
         )
         MapLegend(markers, style, Modifier.align(Alignment.BottomStart).padding(6.dp))
-        if (town != null) TownChip("TOWN", style, Modifier.align(Alignment.TopEnd).padding(6.dp)) { showTown = true }
+        if (town != null) TownChip("TOWN", style, Modifier.align(Alignment.TopEnd).padding(6.dp)) { toLevel(true) }
         Text(
             "pinch to zoom · tap someone",
             color = style.ink.copy(alpha = 0.45f), fontSize = 10.sp,
@@ -426,6 +450,11 @@ internal fun TownChip(label: String, style: MapStyle, modifier: Modifier, onTap:
 internal const val NIGHT_WORLD = -100
 private const val MAX_ZOOM = 6f
 private const val DOUBLE_TAP_ZOOM = 2.5f
+/** Pinch the whole map down to this to step out to TOWN. */
+private const val TOWN_PINCH = 0.75f
+/** How much a level shrinks (or grows) and fades while you pinch to the other one. */
+internal const val LEVEL_SCALE = 0.15f
+internal const val LEVEL_FADE = 0.6f
 
 /** The whole map fitted into a box: origin (ox, oy) and px per tile at zoom 1. */
 private class MapView(val ox: Float, val oy: Float, val cell: Float, val mw: Float, val mh: Float) {

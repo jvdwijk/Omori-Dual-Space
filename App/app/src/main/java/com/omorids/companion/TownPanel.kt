@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,6 +60,8 @@ private class TownSpot(
 
 private const val TOWN_W = 24f
 private const val TOWN_H = 13.4f
+/** Pinch TOWN open this far to step back in to the room map. */
+private const val ROOM_PINCH = 1.3f
 private const val HOUSE_W = 1.1f
 private const val SHOP_W = 0.8f
 
@@ -91,8 +94,15 @@ private fun streetHouses(x0: Float, y: Float = 4.45f) = List(4) { Offset(x0 + it
 /** The road joining the park to the shopping center, drawn once both are known. */
 private val PARK_TO_SHOPS = Rect(15.0f, 1.55f, 16.4f, 2.35f)
 
+/**
+ * [shift] is how far a pinch has gone toward the room map (0..1; also eases from 1 to 0 on arrival):
+ * TOWN grows and fades with it. [onPinch] follows the fingers, [onPinchEnd] eases back if you let go early.
+ */
 @Composable
-internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> Unit) {
+internal fun TownPanel(
+    s: GameState, town: Town, map: MapLayout?,
+    shift: () -> Float, onPinch: (Float) -> Unit, onPinchEnd: () -> Unit, onRoom: () -> Unit,
+) {
     val night = s.mood.isNotEmpty() || s.day?.phase.equals("NIGHT", ignoreCase = true)
     val sunset = s.day?.phase.equals("SUNSET", ignoreCase = true)
     val style = if (night) styleFor(NIGHT_WORLD) else farawayStyle(Ground.STREET, sunset)
@@ -109,6 +119,8 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
     val currentTown by rememberUpdatedState(town)
     val currentPins by rememberUpdatedState(pins)
     val back by rememberUpdatedState(onRoom)
+    val pinch by rememberUpdatedState(onPinch)
+    val pinchEnd by rememberUpdatedState(onPinchEnd)
 
     Box(Modifier.fillMaxSize().clipToBounds().background(style.paper)) {
         Canvas(
@@ -119,11 +131,14 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var total = 1f
+                        var switched = false
                         do {
                             val event = awaitPointerEvent()
                             total *= event.calculateZoom()
-                            if (total > 1.3f) { back(); break }
+                            if (total > 1f || shift() != 0f) pinch(((total - 1f) / (ROOM_PINCH - 1f)).coerceIn(0f, 1f))
+                            if (total > ROOM_PINCH) { switched = true; back(); break }
                         } while (event.changes.any { it.pressed })
+                        if (!switched) pinchEnd()
                     }
                 }
                 .pointerInput(Unit) {
@@ -147,6 +162,11 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
                         }
                         selected = if (best != null && best != selected) best else null
                     }
+                }
+                // After the gestures, so the fingers keep measuring in the unscaled box.
+                .graphicsLayer {
+                    val t = shift()
+                    scaleX = 1f + LEVEL_SCALE * t; scaleY = scaleX; alpha = 1f - LEVEL_FADE * t
                 },
         ) {
             drawPaperGrid(style)
