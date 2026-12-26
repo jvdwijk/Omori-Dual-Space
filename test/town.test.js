@@ -56,3 +56,10 @@ test("night and sunset versions count as the same place", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(load({}).omorids.townWhere(320))), { place: 75, house: 0 });
     assert.deepEqual(JSON.parse(JSON.stringify(load({}).omorids.townWhere(18))), { place: 13, house: 1 });
 });
+
+test("the pharmacy opens off a shop, so it has no house of its own by the park", () => {
+    const where = (id) => JSON.parse(JSON.stringify(load({}).omorids.townWhere(id)));
+    assert.deepEqual(where(62), where(56));
+    assert.deepEqual(where(72), where(56));
+    assert.equal(load({}).omorids.TOWN.houses[63], undefined);
+});

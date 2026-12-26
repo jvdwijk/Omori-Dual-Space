@@ -76,8 +76,8 @@ private val TOWN_SPOTS: Map<Int, TownSpot> = mapOf(
     31 to TownSpot(Rect(3.8f, 10.5f, 11.4f, 11.5f), road = true, houses = List(4) { Offset(5.3f + it * 1.75f, 9.45f) }, label = Offset(7.6f, 12.15f), tiles = Size(58f, 30f)),
     45 to TownSpot(Rect(12.6f, 10.5f, 22.8f, 11.5f), road = true, houses = streetHouses(14.1f, 9.45f), label = Offset(17.7f, 12.15f), tiles = Size(60f, 30f)),
     40 to TownSpot(Rect(0.8f, 9.4f, 3.8f, 12.3f), road = false),
-    // Park, with the pharmacy off its top-left; shopping center to the east, shops along its top.
-    63 to TownSpot(Rect(9.0f, 0.4f, 15.0f, 3.3f), road = false, houses = listOf(Offset(8.15f, 1.1f)), label = Offset(12f, 2.95f), tiles = Size(54f, 42f)),
+    // Park; shopping center to the east, shops along its top.
+    63 to TownSpot(Rect(9.0f, 0.4f, 15.0f, 3.3f), road = false, label = Offset(12f, 2.95f), tiles = Size(54f, 42f)),
     55 to TownSpot(Rect(16.4f, 0.4f, 22.8f, 3.3f), road = false, houses = List(6) { Offset(17.15f + it * 1.04f, 1.15f) }, label = Offset(19.6f, 2.95f), tiles = Size(45f, 44f)),
 )
 
@@ -248,7 +248,7 @@ private class TownFit(val ox: Float, val oy: Float, val scale: Float) {
     fun at(p: Offset) = Offset(ox + p.x * scale, oy + p.y * scale)
 }
 
-/** Room above the top row (pharmacy, shops) for its pins and name tags, in layout units. */
+/** Room above the top row (the shops) for its pins and name tags, in layout units. */
 private const val TOWN_HEADROOM = 1.0f
 
 private fun townFit(w: Float, h: Float, margin: Float): TownFit {
