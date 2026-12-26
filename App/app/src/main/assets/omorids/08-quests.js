@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 8 of 20: Quests and MARI's quest lines.
+// Omori Dual Space patches, part 8 of 21: Quests and MARI's quest lines.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3b. Quests: what the game's own quest menu shows (Omori Quest Menu.js), current world only.
@@ -22,7 +22,9 @@ omorids.textHex = (n) => {
 // keepNames false: name boxes are dropped instead (the backlog stores the speaker apart; OMORI
 // often puts the speaker macro at the END of a line, e.g. "...silly!\aub").
 omorids.cleanText = (t, keepNames = true) => {
-    let s = String(t || "");
+    // Line breaks first: OMORI's converter swallows <br>, which glued "them?<br>They" into
+    // "them?They" (errand lines, 2026-12-26).
+    let s = String(t || "").replace(/<brl?>/gi, " ");
     try {
         omorids.textWindow = omorids.textWindow || Object.create(Window_Base.prototype);
         s = Window_Base.prototype.convertEscapeCharacters.call(omorids.textWindow, s);

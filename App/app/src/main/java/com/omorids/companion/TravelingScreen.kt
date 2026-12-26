@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class TravelTab(val label: String) { MAP("MAP"), QUESTS("QUESTS"), PARTY("PARTY"), ITEMS("POCKET"), FOES("FOES") }
+enum class TravelTab(val label: String) { MAP("MAP"), ERRANDS("ERRANDS"), QUESTS("QUESTS"), PARTY("PARTY"), ITEMS("POCKET"), FOES("FOES") }
 
 private val Card = Color(0xFF1B1B1F)
 private val Dim = Color(0xFF8A8A8E)
@@ -82,6 +82,8 @@ fun TravelingScreen(
     val tabs = TravelTab.entries.filter {
         when (it) {
             TravelTab.QUESTS -> s.questLog && s.quests.isNotEmpty()
+            // Faraway Town only, once an errand has started (omorids/21-errands.js).
+            TravelTab.ERRANDS -> s.errands.isNotEmpty()
             // FOE FACTS! only once the player owns the journal (item 128).
             TravelTab.FOES -> s.foes != null
             else -> true
@@ -136,6 +138,7 @@ fun TravelingScreen(
                         if (s.whiteSpace) WhiteStatic(Modifier.fillMaxSize()) else MapPanel(s, map)
                     }
                     TravelTab.QUESTS -> QuestsPanel(s.quests, s.questMenu, s.canTalk, onQuestLine)
+                    TravelTab.ERRANDS -> ErrandsPanel(s.errands)
                     TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack, s.gear, s.equipPreview, onGear)
                     TravelTab.ITEMS -> ItemsPanel(s, onUseSnack)
                     TravelTab.FOES -> s.foes?.let { FoesPanel(it, s.canTalk) { onQuestLine(SCREEN_PREFIX + "foes") } }
@@ -350,6 +353,51 @@ private fun QuestsPanel(quests: List<Quest>, menu: QuestMenuText?, canTalk: Bool
         }
     }
     MoreEdges(list, window = true)
+    }
+}
+
+/**
+ * ERRANDS (Faraway Town): every errand the player has started, grouped like MARI's quest menu
+ * (open, then missed, then done). Each shows one line for the step reached: the giver's own
+ * words from the game, or a short hint between steps (omorids/21-errands.js). Nothing to tap:
+ * the lines are already here.
+ */
+@Composable
+private fun ErrandsPanel(errands: List<Errand>) {
+    val skin = LocalSkin.current
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val groups = listOf(
+        Triple("open", "TO DO", QuestOpenRed),
+        Triple("missed", "MISSED", skin.dim),
+        Triple("done", "DONE", QuestDoneGreen),
+    )
+    Box {
+        LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((state, label, color) in groups) {
+                val rows = errands.filter { it.state == state }
+                if (rows.isEmpty()) continue
+                item(key = "g-$state") { QuestGroupLabel(label, color) }
+                items(rows, key = { it.id }) { e -> ErrandCard(e) }
+            }
+        }
+        MoreEdges(list, window = true)
+    }
+}
+
+@Composable
+private fun ErrandCard(e: Errand) {
+    val skin = LocalSkin.current
+    val open = e.state == "open"
+    GameWindow(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(e.name, color = if (open) skin.text else skin.dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                if (e.place.isNotBlank()) Text(e.place, color = skin.dim, fontSize = 11.sp, maxLines = 1)
+            }
+            if (e.text.isNotBlank()) {
+                Text(highlighted(e.text, skin.text), color = if (open) skin.text else skin.dim, fontSize = 12.sp)
+            }
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 2 of 20: Our OPTIONS entries (EXTRAS tab) and idle activity.
+// Omori Dual Space patches, part 2 of 21: Our OPTIONS entries (EXTRAS tab) and idle activity.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 1e. Our own entries in the game's OPTIONS: an EXTRAS tab, plus a few under SYSTEM (until 0.5.16

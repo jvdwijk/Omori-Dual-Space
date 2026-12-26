@@ -20,6 +20,8 @@ data class GameState(
     val playerDir: Int = 2,
     val markers: List<Marker> = emptyList(),
     val quests: List<Quest> = emptyList(),
+    /** Faraway Town errands (omorids/21-errands.js), empty elsewhere. */
+    val errands: List<Errand> = emptyList(),
     /** False until the player has seen OMORI's quest log (via MARI), unless the option shows unlogged quests. */
     val questLog: Boolean = false,
     /** MARI's quest menu texts (header, INCOMPLETE, COMPLETE), from the game's language data. */
@@ -186,6 +188,9 @@ data class ItemIcon(val sheet: String, val index: Int, val rows: Int, val cols: 
  * awaitingMari: done (complete = true) but MARI hasn't marked it yet (omorids.questsMariWouldComplete).
  */
 data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val main: Boolean, val text: String, val updated: Boolean = false, val awaitingMari: Boolean = false)
+
+/** One Faraway errand: state "open", "missed" or "done"; text: its line for the step reached. */
+data class Errand(val id: String, val name: String, val place: String, val state: String, val text: String)
 
 data class Skill(val name: String, val cost: Int)
 
@@ -472,6 +477,9 @@ class OmoriDsBridge(
             markers = o.optJSONArray("markers").arrays().map { Marker(it.optInt(0), it.optInt(1), it.optString(2, "obj"), it.optString(3, ""), it.optInt(4)) },
             quests = o.optJSONArray("quests").objects().map { q ->
                 Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optBoolean("main"), q.optString("text"), q.optBoolean("updated"), q.optBoolean("awaitingMari"))
+            },
+            errands = o.optJSONArray("errands").objects().map { e ->
+                Errand(e.optString("id"), e.optString("name"), e.optString("place"), e.optString("state", "open"), e.optString("text"))
             },
             questLog = o.optBoolean("questLog"),
             questMenu = o.optJSONObject("questMenu")?.let { QuestMenuText(it.optString("header"), it.optString("open"), it.optString("done")) },

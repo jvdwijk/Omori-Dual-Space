@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 11 of 20: FOE FACTS!, dialogue backlog, clams.
+// Omori Dual Space patches, part 11 of 21: FOE FACTS!, dialogue backlog, clams.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 3f. FOE FACTS! (Omori Bestiary.js), only once the player owns item 128. Entries come from the

@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 16 of 20: Scene pictures and story scenes.
+// Omori Dual Space patches, part 16 of 21: Scene pictures and story scenes.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // ── 3l. Story scenes: a quiet 2nd screen ─────────────────────────────────────

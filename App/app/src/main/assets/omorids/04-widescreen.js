@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 4 of 20: Widescreen per map, FILL, boxed 4:3 scenes.
+// Omori Dual Space patches, part 4 of 21: Widescreen per map, FILL, boxed 4:3 scenes.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 1h. Widescreen (OPTIONS → WIDESCREEN: OFF / ON). The game renders 960×540 (exactly 2× on the

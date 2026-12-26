@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 15 of 20: Battle pictures, encounters, animations and hits.
+// Omori Dual Space patches, part 15 of 21: Battle pictures, encounters, animations and hits.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // ── 3k. Big battle animations on the 2nd screen ──────────────────────────────

@@ -1,4 +1,4 @@
-// Omori Dual Space patches, part 5 of 20: Last frame while loading, 20 save slots, quitting.
+// Omori Dual Space patches, part 5 of 21: Last frame while loading, 20 save slots, quitting.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
 // 1f. Keep the last frame on screen while a scene loads. The WebGL canvas had no

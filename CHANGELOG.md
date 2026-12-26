@@ -15,6 +15,10 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### ERRANDS in Faraway Town
+
+A new ERRANDS tab next to MAP once you start an errand in Faraway Town. Each errand shows one line that changes as you go: the person's own words when they ask and when they thank you, a short hint in between. Errands are grouped as TO DO, MISSED (left until the day was over) and DONE. Nothing shows before you start an errand.
+
 ### Faraway Town on the map
 
 - People in Faraway Town show up on the bottom-screen map as people, not as grey squares, with their names on tap (no more "1D" day codes in the names).
