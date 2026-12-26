@@ -233,9 +233,38 @@ private fun DayCard(d: FarawayDay) {
     GameWindow(Modifier.fillMaxWidth(), padding = 9.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PhaseIcon(d.phase, color, Modifier.size(34.dp))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(d.chapter, color = skin.text, fontSize = 18.sp, maxLines = 1)
                 Text(d.phase, color = color, fontSize = 12.sp)
+            }
+            if (d.day in 1..DAYS) DayCalendar(d.day, skin.text, skin.fill)
+        }
+    }
+}
+
+private const val DAYS = 4
+
+/**
+ * The last days as boxes, like days on a wall calendar: past days crossed out in pen, today
+ * filled in (player, 2026-12-26: a red circle around it looked off). The last box has no number and a dashed edge: only the count the game shows
+ * itself, nothing about what that day holds.
+ */
+@Composable
+private fun DayCalendar(today: Int, ink: Color, paper: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (day in 1..DAYS) {
+            val past = day < today
+            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val s = size.minDimension
+                    val inset = s * 0.12f
+                    val box = androidx.compose.ui.geometry.Size(s - 2 * inset, s - 2 * inset)
+                    val dash = if (day == DAYS) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(s * 0.1f, s * 0.08f)) else null
+                    drawRect(ink.copy(alpha = if (past) 0.5f else 1f), Offset(inset, inset), box, style = Stroke(width = s * 0.06f, pathEffect = dash))
+                    if (past) drawLine(ink, Offset(inset * 1.3f, s - inset * 1.3f), Offset(s - inset * 1.3f, inset * 1.3f), s * 0.08f)
+                    if (day == today) drawRect(ink, Offset(inset, inset), box)
+                }
+                if (day < DAYS) Text("$day", color = if (day == today) paper else ink.copy(alpha = if (past) 0.5f else 1f), fontSize = 15.sp)
             }
         }
     }

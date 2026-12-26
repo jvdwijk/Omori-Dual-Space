@@ -21,8 +21,12 @@ A new ERRANDS tab next to MAP once you start an errand in Faraway Town. Each err
 
 ### Faraway Town on the map
 
-- People in Faraway Town show up on the bottom-screen map as people, not as grey squares, with their names on tap (no more "1D" day codes in the names).
+- People in Faraway Town show up on the bottom-screen map as people, not as grey squares. Tap one for their name: the name the game shows when they talk (SMELLY HOBO, OLD LADY), else a cleaned-up label.
 - Pets and cats get a paw mark.
+
+### Days left in Faraway Town
+
+The day card on the bottom screen shows the last days as a row of calendar boxes. Days gone by are crossed out, today is filled in, and the last box is left blank.
 - Characters waiting off-stage on the map's edge are no longer drawn.
 - The QUESTS tab is hidden in worlds without quests, so it no longer opens on an empty list in Faraway.
 

@@ -61,6 +61,25 @@ test("name tags drop the day codes", () => {
     assert.equal(label("EV028"), "");
 });
 
+test("name tags use the name the game shows when they talk", () => {
+    const lines = { "hobo.1": "\\n<KEL>Hey.", "hobo.2": "\\n<SMELLY HOBO>Got any<br>change?" };
+    const { omorids } = load({
+        $gameMap: { mapId: () => 7 },
+        LanguageManager: { getMessageData: (k) => lines[k] && { text: lines[k] } },
+        Window_Base: { prototype: { convertEscapeCharacters: (x) => x.replace(/\\/g, "\x1b") } },
+    });
+    const say = (key) => ({ code: 356, parameters: ["ShowMessage " + key] });
+    const hobo = Object.assign(ev("SMELLYHOBO1D", "$fa_hobo_smelly"), {
+        eventId: () => 3, _pageIndex: 0,
+        page: () => ({ list: [{ code: 101, parameters: [] }, say("hobo.1"), say("hobo.2")] }),
+    });
+    assert.equal(omorids.markerLabel(hobo, "npc"), "SMELLY HOBO");
+    const quiet = Object.assign(ev("SMELLYHOBO1D", "$fa_hobo_smelly"), {
+        eventId: () => 4, _pageIndex: 0, page: () => ({ list: [say("hobo.1")] }),
+    });
+    assert.equal(omorids.markerLabel(quiet, "npc"), "SMELLYHOBO");
+});
+
 test("Faraway pets and cats get a paw, with their names", () => {
     const { omorids } = load();
     for (const sheet of ["fa_pets", "fa_cats", "fa_cats_night"]) {

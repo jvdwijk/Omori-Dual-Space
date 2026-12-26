@@ -217,7 +217,37 @@ omorids.markerKind = (e) => {
 omorids.isParked = (e, c) => e.x === 0 || e.y === 0 || e.x === c.w - 1 || e.y === c.h - 1;
 
 /**
- * Tap label for a marker, or "" for none. Event names are the developers' labels:
+ * The name the game itself shows when this person talks: the name box of the first line on
+ * their current page that isn't one of the party ("SMELLY HOBO", "APPLE GUY"). Event names
+ * have no spaces ("SMELLYHOBO1D"; player, 2026-12-26), so this comes first. "" when the page
+ * says nothing. Cached per event and page.
+ */
+omorids.PARTY_NAMES = /^(SUNNY|OMORI|KEL|HERO|AUBREY|BASIL|MARI)$/i;
+omorids.speakerCache = new Map();
+omorids.speakerName = (e) => {
+    const page = e.page();
+    const says = page && page.list.filter(c => c.code === 356 && /^ShowMessage /.test(c.parameters[0]));
+    if (!says || !says.length) return "";
+    let name = "", key = "";
+    try {
+        key = $gameMap.mapId() + ":" + e.eventId() + ":" + e._pageIndex;
+        if (omorids.speakerCache.has(key)) return omorids.speakerCache.get(key);
+        omorids.textWindow = omorids.textWindow || Object.create(Window_Base.prototype);
+        for (const c of says) {
+            const data = LanguageManager.getMessageData(String(c.parameters[0]).slice(12).trim());
+            if (!data) continue;
+            const t = Window_Base.prototype.convertEscapeCharacters.call(omorids.textWindow, String(data.text).replace(/<brl?>/gi, " "));
+            const m = /\x1bn<([^>]*)>/i.exec(t);
+            if (m && m[1].trim() && !omorids.PARTY_NAMES.test(m[1].trim())) { name = m[1].trim().toUpperCase(); break; }
+        }
+    } catch (err) {}
+    if (key) omorids.speakerCache.set(key, name);
+    return name;
+};
+
+/**
+ * Tap label for a marker, or "" for none: the name the game shows when they talk
+ * (omorids.speakerName), else the event name, the developers' label:
  * "HAPPY (16)" → "HAPPY"; generic ones ("EV028") get no label. Faraway names carry the day and
  * time they're used on: "KimsMom1D_2" (day 1, daytime), "SALLY2S" (day 2, sunset),
  * "ADRIANALLDAYS" → "KIMS MOM", "SALLY", "ADRIAN".
@@ -225,6 +255,10 @@ omorids.isParked = (e, c) => e.x === 0 || e.y === 0 || e.x === c.w - 1 || e.y ==
 omorids.markerLabel = (e, kind) => {
     if (kind === "save") return "SAVE";
     if (kind !== "npc" && kind !== "pet" && kind !== "shop") return "";
+    if (kind !== "shop") {
+        const said = omorids.speakerName(e);
+        if (said) return said;
+    }
     const name = String((e.event() && e.event().name) || "").replace(/\s*\([^)]*\)\s*$/, "").trim()
         .replace(/^FA_/i, "")
         .replace(/(\d+[DS][A-Z_\d]*|ALLDAYS)$/i, "")

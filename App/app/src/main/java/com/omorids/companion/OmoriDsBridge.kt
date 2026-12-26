@@ -79,7 +79,8 @@ data class GameState(
 )
 
 /** chapter: the save menu's chapter text, live ("THREE DAYS LEFT..."). phase: DAY, SUNSET or NIGHT. */
-data class FarawayDay(val chapter: String, val phase: String)
+/** day: 1 (THREE DAYS LEFT) … 4 (MOVING DAY), 0 when there is no calendar to show. */
+data class FarawayDay(val chapter: String, val phase: String, val day: Int = 0)
 
 /**
  * An RPG Maker battle animation as the game has it ($dataAnimations): per frame a list of cells
@@ -546,7 +547,7 @@ class OmoriDsBridge(
             deedUnlock = o.optJSONObject("deedUnlock")?.let { u ->
                 DeedUnlock(u.optInt("seq"), u.optString("name"), u.optString("desc"), u.optString("icon"), u.optInt("steam"))
             },
-            day =o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase")) },
+            day =o.optJSONObject("day")?.let { d -> FarawayDay(d.optString("chapter"), d.optString("phase"), d.optInt("day")) },
             lastUse = o.optJSONObject("lastUse")?.let { u ->
                 UseResult(
                     seq = u.optInt("seq"), item = u.optString("item"), ok = u.optBoolean("ok"),

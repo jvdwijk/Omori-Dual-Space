@@ -308,12 +308,15 @@ omorids.farawayPhase = () => {
     if ($gameSwitches.value(159)) return "SUNSET";
     return "DAY";
 };
+// Which of the last days it is, for the calendar on the day card: THREE DAYS LEFT = 1 …
+// MOVING DAY = 4; 0 (no calendar) for the prologue and "???".
+omorids.DAY_NUMBERS = { "THREE DAYS LEFT...": 1, "TWO DAYS LEFT...": 2, "ONE DAY LEFT...": 3, "MOVING DAY": 4 };
 omorids.farawayDay = () => {
     if ($gameVariables.value(22) !== 2) return null;
     try {
         const raw = omorids.liveChapter();
         const names = LanguageManager.getMessageData("XX_BLUE.Chapter_Names") || {};
-        return { chapter: names[omorids.CHAPTER_KEYS[raw]] || raw, phase: omorids.farawayPhase() };
+        return { chapter: names[omorids.CHAPTER_KEYS[raw]] || raw, phase: omorids.farawayPhase(), day: omorids.DAY_NUMBERS[raw] || 0 };
     } catch (e) {
         return null;
     }
