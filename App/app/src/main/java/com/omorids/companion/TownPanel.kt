@@ -41,7 +41,8 @@ import androidx.compose.ui.unit.sp
  * Faraway map, 2026-12-26): the crossroads runs north–south through the middle, the park at its
  * top with the shopping center east of it, two streets branching off each side, and the church
  * west of the lower-left street. Only places you've been are drawn; a house box fills in once
- * you've been inside, and tapping it shows whose it is (player, 2026-12-26).
+ * you've been inside, and tapping it shows whose it is (player, 2026-12-26). Open errands get a
+ * red pin at their giver's house or street (ERRANDS, omorids/21-errands.js); tap it for the name.
  */
 private class TownSpot(
     /** Road or area, in layout units (TOWN_W × TOWN_H). */
@@ -76,6 +77,14 @@ private val TOWN_SPOTS: Map<Int, TownSpot> = mapOf(
     55 to TownSpot(Rect(16.4f, 0.4f, 22.8f, 3.3f), road = false, houses = List(6) { Offset(17.15f + it * 1.04f, 1.15f) }, label = Offset(19.6f, 2.95f), tiles = Size(45f, 44f)),
 )
 
+/** Where a pin goes, in layout units: over its house's roof, or at the place itself. */
+private fun pinAt(key: Pair<Int, Int>): Offset? {
+    val spot = TOWN_SPOTS[key.first] ?: return null
+    if (key.second >= 0) return spot.houses.getOrNull(key.second)?.let { it - Offset(0f, 1.05f) }
+    val r = spot.rect
+    return if (spot.road) Offset(r.left + r.width * 0.25f, r.top - 0.05f) else Offset(r.right - 0.6f, r.top + 0.6f)
+}
+
 private fun streetHouses(x0: Float, y: Float = 4.45f) = List(4) { Offset(x0 + it * 2.5f, y) }
 
 /** The road joining the park to the shopping center, drawn once both are known. */
@@ -88,9 +97,13 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
     val textMeasurer = rememberTextMeasurer()
     val baseStyle = LocalTextStyle.current
     val known = town.places.associateBy { it.id }
-    /** Selected house as place id to index, for its name tag. */
+    /** Selected house or pin as place id to house index (-1 = a pin outside), for its name tag. */
     var selected by remember(town.here) { mutableStateOf<Pair<Int, Int>?>(null) }
+    // Open errands by spot, only on places already drawn.
+    val pins = s.errands.filter { it.state == "open" && it.townPlace in known }
+        .groupBy { it.townPlace to it.townHouse - 1 }
     val currentTown by rememberUpdatedState(town)
+    val currentPins by rememberUpdatedState(pins)
     val back by rememberUpdatedState(onRoom)
 
     Box(Modifier.fillMaxSize().clipToBounds().background(style.paper)) {
@@ -120,8 +133,13 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
                             p.houses.forEachIndexed { i, h ->
                                 val c = spot.houses.getOrNull(i) ?: return@forEachIndexed
                                 val d = (f.at(c) - tap).getDistance()
-                                if (h.seen && d < bestD) { best = p.id to i; bestD = d }
+                                if ((h.seen || (p.id to i) in currentPins) && d < bestD) { best = p.id to i; bestD = d }
                             }
+                        }
+                        for (key in currentPins.keys) {
+                            val at = pinAt(key) ?: continue
+                            val d = (f.at(at) - tap).getDistance()
+                            if (d < bestD) { best = key; bestD = d }
                         }
                         selected = if (best != null && best != selected) best else null
                     }
@@ -176,10 +194,20 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
                 }
                 drawPlayer(f.at(pos), (unit * 0.5f).coerceIn(7.dp.toPx(), 12.dp.toPx()), if (house != null) 2 else s.playerDir, style)
             }
-            selected?.let { (id, i) ->
-                val c = TOWN_SPOTS[id]?.houses?.getOrNull(i) ?: return@let
-                val name = known[id]?.houses?.getOrNull(i)?.name.orEmpty()
-                if (name.isNotEmpty()) drawNameTag(textMeasurer, baseStyle, name, f.at(c - Offset(0f, 0.75f)), style)
+            // Errand pins, over everything but the name tag.
+            for (key in pins.keys) {
+                val at = pinAt(key) ?: continue
+                drawPin(f.at(at), (f.scale * 0.32f).coerceIn(5.dp.toPx(), 9.dp.toPx()), style)
+            }
+            selected?.let { key ->
+                val (id, i) = key
+                val c = (if (i >= 0) TOWN_SPOTS[id]?.houses?.getOrNull(i)?.let { it - Offset(0f, 0.75f) } else null)
+                    ?: pinAt(key)?.let { it - Offset(0f, 0.55f) } ?: return@let
+                val house = if (i >= 0) known[id]?.houses?.getOrNull(i)?.name.orEmpty() else ""
+                val errands = pins[key].orEmpty()
+                val errand = errands.firstOrNull()?.name?.let { if (errands.size > 1) "$it +${errands.size - 1}" else it }.orEmpty()
+                val tag = listOf(house, errand).filter { it.isNotEmpty() }.joinToString(" · ")
+                if (tag.isNotEmpty()) drawNameTag(textMeasurer, baseStyle, tag, f.at(c), style)
             }
         }
         TownChip("ROOM", style, Modifier.align(Alignment.TopEnd).padding(6.dp)) { onRoom() }
@@ -217,6 +245,23 @@ private fun alongSpot(spot: TownSpot, fx: Float, fy: Float): Offset {
         r.width >= r.height -> Offset(x, r.center.y)
         else -> Offset(r.center.x, y)
     }
+}
+
+/** A red map pin, its point at [tip]. */
+private fun DrawScope.drawPin(tip: Offset, r: Float, style: MapStyle) {
+    val head = tip - Offset(0f, r * 1.9f)
+    val body = Path().apply {
+        moveTo(tip.x, tip.y)
+        lineTo(head.x - r * 0.72f, head.y + r * 0.7f)
+        lineTo(head.x + r * 0.72f, head.y + r * 0.7f)
+        close()
+    }
+    // Point first, then the head over its top edge, so no ink line crosses the head.
+    drawPath(body, QuestOpenRed)
+    drawPath(body, style.ink, style = Stroke(width = r * 0.18f))
+    drawCircle(QuestOpenRed, radius = r, center = head)
+    drawCircle(style.ink, radius = r, center = head, style = Stroke(width = r * 0.18f))
+    drawCircle(style.paper, radius = r * 0.38f, center = head)
 }
 
 /** A house: a box with a roof, filled once entered, dashed while not. Shops have flat roofs. */

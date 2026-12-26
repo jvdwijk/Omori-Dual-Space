@@ -342,7 +342,7 @@ private const val UPDATED_HINT = "Something new happened. Talk to MARI to update
 private const val AWAITING_HINT = "Done! Talk to MARI to mark it complete."
 
 // MARI's quest menu colours (Window_OmoriQuestTypes.drawItem): INCOMPLETE red, COMPLETE green.
-private val QuestOpenRed = Color(0xFFE4320E)
+internal val QuestOpenRed = Color(0xFFE4320E)
 private val QuestDoneGreen = Color(0xFF00A104)
 
 /**

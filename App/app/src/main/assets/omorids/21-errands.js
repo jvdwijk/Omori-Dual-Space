@@ -107,6 +107,12 @@ omorids.errandPlace = (mapId) => {
     return info ? String(info.name || "").replace(/^[-\s]+/, "").replace(/\s*\((DAY|SUNSET|NIGHT)\)\s*$/i, "").trim() : "";
 };
 
+/** The giver's spot on the TOWN map as [place, house], or null (22-town.js loads after this). */
+omorids.errandTown = (mapId) => {
+    const w = omorids.townWhere && omorids.townWhere(mapId);
+    return w ? [w.place, w.house] : null;
+};
+
 omorids.errandCache = { sig: null, value: [] };
 /** The errands to show, in Faraway only: open first, then missed, then done. */
 omorids.errands = () => {
@@ -128,6 +134,8 @@ omorids.errands = () => {
             place: omorids.errandPlace(e.map),
             state: st.done ? "done" : st.missed ? "missed" : "open",
             text: omorids.errandLine(st.done ? e.done : e.lines[st.step] || ""),
+            // Where its pin goes on the TOWN map (22-town.js): [place, house], house 0 = outside.
+            town: omorids.errandTown(e.map),
         }));
     omorids.errandCache.sig = sig;
     return omorids.errandCache.value;

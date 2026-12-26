@@ -73,6 +73,14 @@ test("a line break in the game's text becomes a space", () => {
     assert.match(omorids.errandLine("f.message_5"), /them\? They/);
 });
 
+test("every errand's giver has a spot on the TOWN map, for its pin", () => {
+    const { omorids } = load();
+    for (const e of omorids.ERRANDS) assert.ok(omorids.errandTown(e.map), e.id);
+    assert.deepEqual([...omorids.errandTown(22)], [22, 0]);
+    assert.deepEqual([...omorids.errandTown(25)], [22, 3]);
+    assert.deepEqual([...omorids.errandTown(59)], [55, 4]);
+});
+
 test("place names lose the editor's dashes and time of day", () => {
     const { omorids } = load({ $dataMapInfos: { 45: { name: "-- BASIL STREET" }, 49: { name: "ARTIST'S HOUSE (DAY)" } } });
     assert.equal(omorids.errandPlace(45), "BASIL STREET");

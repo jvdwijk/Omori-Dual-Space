@@ -192,8 +192,11 @@ data class ItemIcon(val sheet: String, val index: Int, val rows: Int, val cols: 
  */
 data class Quest(val id: String, val name: String, val complete: Boolean, val pending: Boolean, val main: Boolean, val text: String, val updated: Boolean = false, val awaitingMari: Boolean = false)
 
-/** One Faraway errand: state "open", "missed" or "done"; text: its line for the step reached. */
-data class Errand(val id: String, val name: String, val place: String, val state: String, val text: String)
+/**
+ * One Faraway errand: state "open", "missed" or "done"; text: its line for the step reached.
+ * townPlace / townHouse: where its pin goes on the TOWN map (0 = none; house 0 = outside).
+ */
+data class Errand(val id: String, val name: String, val place: String, val state: String, val text: String, val townPlace: Int = 0, val townHouse: Int = 0)
 
 /**
  * The TOWN map: [here] = the place you're in (a map id, see TownPanel.kt), [house] = which of its
@@ -491,7 +494,8 @@ class OmoriDsBridge(
                 Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optBoolean("main"), q.optString("text"), q.optBoolean("updated"), q.optBoolean("awaitingMari"))
             },
             errands = o.optJSONArray("errands").objects().map { e ->
-                Errand(e.optString("id"), e.optString("name"), e.optString("place"), e.optString("state", "open"), e.optString("text"))
+                val t = e.optJSONArray("town")
+                Errand(e.optString("id"), e.optString("name"), e.optString("place"), e.optString("state", "open"), e.optString("text"), t?.optInt(0) ?: 0, t?.optInt(1) ?: 0)
             },
             town = o.optJSONObject("town")?.let { t ->
                 Town(t.optInt("here"), t.optInt("house"), t.optJSONArray("places").objects().map { p ->
