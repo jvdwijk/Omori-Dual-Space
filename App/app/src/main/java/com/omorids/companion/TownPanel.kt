@@ -228,9 +228,13 @@ private class TownFit(val ox: Float, val oy: Float, val scale: Float) {
     fun at(p: Offset) = Offset(ox + p.x * scale, oy + p.y * scale)
 }
 
+/** Room above the top row (pharmacy, shops) for its pins and name tags, in layout units. */
+private const val TOWN_HEADROOM = 1.0f
+
 private fun townFit(w: Float, h: Float, margin: Float): TownFit {
-    val scale = minOf((w - 2 * margin) / TOWN_W, (h - 2 * margin) / TOWN_H).coerceAtLeast(0.1f)
-    return TownFit((w - TOWN_W * scale) / 2, (h - TOWN_H * scale) / 2, scale)
+    val tall = TOWN_H + TOWN_HEADROOM
+    val scale = minOf((w - 2 * margin) / TOWN_W, (h - 2 * margin) / tall).coerceAtLeast(0.1f)
+    return TownFit((w - TOWN_W * scale) / 2, (h - tall * scale) / 2 + TOWN_HEADROOM * scale, scale)
 }
 
 /**
