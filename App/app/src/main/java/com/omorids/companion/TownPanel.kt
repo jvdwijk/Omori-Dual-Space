@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -93,7 +94,9 @@ private val PARK_TO_SHOPS = Rect(15.0f, 1.55f, 16.4f, 2.35f)
 @Composable
 internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> Unit) {
     val night = s.mood.isNotEmpty() || s.day?.phase.equals("NIGHT", ignoreCase = true)
-    val style = styleFor(if (night) NIGHT_WORLD else 2)
+    val style = if (night) styleFor(NIGHT_WORLD) else farawayStyle(Ground.STREET)
+    /** Each place's ground colour; at night everything takes the night floor. */
+    fun floorOf(ground: Ground) = if (night) style.floor else farawayStyle(ground).floor
     val textMeasurer = rememberTextMeasurer()
     val baseStyle = LocalTextStyle.current
     val known = town.places.associateBy { it.id }
@@ -151,12 +154,12 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
             fun area(r: Rect) = Rect(f.at(r.topLeft), f.at(r.bottomRight))
 
             // Roads and areas first, then houses, labels and the player on top.
-            if (63 in known && 55 in known) drawRect(style.floor, area(PARK_TO_SHOPS).topLeft, area(PARK_TO_SHOPS).size)
+            if (63 in known && 55 in known) drawRect(floorOf(Ground.STREET), area(PARK_TO_SHOPS).topLeft, area(PARK_TO_SHOPS).size)
             for (p in town.places) {
                 val spot = TOWN_SPOTS[p.id] ?: continue
                 val r = area(spot.rect)
                 val corner = CornerRadius(if (spot.road) 3.dp.toPx() else 8.dp.toPx())
-                drawRoundRect(style.floor, r.topLeft, r.size, corner)
+                drawRoundRect(floorOf(groundOf(p.id)), r.topLeft, r.size, corner)
                 drawRoundRect(style.ink, r.topLeft, r.size, corner, style = ink)
                 if (spot.road) {
                     // A dashed centre line, like a street on a hand-drawn map.
@@ -171,7 +174,7 @@ internal fun TownPanel(s: GameState, town: Town, map: MapLayout?, onRoom: () -> 
                 val shops = p.id == 55
                 p.houses.forEachIndexed { i, h ->
                     val c = spot.houses.getOrNull(i) ?: return@forEachIndexed
-                    drawHouse(f, c, if (shops) SHOP_W else HOUSE_W, h.seen, !shops, style)
+                    drawHouse(f, c, if (shops) SHOP_W else HOUSE_W, h.seen, !shops, style, floorOf(Ground.INDOOR))
                 }
             }
             for (p in town.places) {
@@ -265,7 +268,7 @@ private fun DrawScope.drawPin(tip: Offset, r: Float, style: MapStyle) {
 }
 
 /** A house: a box with a roof, filled once entered, dashed while not. Shops have flat roofs. */
-private fun DrawScope.drawHouse(f: TownFit, c: Offset, w: Float, seen: Boolean, roof: Boolean, style: MapStyle) {
+private fun DrawScope.drawHouse(f: TownFit, c: Offset, w: Float, seen: Boolean, roof: Boolean, style: MapStyle, fill: Color) {
     val half = w / 2
     val bodyTop = c.y - half * 0.55f
     val body = Rect(f.at(Offset(c.x - half, bodyTop)), f.at(Offset(c.x + half, c.y + half * 0.75f)))
@@ -275,7 +278,7 @@ private fun DrawScope.drawHouse(f: TownFit, c: Offset, w: Float, seen: Boolean, 
         lineTo(body.right, body.top); lineTo(body.right, body.bottom); lineTo(body.left, body.bottom); close()
     }
     if (seen) {
-        drawPath(outline, style.floor)
+        drawPath(outline, fill)
         drawPath(outline, style.ink, style = Stroke(width = 1.8f * density))
     } else {
         val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))

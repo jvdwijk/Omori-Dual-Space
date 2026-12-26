@@ -107,6 +107,41 @@ internal fun styleFor(world: Int) = when (world) {
     )
 }
 
+/** What the floor is in Faraway Town, for the printed-map look. */
+internal enum class Ground { STREET, PARK, INDOOR }
+
+/**
+ * Faraway Town as a printed town map rather than a sketchbook (player's idea 4, 2026-12-26):
+ * off-white paper, charcoal ink, grey streets, green park and churchyard, warm floors indoors.
+ * Headspace keeps its pastel sketchbook, so the change of world shows on the bottom screen too.
+ */
+internal fun farawayStyle(ground: Ground) = MapStyle(
+    paper = Color(0xFFF3F1EB), grid = Color(0x12344A5E),
+    floor = when (ground) {
+        Ground.STREET -> Color(0xFFD7D7D2)
+        Ground.PARK -> Color(0xFFCBDAB4)
+        Ground.INDOOR -> Color(0xFFE8DDC7)
+    },
+    hatch = Color(0x4D4A4E54), ink = Color(0xFF34373B), npc = Color(0xFFD9A441),
+    save = Color(0xFFE07A5F), shop = Color(0xFF6FA287),
+)
+
+/** The ground of a TOWN place (its id, omorids/22-town.js). */
+internal fun groundOf(place: Int) = when (place) {
+    63, 40 -> Ground.PARK
+    55 -> Ground.INDOOR
+    else -> Ground.STREET
+}
+
+/** The ground where the player is: inside a house, a shop or the church is indoors. */
+private fun groundHere(s: GameState): Ground {
+    val t = s.town ?: return Ground.INDOOR
+    return if (t.house > 0 || s.mapId == CHURCH_INSIDE) Ground.INDOOR else groundOf(t.here)
+}
+
+/** The church's inside (its grounds count as the churchyard). */
+private const val CHURCH_INSIDE = 41
+
 /** Deterministic wobble per grid vertex, so neighbouring edges meet at the same point. */
 private fun jitter(x: Int, y: Int, axis: Int): Float {
     var h = x * 374761393 + y * 668265263 + axis * 1274126177
@@ -145,7 +180,11 @@ private fun buildGeometry(map: MapLayout): MapGeometry {
 @Composable
 internal fun MapPanel(s: GameState, map: MapLayout?) {
     // Night palette for the night scene and for dark rooms while OMORI is alone at night.
-    val style = styleFor(if (s.mood.isNotEmpty() || s.spook == "dark") NIGHT_WORLD else s.world)
+    val style = when {
+        s.mood.isNotEmpty() || s.spook == "dark" -> styleFor(NIGHT_WORLD)
+        s.world == 2 -> farawayStyle(groundHere(s))
+        else -> styleFor(s.world)
+    }
     // Stairs depth eased, so the light shrinks smoothly per step instead of jumping.
     val depth by androidx.compose.animation.core.animateFloatAsState(s.moodDepth, androidx.compose.animation.core.tween(600), label = "depth")
     // Seconds on a mood map, for the flicker / shadow / trembling / fingers (read in draw only).
