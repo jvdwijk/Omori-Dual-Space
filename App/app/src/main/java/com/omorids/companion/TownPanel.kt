@@ -237,8 +237,10 @@ internal fun TownPanel(
                 val (id, i) = key
                 val c = (if (i >= 0) TOWN_SPOTS[id]?.houses?.getOrNull(i)?.let { it - Offset(0f, 0.75f) } else null)
                     ?: pinAt(key)?.let { it - Offset(0f, 0.55f) } ?: return@let
-                val house = if (i >= 0) known[id]?.houses?.getOrNull(i)?.name.orEmpty() else ""
                 val errands = pins[key].orEmpty()
+                // A house not entered yet has no name; today's goal names its place in the line already.
+                val house = (if (i >= 0) known[id]?.houses?.getOrNull(i)?.name.orEmpty() else "")
+                    .ifEmpty { errands.firstOrNull()?.takeIf { it.main }?.place.orEmpty() }
                 val errand = errands.firstOrNull()?.name?.let { if (errands.size > 1) "$it +${errands.size - 1}" else it }.orEmpty()
                 val tag = listOf(house, errand).filter { it.isNotEmpty() }.joinToString(" · ")
                 if (tag.isNotEmpty()) drawNameTag(textMeasurer, baseStyle, tag, f.at(c), style)

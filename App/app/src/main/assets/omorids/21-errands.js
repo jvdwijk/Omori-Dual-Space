@@ -98,7 +98,8 @@ omorids.errandState = (e, sw) => {
 omorids.errandLine = (line) => {
     if (!/\.message_\d+$/.test(line)) return line;
     const data = (typeof LanguageManager !== "undefined" && LanguageManager.getMessageData(line)) || null;
-    return data ? omorids.cleanText(data.text) : "";
+    // Without the name box: the game puts the speaker last, which read "...PLAZA.KEL:".
+    return data ? omorids.cleanText(data.text, false) : "";
 };
 
 /** "-- BASIL STREET", "ARTIST'S HOUSE (DAY)" → "BASIL STREET", "ARTIST'S HOUSE". */
