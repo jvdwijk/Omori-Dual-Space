@@ -128,7 +128,8 @@ omorids.errandTown = (mapId) => {
 //     (any of these switches on) or endMaps (you've been there since, kept in the save).
 //     notOn: maps where it doesn't count yet (its line comes as you leave them). alts: a later
 //     line (and spot) once that switch is on, first match wins. map 0: no star (the line
-//     doesn't say where). Day 3 on has no step switches past its morning, so nothing shows.
+//     doesn't say where). Day 3 runs on its own "Day 3 …" switches until the afternoon; later
+//     days aren't in the table yet, so nothing shows there.
 omorids.STORY = [
     { day: 1, start: [[13, 18, "A"]], end: [996], line: "09_cutscenes_hobbeez.message_15", map: 58 },
     { day: 1, start: [997], notOn: [58, 68], line: "10_cutscenes_fakeknifefight.message_2", map: 63 },
@@ -143,6 +144,12 @@ omorids.STORY = [
     { day: 2, start: [342, 343], line: "17_cutscenes_pollysworry.message_62", map: 15 },
     { day: 2, start: [1026], end: [1027], line: "17_cutscenes_pollysworry.message_105", map: 15 },
     { day: 2, start: [1028], end: [1029], line: "17_cutscenes_pollysworry.message_149", map: 0 },
+    // Day 3 has no "Day3FA" chain past breakfast: its steps are the "Day 3 …" switches 683-688
+    // (second scan, 2026-12-27; map 982 is a debug map and was left out).
+    { day: 3, start: [683], line: "26_cutscenes_aubrey.message_19", map: 31 },
+    { day: 3, start: [684], line: "26_cutscenes_aubrey.message_55", map: 35 },
+    { day: 3, start: [685], line: "26_cutscenes_aubrey.message_143", map: 45 },
+    { day: 3, start: [687], end: [688], line: "27_cutscenes_treehouse.message_50", map: 0 },
 ];
 omorids.STORY_DONE_KEY = "_omoridsStoryDone";
 

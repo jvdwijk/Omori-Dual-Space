@@ -115,6 +115,19 @@ test("the next goal replaces the last one, and its end switch clears it", () => 
     assert.equal(goal(omorids, g.day, 13, g.start.concat(g.end)), null);
 });
 
+test("day 3 follows its own switches, step by step, until its end switch", () => {
+    const { omorids } = load();
+    const day3 = omorids.STORY.map((g, i) => [g, i]).filter(([g]) => g.day === 3);
+    assert.ok(day3.length >= 4);
+    const on = [];
+    for (const [g, i] of day3) {
+        on.push(...g.start);
+        assert.equal(goal(omorids, 3, 13, on).i, i);
+    }
+    const last = day3[day3.length - 1][0];
+    assert.equal(goal(omorids, 3, 13, on.concat(last.end)), null);
+});
+
 test("goals only show on their own day", () => {
     const { omorids } = load();
     const g = omorids.STORY[first(omorids, 2)];
