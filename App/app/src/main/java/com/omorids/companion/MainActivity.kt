@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.Color
@@ -841,6 +842,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                         onOpen = { prefs.runCardDone(); RunCardDebug.force = false; runCard = false; Recompa.open(context) },
                         onLater = { prefs.runCardLater(); RunCardDebug.force = false; runCard = false },
                         last = runCardLast,
+                        right = playFocus,
                     )
                 }
             } else OmoriLogo(Modifier.weight(1f).fillMaxSize(), widthFraction = 0.72f, alive = true) {
@@ -923,7 +925,9 @@ private object RunCardDebug {
 }
 
 @Composable
-private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit, last: Boolean) {
+private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit, last: Boolean, right: FocusRequester) {
+    // D-pad right goes to PLAY: by position it landed on SAVES & STEAM (0.7.18 on the Thor).
+    val toPlay = Modifier.focusProperties { this.right = right }
     GameWindow(Modifier.fillMaxWidth(), padding = 14.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HOW DOES IT RUN?", fontSize = 20.sp, color = Color.White, letterSpacing = 3.sp)
@@ -935,9 +939,9 @@ private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit, last: Boolean) {
             // One under the other at full width: side by side, DON'T ASK AGAIN wrapped onto three
             // lines (0.7.19 on the Thor), and both showings should look alike.
             Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OmoButton("OPEN RECOMPA", onClick = onOpen, modifier = Modifier.fillMaxWidth(), wide = true)
+                OmoButton("OPEN RECOMPA", onClick = onOpen, modifier = toPlay.fillMaxWidth(), wide = true)
                 // The second showing is the last: its button says so (player, 2026-12-27).
-                OmoButton(if (last) "DON'T ASK AGAIN" else "NOT NOW", onClick = onLater, modifier = Modifier.fillMaxWidth(), wide = true)
+                OmoButton(if (last) "DON'T ASK AGAIN" else "NOT NOW", onClick = onLater, modifier = toPlay.fillMaxWidth(), wide = true)
             }
         }
     }
