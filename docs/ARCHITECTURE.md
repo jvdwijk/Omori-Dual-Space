@@ -96,7 +96,7 @@ number and its own `<script>` line in `index.html`. The load test checks both.
 | `18-achievements.js` | Achievements (DEEDS) |
 | `19-touch-title.js` | TOUCH on the title screen and the save list |
 | `20-pixels-zoom.js` | PIXELS (sharp scaling) and the L2 zoom |
-| `21-errands.js` | ERRANDS: Faraway Town errands from the game's `Q-` switches, and today's main-story goal from its `DayN FA` switches |
+| `21-errands.js` | ERRANDS: Faraway Town errands from the game's `Q-` switches, and today's main-story goal (TODAY) from its story switches and a few self switches. Goals finished by reaching a place are kept in the save under `_omoridsStoryDoneLines`, keyed by the goal's text key, so new rows never shift them (saves from 0.7.14-0.7.22 used row numbers and are moved over once) |
 | `22-town.js` | TOWN: which Faraway places and houses you've been to, for the town map |
 
 The same patches, grouped by area:
