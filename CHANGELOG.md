@@ -15,6 +15,10 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+## [0.7.22] - 2026-12-27
+
+Use game files you already have, and a way to tell others how it runs.
+
 ### Own game files: CHOOSE FOLDER
 
 Got OMORI's files already, for example copied from a PC? On the setup screen, CHOOSE FOLDER lets you pick the `www` folder, or the OMORI folder that holds it, on internal storage or an SD card. The app plays the files where they are: nothing is moved or copied.
