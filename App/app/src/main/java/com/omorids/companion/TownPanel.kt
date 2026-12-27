@@ -77,8 +77,8 @@ private val TOWN_SPOTS: Map<Int, TownSpot> = mapOf(
     45 to TownSpot(Rect(12.6f, 10.5f, 22.8f, 11.5f), road = true, houses = streetHouses(14.1f, 9.45f), label = Offset(17.7f, 12.15f), tiles = Size(60f, 30f)),
     40 to TownSpot(Rect(0.8f, 9.4f, 3.8f, 12.3f), road = false),
     // Park; shopping center to the east, shops along its top.
-    63 to TownSpot(Rect(9.0f, 0.4f, 15.0f, 3.3f), road = false, label = Offset(12f, 2.95f), tiles = Size(54f, 42f)),
-    55 to TownSpot(Rect(16.4f, 0.4f, 22.8f, 3.3f), road = false, houses = List(6) { Offset(17.15f + it * 1.04f, 1.15f) }, label = Offset(19.6f, 2.95f), tiles = Size(45f, 44f)),
+    63 to TownSpot(Rect(9.0f, 0.4f, 15.0f, 3.3f), road = false, label = Offset(12f, 2.7f), tiles = Size(54f, 42f)),
+    55 to TownSpot(Rect(16.4f, 0.4f, 22.8f, 3.3f), road = false, houses = List(6) { Offset(17.15f + it * 1.04f, 1.15f) }, label = Offset(19.6f, 2.7f), tiles = Size(45f, 44f)),
 )
 
 /** Where a pin goes, in layout units: over its house's roof, or at the place itself. */
@@ -193,6 +193,14 @@ internal fun TownPanel(
                     else Offset(r.center.x, r.top + 6.dp.toPx()) to Offset(r.center.x, r.bottom - 6.dp.toPx())
                     drawLine(style.ink.copy(alpha = 0.35f), line.first, line.second, 1.2f * density, pathEffect = dash)
                 }
+            }
+            // Places not visited yet: a faint dashed outline, no name, so the town's shape reads early.
+            for ((id, spot) in TOWN_SPOTS) {
+                if (id in known || id == hinted) continue
+                val r = area(spot.rect)
+                val corner = CornerRadius(if (spot.road) 3.dp.toPx() else 8.dp.toPx())
+                val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                drawRoundRect(style.ink.copy(alpha = 0.2f), r.topLeft, r.size, corner, style = Stroke(width = 1.2f * density, pathEffect = dash))
             }
             hinted?.let { TOWN_SPOTS[it] }?.let { spot ->
                 val r = area(spot.rect)

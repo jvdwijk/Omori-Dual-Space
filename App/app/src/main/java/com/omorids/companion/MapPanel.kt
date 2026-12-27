@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -84,6 +85,8 @@ internal data class MapStyle(
     val npc: Color,
     val save: Color,
     val shop: Color,
+    /** The printed town-map look: walls hatched only along the floor, small obstacles filled in. */
+    val printed: Boolean = false,
 )
 
 internal fun styleFor(world: Int) = when (world) {
@@ -131,7 +134,7 @@ internal fun farawayStyle(ground: Ground, sunset: Boolean = false) = MapStyle(
         Ground.INDOOR -> if (sunset) Color(0xFFEDD7BA) else Color(0xFFE8DDC7)
     },
     hatch = Color(0x4D4A4E54), ink = Color(0xFF34373B), npc = Color(0xFFD9A441),
-    save = Color(0xFFE07A5F), shop = Color(0xFF6FA287),
+    save = Color(0xFFE07A5F), shop = Color(0xFF6FA287), printed = true,
 )
 
 /** The ground of a TOWN place (its id, omorids/22-town.js). */
@@ -158,31 +161,84 @@ private fun jitter(x: Int, y: Int, axis: Int): Float {
     return ((h and 0xFFFF) / 65535f - 0.5f) * 0.22f // ±0.11 tile
 }
 
-/** Floor/wall geometry in tile units, built once per layout. */
-private class MapGeometry(val outline: Path, val walls: Path, val seenAny: Boolean)
+/**
+ * Floor/wall geometry in tile units, built once per layout. [walls]: every seen wall tile;
+ * [band]: the wall tiles next to floor, not islands (the printed look hatches only these);
+ * [islands]: small wall patches inside the floor (trees, benches, fountains), with their own
+ * thinner edge [islandEdges]; [outline]: the ink edge between floor and every other wall.
+ */
+private class MapGeometry(
+    val outline: Path, val islandEdges: Path, val walls: Path, val band: Path, val islands: Path, val seenAny: Boolean,
+)
+
+/** Wall patches up to this many tiles, not touching the edge or fog, count as islands. */
+private const val ISLAND_MAX = 30
 
 private fun buildGeometry(map: MapLayout): MapGeometry {
     fun at(x: Int, y: Int): Char =
         if (x < 0 || y < 0 || y >= map.h) '#' else map.rows.getOrNull(y)?.getOrNull(x) ?: '#'
     fun vx(x: Int, y: Int) = x + jitter(x, y, 0)
     fun vy(x: Int, y: Int) = y + jitter(x, y, 1)
+    val w = map.w
+    val h = map.h
+    // Islands: 4-connected wall patches that are small and wholly surrounded by known floor.
+    val island = BooleanArray(w * h)
+    val visited = BooleanArray(w * h)
+    for (sy in 0 until h) for (sx in 0 until w) {
+        if (visited[sy * w + sx] || at(sx, sy) != '#') continue
+        val patch = ArrayList<Int>()
+        var open = true
+        val stack = ArrayDeque<Int>().apply { add(sy * w + sx) }
+        visited[sy * w + sx] = true
+        while (stack.isNotEmpty()) {
+            val i = stack.removeLast()
+            patch.add(i)
+            val x = i % w
+            val y = i / w
+            if (x == 0 || y == 0 || x == w - 1 || y == h - 1) open = false
+            for ((nx, ny) in listOf(x - 1 to y, x + 1 to y, x to y - 1, x to y + 1)) {
+                if (nx !in 0 until w || ny !in 0 until h) continue
+                val c = at(nx, ny)
+                if (c == ' ') open = false
+                if (c == '#' && !visited[ny * w + nx]) { visited[ny * w + nx] = true; stack.add(ny * w + nx) }
+            }
+        }
+        if (open && patch.size <= ISLAND_MAX) for (i in patch) island[i] = true
+    }
+    fun isIsland(x: Int, y: Int) = x in 0 until w && y in 0 until h && island[y * w + x]
+    fun nearFloor(x: Int, y: Int): Boolean {
+        for (dy in -1..1) for (dx in -1..1) if (at(x + dx, y + dy) == '.') return true
+        return false
+    }
     val outline = Path()
+    val islandEdges = Path()
     val walls = Path()
+    val band = Path()
+    val islands = Path()
     var seenAny = false
-    for (y in 0 until map.h) {
-        for (x in 0 until map.w) {
+    for (y in 0 until h) {
+        for (x in 0 until w) {
             val c = at(x, y)
             if (c != ' ') seenAny = true
-            if (c == '#') walls.addRect(Rect(x.toFloat(), y.toFloat(), x + 1f, y + 1f))
+            if (c == '#') {
+                val r = Rect(x.toFloat(), y.toFloat(), x + 1f, y + 1f)
+                walls.addRect(r)
+                if (isIsland(x, y)) islands.addRect(r) else if (nearFloor(x, y)) band.addRect(r)
+            }
             if (c != '.') continue
             // Ink edge on each side where walkable floor meets a seen wall or the map border.
-            if (at(x, y - 1) == '#') { outline.moveTo(vx(x, y), vy(x, y)); outline.lineTo(vx(x + 1, y), vy(x + 1, y)) }
-            if (at(x, y + 1) == '#') { outline.moveTo(vx(x, y + 1), vy(x, y + 1)); outline.lineTo(vx(x + 1, y + 1), vy(x + 1, y + 1)) }
-            if (at(x - 1, y) == '#') { outline.moveTo(vx(x, y), vy(x, y)); outline.lineTo(vx(x, y + 1), vy(x, y + 1)) }
-            if (at(x + 1, y) == '#') { outline.moveTo(vx(x + 1, y), vy(x + 1, y)); outline.lineTo(vx(x + 1, y + 1), vy(x + 1, y + 1)) }
+            fun edge(nx: Int, ny: Int, ax: Int, ay: Int, bx: Int, by: Int) {
+                if (at(nx, ny) != '#') return
+                val p = if (isIsland(nx, ny)) islandEdges else outline
+                p.moveTo(vx(ax, ay), vy(ax, ay)); p.lineTo(vx(bx, by), vy(bx, by))
+            }
+            edge(x, y - 1, x, y, x + 1, y)
+            edge(x, y + 1, x, y + 1, x + 1, y + 1)
+            edge(x - 1, y, x, y, x, y + 1)
+            edge(x + 1, y, x + 1, y, x + 1, y + 1)
         }
     }
-    return MapGeometry(outline, walls, seenAny)
+    return MapGeometry(outline, islandEdges, walls, band, islands, seenAny)
 }
 
 @Composable
@@ -377,16 +433,28 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
                         filterQuality = FilterQuality.None,
                     )
                     val px = v.cell * zoom // screen px per tile
-                    drawHatching(geometry.walls, map, style, px)
-                    drawPath(
-                        geometry.outline, style.ink,
-                        style = Stroke(width = 2.2f * density.density / px, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
+                    val thick = Stroke(width = 2.2f * density.density / px, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    if (style.printed) {
+                        // A printed plan: hatching only along the walls, small obstacles filled in
+                        // a shade of the ground with a thin edge, so the paths read first.
+                        drawHatching(geometry.band, map, style, px)
+                        drawPath(geometry.islands, lerp(style.floor, style.ink, 0.22f))
+                        drawPath(geometry.outline, style.ink, style = thick)
+                        drawPath(
+                            geometry.islandEdges, style.ink.copy(alpha = 0.6f),
+                            style = Stroke(width = 1.1f * density.density / px, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                    } else {
+                        drawHatching(geometry.walls, map, style, px)
+                        drawPath(geometry.outline, style.ink, style = thick)
+                        drawPath(geometry.islandEdges, style.ink, style = thick)
+                    }
                 }
             }
             // Markers in screen space: they grow with zoom, within limits.
             fun center(x: Int, y: Int) = pan + v.center(x, y) * zoom
             val r = (v.cell * zoom).coerceIn(7.dp.toPx(), 16.dp.toPx())
+            for (e in s.exits) drawExitSign(textMeasurer, baseStyle, e, center(e.x, e.y), map, r, style)
             for (m in markers.sortedBy { markerOrder(it.kind) }) drawMarker(m, center(m.x, m.y), r, style)
             // Night mood: dark everywhere but a soft light around Sunny. On the stairs the light
             // shrinks and the dark thickens the deeper Sunny goes (player's picks, 2026-12-05).
@@ -428,8 +496,9 @@ internal fun MapPanel(s: GameState, map: MapLayout?) {
         if (town != null) TownChip("TOWN", style, Modifier.align(Alignment.TopEnd).padding(6.dp)) { toLevel(true) }
         Text(
             "pinch to zoom · tap someone",
-            color = style.ink.copy(alpha = 0.45f), fontSize = 10.sp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            color = style.ink.copy(alpha = 0.55f), fontSize = 10.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                .background(style.paper.copy(alpha = 0.85f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }
@@ -496,6 +565,43 @@ internal fun DrawScope.drawNameTag(tm: TextMeasurer, base: TextStyle, label: Str
         style.ink,
     )
     drawText(text, topLeft = Offset(left + padX, top + padY))
+}
+
+/**
+ * Exit sign: an ink arrow pointing out of the map at the nearest edge, with the place it leads to
+ * on a paper tab beside it (no name for a place not visited yet).
+ */
+private fun DrawScope.drawExitSign(tm: TextMeasurer, base: TextStyle, e: MapExit, c: Offset, map: MapLayout, r: Float, style: MapStyle) {
+    val gaps = listOf(e.x, map.w - 1 - e.x, e.y, map.h - 1 - e.y)
+    val out = when (gaps.indexOf(gaps.min())) {
+        0 -> Offset(-1f, 0f)
+        1 -> Offset(1f, 0f)
+        2 -> Offset(0f, -1f)
+        else -> Offset(0f, 1f)
+    }
+    val side = Offset(-out.y, out.x)
+    // Big enough to see on a whole-map view, and nudged out past the wall line.
+    val s = r * 0.8f
+    val c = c + out * (r * 0.55f)
+    val tip = c + out * s
+    drawPath(Path().apply {
+        moveTo(tip.x, tip.y)
+        val back = c - out * s * 0.2f
+        lineTo(back.x + side.x * s, back.y + side.y * s)
+        lineTo(back.x - side.x * s, back.y - side.y * s)
+        close()
+    }, style.ink)
+    if (e.name.isEmpty()) return
+    val text = tm.measure(e.name, base.merge(TextStyle(color = style.ink, fontSize = 9.sp, fontWeight = FontWeight.Bold)))
+    val pad = 3.dp.toPx()
+    val tw = text.size.width + 2 * pad
+    val th = text.size.height.toFloat()
+    // Beside the arrow, on the map's side of it.
+    val at = c - out * (s + pad + (if (out.x != 0f) tw / 2 else th / 2))
+    val left = (at.x - tw / 2).coerceIn(2f, size.width - tw - 2f)
+    val top = (at.y - th / 2).coerceIn(2f, size.height - th - 2f)
+    drawRoundRect(style.paper.copy(alpha = 0.9f), Offset(left, top), Size(tw, th), CornerRadius(3.dp.toPx()))
+    drawText(text, topLeft = Offset(left + pad, top))
 }
 
 private fun markerOrder(kind: String) = when (kind) { "obj" -> 0; "npc", "pet" -> 1; else -> 2 }
@@ -619,7 +725,7 @@ internal fun DrawScope.drawPlayer(c: Offset, r: Float, dir: Int, style: MapStyle
 @Composable
 private fun MapLegend(markers: List<Marker>, style: MapStyle, modifier: Modifier) {
     val kinds = markers.map { it.kind }.toSet()
-    val entries = listOf("save" to "save", "shop" to "shop", "npc" to "people", "pet" to "pets").filter { it.first in kinds }
+    val entries = listOf("save" to "save", "shop" to "shop", "npc" to "people", "pet" to "pets", "obj" to "things").filter { it.first in kinds }
     if (entries.isEmpty()) return
     Row(
         modifier.background(style.paper.copy(alpha = 0.85f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 3.dp),

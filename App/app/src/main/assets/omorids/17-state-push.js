@@ -88,6 +88,7 @@ nwcompat.patches.push({
                     state.day = omorids.farawayDay();
                     state.errands = omorids.errands();
                     const town = omorids.town();
+                    state.exits = omorids.exits();
                     if (town) state.town = town;
                     // White Space (maps named WHITESPACE / WHITE SPACE: 87, 308, 388 in 1.0.8): no
                     // map on the 2nd screen there — the place should feel empty (player, 2026-12-02).

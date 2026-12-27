@@ -19,6 +19,8 @@ data class GameState(
     /** RPG Maker direction the player faces: 2 down, 4 left, 6 right, 8 up. */
     val playerDir: Int = 2,
     val markers: List<Marker> = emptyList(),
+    /** Exit signs on the room map in Faraway Town (omorids.exits, 22-town.js). */
+    val exits: List<MapExit> = emptyList(),
     val quests: List<Quest> = emptyList(),
     /** Faraway Town errands (omorids/21-errands.js), empty elsewhere. */
     val errands: List<Errand> = emptyList(),
@@ -203,6 +205,9 @@ data class Errand(val id: String, val name: String, val place: String, val state
  * The TOWN map: [here] = the place you're in (a map id, see TownPanel.kt), [house] = which of its
  * houses you're inside (1-based, 0 outside). Places you haven't been to aren't in [places].
  */
+/** A road or door to another TOWN place, in room-map tiles; [name] "" until you've been there. */
+data class MapExit(val x: Int, val y: Int, val name: String)
+
 data class Town(val here: Int, val house: Int, val places: List<TownPlace>)
 data class TownPlace(val id: Int, val name: String, val houses: List<TownHouse>)
 /** A house on a street (or a shop): [name] is empty until you've been inside. */
@@ -491,6 +496,7 @@ class OmoriDsBridge(
             player = o.optJSONArray("player")?.let { it.optInt(0) to it.optInt(1) },
             playerDir = o.optJSONArray("player")?.optInt(2, 2) ?: 2,
             markers = o.optJSONArray("markers").arrays().map { Marker(it.optInt(0), it.optInt(1), it.optString(2, "obj"), it.optString(3, ""), it.optInt(4)) },
+            exits = o.optJSONArray("exits").arrays().map { MapExit(it.optInt(0), it.optInt(1), it.optString(2, "")) },
             quests = o.optJSONArray("quests").objects().map { q ->
                 Quest(q.optString("id"), q.optString("name"), q.optBoolean("complete"), q.optBoolean("pending"), q.optBoolean("main"), q.optString("text"), q.optBoolean("updated"), q.optBoolean("awaitingMari"))
             },

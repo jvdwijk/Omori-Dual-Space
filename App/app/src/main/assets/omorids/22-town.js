@@ -89,3 +89,54 @@ omorids.town = () => {
     omorids.townCache = { sig, value };
     return value;
 };
+
+// Exit signs on the room map (player, 2026-12-27): where a road or door leads to another TOWN
+// place. Faraway's exits are scripts that put the target map in variable 9 (see the audit
+// note above), or a plain Transfer Player. Houses don't get signs (every door would), only
+// other places; a place not visited yet gets an arrow without its name.
+
+/** The map an event page sends you to, or 0. */
+omorids.exitTarget = (page) => {
+    for (const c of (page && page.list) || []) {
+        if (c.code === 201 && c.parameters[0] === 0) return c.parameters[1];
+        if (c.code === 355 || c.code === 655) {
+            const m = /\$gameVariables\.setValue\(\s*9\s*,\s*(\d+)\s*\)/.exec(String(c.parameters[0]));
+            if (m) return +m[1];
+        }
+    }
+    return 0;
+};
+
+omorids.exitCache = { sig: "", value: [] };
+/** Exit signs [x, y, name] in the room map's tiles (cropped like the markers), seen tiles only. */
+omorids.exits = () => {
+    const c = omorids.mapCache;
+    const mapId = $gameMap.mapId();
+    if (!c.seen || c.id !== mapId) return [];
+    const here = omorids.townWhere(mapId);
+    if (!here || here.house) return [];
+    const seen = (typeof $gameSystem !== "undefined" && $gameSystem[omorids.SEEN_KEY]) || {};
+    let seenTiles = 0;
+    for (let i = 0; i < c.seen.length; i++) seenTiles += c.seen[i];
+    const sig = mapId + ":" + c.room + ":" + Object.keys(seen).length + ":" + seenTiles;
+    if (omorids.exitCache.sig === sig) return omorids.exitCache.value;
+    const [x0, y0, x1, y1] = omorids.viewBox(c);
+    const groups = new Map();
+    for (const e of $gameMap.events()) {
+        if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1 || !omorids.isSeen(c, e.y * c.w + e.x)) continue;
+        const w = omorids.townWhere(omorids.exitTarget(e.page()));
+        if (!w || w.house || w.place === here.place) continue;
+        const g = groups.get(w.place) || [];
+        g.push([e.x - x0, e.y - y0]);
+        groups.set(w.place, g);
+    }
+    const value = [];
+    for (const [place, tiles] of groups) {
+        const been = omorids.TOWN.places[place].some((id) => seen[id] !== undefined);
+        const x = Math.round(tiles.reduce((a, t) => a + t[0], 0) / tiles.length);
+        const y = Math.round(tiles.reduce((a, t) => a + t[1], 0) / tiles.length);
+        value.push([x, y, been ? omorids.townName(place) : ""]);
+    }
+    omorids.exitCache = { sig, value };
+    return value;
+};

@@ -63,3 +63,14 @@ test("the pharmacy opens off a shop, so it has no house of its own by the park",
     assert.deepEqual(where(72), where(56));
     assert.equal(load({}).omorids.TOWN.houses[63], undefined);
 });
+
+test("exit signs read where a road or door leads: the script's variable 9, or a plain transfer", () => {
+    const { omorids } = load({});
+    const script = { list: [{ code: 355, parameters: ["// MapID"] }, { code: 655, parameters: ["$gameVariables.setValue(9, 75);"] }] };
+    const transfer = { list: [{ code: 201, parameters: [0, 63, 10, 4, 2, 0] }] };
+    const byVariable = { list: [{ code: 201, parameters: [1, 9, 10, 11, 2, 0] }] };
+    assert.equal(omorids.exitTarget(script), 75);
+    assert.equal(omorids.exitTarget(transfer), 63);
+    assert.equal(omorids.exitTarget(byVariable), 0);
+    assert.equal(omorids.exitTarget(null), 0);
+});
