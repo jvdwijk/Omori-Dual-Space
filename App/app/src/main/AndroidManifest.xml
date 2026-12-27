@@ -21,17 +21,18 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
-    <!-- appCategory/isGame: mark the app as a game for launchers (e.g. Cocoon's "Android Games"
-         folder, which lists installed games and leaves out other apps). isGame is the
-         older flag (FLAG_IS_GAME), still read by some launchers. -->
-    <!-- Recompa.installed: whether an app opens recompa:// links (the HOW DOES IT RUN? card). -->
+    <!-- Recompa.installed: whether an app opens recompa://port links (the HOW DOES IT RUN? card).
+         Host too: Android only shows apps whose own filter matches this, and Recompa's has one. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="recompa" />
+            <data android:scheme="recompa" android:host="port" />
         </intent>
     </queries>
 
+    <!-- appCategory/isGame: mark the app as a game for launchers (e.g. Cocoon's "Android Games"
+         folder, which lists installed games and leaves out other apps). isGame is the
+         older flag (FLAG_IS_GAME), still read by some launchers. -->
     <application
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

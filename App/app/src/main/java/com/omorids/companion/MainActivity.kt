@@ -911,10 +911,12 @@ private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit, last: Boolean) {
                 fontSize = 14.sp, lineHeight = 19.sp, color = LauncherBody,
             )
             // lineHeight: the launcher font's own spacing made the card taller than the screen (0.7.16 on the Thor).
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OmoButton("OPEN RECOMPA", onClick = onOpen)
+            // One under the other at full width: side by side, DON'T ASK AGAIN wrapped onto three
+            // lines (0.7.19 on the Thor), and both showings should look alike.
+            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OmoButton("OPEN RECOMPA", onClick = onOpen, modifier = Modifier.fillMaxWidth(), wide = true)
                 // The second showing is the last: its button says so (player, 2026-12-27).
-                OmoButton(if (last) "DON'T ASK AGAIN" else "NOT NOW", onClick = onLater)
+                OmoButton(if (last) "DON'T ASK AGAIN" else "NOT NOW", onClick = onLater, modifier = Modifier.fillMaxWidth(), wide = true)
             }
         }
     }

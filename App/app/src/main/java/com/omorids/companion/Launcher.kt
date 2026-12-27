@@ -80,6 +80,8 @@ internal fun OmoButton(
     enabled: Boolean = true,
     big: Boolean = false,
     focus: FocusRequester? = null,
+    /** The window fills the width its caller gives it (PLAY does this too, being big). */
+    wide: Boolean = false,
 ) {
     val skin = LocalSkin.current
     var focused by remember { mutableStateOf(false) }
@@ -102,7 +104,7 @@ internal fun OmoButton(
         .alpha(if (enabled) 1f else 0.4f)
     Box(m) {
         // big = PLAY: fills the width its caller gives it.
-        val size = if (big) Modifier.fillMaxWidth() else Modifier
+        val size = if (big || wide) Modifier.fillMaxWidth() else Modifier
         val pad = if (big) 16.dp else 10.dp
         // Focused = white window with the skin's colour as text (OMORI's menu highlight). A
         // thicker white frame alone was too close to the normal white frame to see (2026-12-22).
