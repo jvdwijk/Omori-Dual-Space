@@ -90,6 +90,9 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) debugDownload(this, intent)
         if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.fake(it) }
         // Debug builds only (adb: --ez runCard true): the HOW DOES IT RUN? card now.
+        // Debug builds only (adb: --ez noGame true): setup step 2 as if no game were found, to test
+        // CHOOSE FOLDER on a device that has the game. Files and settings stay as they are.
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("noGame", false)) SetupDebug.noGame = true
         if (BuildConfig.DEBUG && intent.getBooleanExtra("runCard", false)) {
             // --ei runCardState 1: its second showing (DON'T ASK AGAIN). Shown even without Recompa.
             Prefs(this).runCardState = intent.getIntExtra("runCardState", 0); RunCardDebug.force = true
@@ -191,7 +194,8 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
         }
     }
 
-    val dirOk = remember(gameDir, storageOk, refresh) { storageOk && GameSetup.isGameDir(gameDir) }
+    var debugNoGame by remember { mutableStateOf(SetupDebug.noGame) }
+    val dirOk = remember(gameDir, storageOk, refresh, debugNoGame) { !debugNoGame && storageOk && GameSetup.isGameDir(gameDir) }
     // Save a working folder straight away (also when it was simply the default place).
     LaunchedEffect(dirOk, gameDir) { if (dirOk) prefs.gameDir = gameDir }
     var keyOk by remember { mutableStateOf(false) }
@@ -204,7 +208,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
     // (GameDownload, PLAN in-app download); DroidDeck (root) is only looked at under ADVANCED,
     // so a first run never gets a root prompt.
     LaunchedEffect(storageOk, dirOk, refresh, showAdvanced) {
-        if (!storageOk || dirOk) return@LaunchedEffect
+        if (!storageOk || dirOk || debugNoGame) return@LaunchedEffect
         searching = true
         val found = withContext(Dispatchers.IO) { GameSetup.findGameDir() }
         searching = false
@@ -327,7 +331,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
         scope.launch {
             val www = withContext(Dispatchers.IO) { GameFolders.wwwIn(path, GameSetup::isGameDir) }
             if (www == null) folderNote = "No OMORI here. Pick the www folder, or the OMORI folder that holds it."
-            else { folderNote = null; gameDir = www; prefs.gameDir = www; refresh++ }
+            else { folderNote = null; SetupDebug.noGame = false; debugNoGame = false; gameDir = www; prefs.gameDir = www; refresh++ }
         }
     }
     var pickFor by remember { mutableStateOf("backup") }
@@ -891,6 +895,11 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
 }
 
 private enum class Page { READY, SAVES }
+
+/** Debug builds: setup step 2 shown although the game is there (--ez noGame true), until a folder is chosen. */
+private object SetupDebug {
+    var noGame = false
+}
 
 /**
  * "HOW DOES IT RUN?" on the ready screen (Prefs.runCardDue): asks for a report on Recompa, in the
