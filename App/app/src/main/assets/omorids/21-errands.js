@@ -132,6 +132,10 @@ omorids.errandTown = (mapId) => {
 //     days aren't in the table yet, so nothing shows there.
 omorids.STORY = [
     { day: 1, start: [[13, 18, "A"]], end: [996], line: "09_cutscenes_hobbeez.message_15", map: 58 },
+    // Inside HOBBEEZ: its entrance scene (event 36) and taking the gift off the shelf (event 4)
+    // set only self switches; buying it at the counter turns on 996 (player, 2026-12-27).
+    { day: 1, start: [[58, 36, "A"]], end: [996], line: "09_cutscenes_hobbeez.message_56", map: 58 },
+    { day: 1, start: [[58, 4, "A"]], end: [996], line: "09_cutscenes_hobbeez.message_77", map: 58 },
     { day: 1, start: [997], notOn: [58, 68], line: "10_cutscenes_fakeknifefight.message_2", map: 63 },
     { day: 1, start: [998], line: "10_cutscenes_fakeknifefight.message_110", map: 46 },
     { day: 1, start: [999], line: "11_cutscenes_stolenalbum_pt1.message_19", map: 63 },
@@ -151,11 +155,24 @@ omorids.STORY = [
     { day: 3, start: [685], line: "26_cutscenes_aubrey.message_143", map: 45 },
     { day: 3, start: [687], end: [688], line: "27_cutscenes_treehouse.message_50", map: 0 },
 ];
-omorids.STORY_DONE_KEY = "_omoridsStoryDone";
+// Goals finished by going somewhere, kept in the save by their line (row numbers move when
+// rows are added). Saves from 0.7.14-0.7.22 kept row numbers under the old key, and only one
+// row had endMaps then: that row's line.
+omorids.STORY_DONE_KEY = "_omoridsStoryDoneLines";
+omorids.STORY_DONE_OLD = "_omoridsStoryDone";
+omorids.storyDone = () => {
+    const sys = $gameSystem;
+    if (!sys[omorids.STORY_DONE_KEY]) {
+        const old = sys[omorids.STORY_DONE_OLD];
+        const row = omorids.STORY.find((g) => g.line === "12_cutscenes_stolenalbum_pt2.message_96");
+        sys[omorids.STORY_DONE_KEY] = old && Object.keys(old).length && row ? { [row.line]: 1 } : {};
+    }
+    return sys[omorids.STORY_DONE_KEY];
+};
 
 /**
  * The current goal as {i, line, map}, or null. Pure, for the tests: sw(id) and self([map, ev, ch])
- * read the game, done[i] = finished by visiting one of its endMaps.
+ * read the game, done[line] = finished by visiting one of its endMaps.
  */
 omorids.storyStep = (day, mapId, sw, self, done) => {
     const on = (s) => (Array.isArray(s) ? self(s) : sw(s));
@@ -165,7 +182,7 @@ omorids.storyStep = (day, mapId, sw, self, done) => {
     });
     if (cur < 0) return null;
     const g = omorids.STORY[cur];
-    if ((g.end || []).some(sw) || (done && done[cur])) return null;
+    if ((g.end || []).some(sw) || (done && done[g.line])) return null;
     const alt = (g.alts || []).find((a) => sw(a.when));
     return { i: cur, line: alt ? alt.line : g.line, map: alt ? alt.map : g.map };
 };
@@ -176,12 +193,12 @@ omorids.storyRow = () => {
     const held = omorids.storyHeld;
     if ($gameMap.isEventRunning()) return held.sys === $gameSystem ? held.value : null;
     const day = (omorids.farawayDay() || {}).day || 0;
-    const done = $gameSystem[omorids.STORY_DONE_KEY] || {};
+    const done = omorids.storyDone();
     const step = omorids.storyStep(day, $gameMap.mapId(),
         (id) => $gameSwitches.value(id), (k) => $gameSelfSwitches.value(k), done);
     const g = step && omorids.STORY[step.i];
     if (g && g.endMaps && g.endMaps.includes($gameMap.mapId())) {
-        $gameSystem[omorids.STORY_DONE_KEY] = Object.assign({}, done, { [step.i]: 1 });
+        $gameSystem[omorids.STORY_DONE_KEY] = Object.assign({}, done, { [g.line]: 1 });
         held.sys = $gameSystem;
         held.value = null;
         return null;

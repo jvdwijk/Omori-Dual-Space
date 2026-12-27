@@ -15,6 +15,10 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### TODAY inside HOBBEEZ
+
+On the first day, the TODAY card on ERRANDS now also changes inside HOBBEEZ: after the scene there, and again once you've found what you came for, until you pay for it.
+
 ## [0.7.22] - 2026-12-27
 
 Use game files you already have, and a way to tell others how it runs.

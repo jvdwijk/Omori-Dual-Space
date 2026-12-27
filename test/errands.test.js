@@ -155,7 +155,27 @@ test("a goal finished by going somewhere stays finished", () => {
     const { omorids } = load();
     const i = omorids.STORY.findIndex((g) => g.endMaps);
     const g = omorids.STORY[i];
-    assert.equal(goal(omorids, g.day, 13, g.start, [], { [i]: 1 }), null);
+    assert.equal(goal(omorids, g.day, 13, g.start, [], { [g.line]: 1 }), null);
+});
+
+test("inside HOBBEEZ the goal follows the scene, then the shelf, until the gift is bought", () => {
+    const { omorids } = load();
+    const i = first(omorids, 1);
+    const enter = [omorids.STORY[i].start[0].join(",")];
+    assert.equal(goal(omorids, 1, 58, [], enter).i, i);
+    assert.equal(goal(omorids, 1, 58, [], enter.concat(["58,36,A"])).line, "09_cutscenes_hobbeez.message_56");
+    assert.equal(goal(omorids, 1, 58, [], enter.concat(["58,36,A", "58,4,A"])).line, "09_cutscenes_hobbeez.message_77");
+    assert.equal(goal(omorids, 1, 58, [996], enter.concat(["58,36,A", "58,4,A"])), null);
+});
+
+test("a save that finished the church goal under the old row numbers keeps it finished", () => {
+    const ctx = load();
+    const { omorids } = ctx;
+    const row = omorids.STORY.find((g) => g.endMaps);
+    ctx.$gameSystem = { _omoridsStoryDone: { 7: 1 } };
+    assert.deepEqual(JSON.parse(JSON.stringify(omorids.storyDone())), { [row.line]: 1 });
+    ctx.$gameSystem = {};
+    assert.deepEqual(JSON.parse(JSON.stringify(omorids.storyDone())), {});
 });
 
 test("every goal's line is a game text key and every starred goal has a TOWN spot", () => {
