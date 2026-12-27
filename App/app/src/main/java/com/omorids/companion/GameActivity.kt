@@ -123,8 +123,12 @@ class GameActivity : ComponentActivity() {
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
+    /** When the game came on screen (elapsedRealtime), 0 while paused: for Prefs.playMs. */
+    private var shownSince = 0L
+
     override fun onResume() {
         super.onResume()
+        shownSince = android.os.SystemClock.elapsedRealtime()
         hideSystemBars()
         webView?.onResume()
         webView?.evaluateJavascript("window.nw && nw.Window.get().dispatchEvent(new Event('restore'));", null)
@@ -139,6 +143,11 @@ class GameActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (shownSince > 0) {
+            val prefs = Prefs(this)
+            prefs.playMs += android.os.SystemClock.elapsedRealtime() - shownSince
+            shownSince = 0
+        }
         pad.reset()
         SteamPresence.stop()
         webView?.evaluateJavascript("window.nw && nw.Window.get().dispatchEvent(new Event('minimize'));", null)

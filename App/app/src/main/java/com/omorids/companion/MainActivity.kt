@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
         // In-app download step 3: debug-only test over adb (--es dlTest <folder> / --ez dlPause true).
         if (BuildConfig.DEBUG) debugDownload(this, intent)
         if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.fake(it) }
+        // Debug builds only (adb: --ez runCard true): the HOW DOES IT RUN? card now, as never answered.
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("runCard", false)) { Prefs(this).runCardState = 0; RunCardDebug.force = true }
         // Opened from the launcher while the game is suspended: straight back into it.
         if (GameActivity.resumable) {
             launchGame()
@@ -686,6 +688,10 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                             advancedToggle()
                             advancedOptions()
                         }
+                        LauncherSection("HOW IT RUNS") {
+                            Text("Tell other players how it runs on your device, on Recompa. Pick Omori Dual Space, then \"Report how it runs\". No account needed.", color = LauncherBody)
+                            OmoButton("REPORT HOW IT RUNS", onClick = { prefs.runCardDone(); Recompa.open(context) })
+                        }
                     }
                     Column(
                         Modifier.weight(1.2f).fillMaxSize().verticalScroll(rememberScrollState()),
@@ -809,6 +815,15 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                 androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
                 val (line, lineColor) = readyLine(localSlots.size, prefs.lastBackupAt, steam)
                 Text(line, fontSize = 14.sp, color = lineColor, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                // Asks for a Recompa report after 90 minutes of play; never takes PLAY's focus.
+                var runCard by remember { mutableStateOf(prefs.runCardDue || RunCardDebug.force) }
+                if (runCard) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
+                    RunCard(
+                        onOpen = { prefs.runCardDone(); RunCardDebug.force = false; runCard = false; Recompa.open(context) },
+                        onLater = { prefs.runCardLater(); RunCardDebug.force = false; runCard = false },
+                    )
+                }
                 androidx.compose.foundation.layout.Spacer(Modifier.size(30.dp))
                 OmoButton(if (steam.account != null) "SAVES & STEAM ›" else "SAVES · CONNECT STEAM ›", onClick = { page = Page.SAVES })
             }
@@ -847,6 +862,33 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
 }
 
 private enum class Page { READY, SAVES }
+
+/**
+ * "HOW DOES IT RUN?" on the ready screen (Prefs.runCardDue): asks for a report on Recompa, in the
+ * same neutral words for everyone. PLAY keeps the focus; the D-pad or a tap reaches its buttons.
+ */
+private object RunCardDebug {
+    /** Debug builds: shown at the next ready screen whatever the play time (--ez runCard true). */
+    var force = false
+}
+
+@Composable
+private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit) {
+    GameWindow(Modifier.fillMaxWidth(), padding = 14.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("HOW DOES IT RUN?", fontSize = 20.sp, color = Color.White, letterSpacing = 3.sp)
+            Text(
+                "Tell other players on Recompa. Pick Omori Dual Space, then \"Report how it runs\" at the bottom of the page. No account needed.",
+                fontSize = 14.sp, color = LauncherBody,
+            )
+            Text("No Recompa yet? This opens its download page.", fontSize = 13.sp, color = LauncherBody.copy(alpha = 0.7f))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OmoButton("OPEN RECOMPA", onClick = onOpen)
+                OmoButton("NOT NOW", onClick = onLater)
+            }
+        }
+    }
+}
 
 /**
  * The version under DUAL SPACE, which is also the update notice (Updater.kt; player's pick after

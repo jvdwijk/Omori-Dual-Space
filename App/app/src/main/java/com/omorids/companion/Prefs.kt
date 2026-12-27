@@ -33,8 +33,60 @@ class Prefs(context: Context) {
         get() = p.getBoolean("launcherMusic", true)
         set(v) = p.edit().putBoolean("launcherMusic", v).apply()
 
+    /** Time the game was on screen, all sessions together (ms). Counted by GameActivity. */
+    var playMs: Long
+        get() = p.getLong("playMs", 0L)
+        set(v) = p.edit().putLong("playMs", v).apply()
+
+    /** The "HOW DOES IT RUN?" card: 0 = not answered, 1 = NOT NOW once, 2 = done for good. */
+    var runCardState: Int
+        get() = p.getInt("runCardState", 0)
+        set(v) = p.edit().putInt("runCardState", v).apply()
+
+    /** Play time (ms) at which the card shows again after NOT NOW. */
+    var runCardAgainAt: Long
+        get() = p.getLong("runCardAgainAt", 0L)
+        set(v) = p.edit().putLong("runCardAgainAt", v).apply()
+
+    /** Whether the ready screen shows the card now (Task 1: 90 min, then once more 3 h after NOT NOW). */
+    val runCardDue: Boolean
+        get() = when (runCardState) {
+            0 -> playMs >= RUN_CARD_FIRST
+            1 -> playMs >= runCardAgainAt
+            else -> false
+        }
+
+    fun runCardLater() {
+        if (runCardState == 0) { runCardState = 1; runCardAgainAt = playMs + RUN_CARD_AGAIN } else runCardState = 2
+    }
+
+    fun runCardDone() { runCardState = 2 }
+
     companion object {
         const val DEFAULT_GAME_DIR = "/storage/emulated/0/OMORI/www"
+        private const val RUN_CARD_FIRST = 90 * 60_000L
+        private const val RUN_CARD_AGAIN = 3 * 60 * 60_000L
+    }
+}
+
+/** Recompa, the catalog Omori Dual Space is listed in: players report there how a port runs. */
+object Recompa {
+    /** The OMORI page in Recompa's catalog (recompa.app/index.json, port "omorids"). */
+    private const val PORT = "recompa://port/omorids"
+    /** Recompa's home page, with its download button: reports are sent from its app only. */
+    private const val SITE = "https://recompa.app/"
+
+    /** Opens the OMORI page in the Recompa app, or Recompa's download page when it isn't installed. */
+    fun open(context: Context) {
+        fun view(uri: String) = context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        try {
+            view(PORT)
+        } catch (e: android.content.ActivityNotFoundException) {
+            try { view(SITE) } catch (e2: android.content.ActivityNotFoundException) { }
+        }
     }
 }
 
