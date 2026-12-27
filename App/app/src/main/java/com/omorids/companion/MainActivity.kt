@@ -821,7 +821,17 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
             // SAVES & STEAM right.
             val playFocus = remember { FocusRequester() }
             LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
-            OmoriLogo(Modifier.weight(1f).fillMaxSize(), widthFraction = 0.72f, alive = true) {
+            // Asks for a Recompa report after 90 minutes of play, in the left half instead of the
+            // logo: under PLAY it pushed SAVES & STEAM and its own buttons off the screen (0.7.16-17).
+            var runCard by remember { mutableStateOf(prefs.runCardDue || RunCardDebug.force) }
+            if (runCard) {
+                Box(Modifier.weight(1f).fillMaxSize().padding(horizontal = 56.dp), contentAlignment = Alignment.Center) {
+                    RunCard(
+                        onOpen = { prefs.runCardDone(); RunCardDebug.force = false; runCard = false; Recompa.open(context) },
+                        onLater = { prefs.runCardLater(); RunCardDebug.force = false; runCard = false },
+                    )
+                }
+            } else OmoriLogo(Modifier.weight(1f).fillMaxSize(), widthFraction = 0.72f, alive = true) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("OMORI", fontSize = 64.sp, color = Color.White)
                 }
@@ -838,15 +848,6 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                 androidx.compose.foundation.layout.Spacer(Modifier.size(14.dp))
                 val (line, lineColor) = readyLine(localSlots.size, prefs.lastBackupAt, steam)
                 Text(line, fontSize = 14.sp, color = lineColor, maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                // Asks for a Recompa report after 90 minutes of play; never takes PLAY's focus.
-                var runCard by remember { mutableStateOf(prefs.runCardDue || RunCardDebug.force) }
-                if (runCard) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(18.dp))
-                    RunCard(
-                        onOpen = { prefs.runCardDone(); RunCardDebug.force = false; runCard = false; Recompa.open(context) },
-                        onLater = { prefs.runCardLater(); RunCardDebug.force = false; runCard = false },
-                    )
-                }
                 androidx.compose.foundation.layout.Spacer(Modifier.size(30.dp))
                 OmoButton(if (steam.account != null) "SAVES & STEAM ›" else "SAVES · CONNECT STEAM ›", onClick = { page = Page.SAVES })
             }
