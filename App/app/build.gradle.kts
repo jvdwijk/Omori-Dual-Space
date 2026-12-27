@@ -46,7 +46,7 @@ android {
         minSdk = 30
         targetSdk = 34
         versionCode = 255
-        versionName = "0.7.0"
+        versionName = "0.7.12"
     }
 
     // One key for every build (debug included), so GitHub releases and builds from this PC
