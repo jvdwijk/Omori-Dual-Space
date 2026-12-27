@@ -841,7 +841,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                 // Asks for a Recompa report after 90 minutes of play; never takes PLAY's focus.
                 var runCard by remember { mutableStateOf(prefs.runCardDue || RunCardDebug.force) }
                 if (runCard) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(18.dp))
                     RunCard(
                         onOpen = { prefs.runCardDone(); RunCardDebug.force = false; runCard = false; Recompa.open(context) },
                         onLater = { prefs.runCardLater(); RunCardDebug.force = false; runCard = false },
@@ -902,9 +902,10 @@ private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit) {
             Text("HOW DOES IT RUN?", fontSize = 20.sp, color = Color.White, letterSpacing = 3.sp)
             Text(
                 "Tell other players on Recompa. Pick Omori Dual Space, then \"Report how it runs\" at the bottom of the page. No account needed.",
-                fontSize = 14.sp, color = LauncherBody,
+                fontSize = 14.sp, lineHeight = 19.sp, color = LauncherBody,
             )
-            Text("No Recompa yet? This opens its download page.", fontSize = 13.sp, color = LauncherBody.copy(alpha = 0.7f))
+            // lineHeight: the launcher font's own spacing made the card taller than the screen (0.7.16 on the Thor).
+            Text("No Recompa yet? This opens its download page.", fontSize = 13.sp, lineHeight = 17.sp, color = LauncherBody.copy(alpha = 0.7f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OmoButton("OPEN RECOMPA", onClick = onOpen)
                 OmoButton("NOT NOW", onClick = onLater)
