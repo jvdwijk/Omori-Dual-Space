@@ -124,8 +124,10 @@ test("day 3 follows its own switches, step by step, until its end switch", () =>
         on.push(...g.start);
         assert.equal(goal(omorids, 3, 13, on).i, i);
     }
-    const last = day3[day3.length - 1][0];
-    assert.equal(goal(omorids, 3, 13, on.concat(last.end)), null);
+    // The afternoon's last step ends with its end switch, before the sunset's first.
+    const k = day3.map(([g]) => !!g.end).lastIndexOf(true);
+    const upTo = day3.slice(0, k + 1).flatMap(([g]) => g.start);
+    assert.equal(goal(omorids, 3, 13, upTo.concat(day3[k][0].end)), null);
 });
 
 test("goals only show on their own day", () => {
@@ -166,6 +168,27 @@ test("inside HOBBEEZ the goal follows the scene, then the shelf, until the gift 
     assert.equal(goal(omorids, 1, 58, [], enter.concat(["58,36,A"])).line, "09_cutscenes_hobbeez.message_56");
     assert.equal(goal(omorids, 1, 58, [], enter.concat(["58,36,A", "58,4,A"])).line, "09_cutscenes_hobbeez.message_77");
     assert.equal(goal(omorids, 1, 58, [996], enter.concat(["58,36,A", "58,4,A"])), null);
+});
+
+test("sunset goals: day 3 points at BASIL STREET, then his house once POLLY has asked", () => {
+    const { omorids } = load();
+    const g = omorids.STORY.find((r) => r.day === 3 && r.start[0] === 693);
+    const day3 = [683, 684, 685, 687, 688];
+    assert.equal(goal(omorids, 3, 45, day3.concat([693])).map, 45);
+    assert.equal(goal(omorids, 3, 45, day3.concat([693, 705, 694])).line, g.alts[0].line);
+    assert.equal(goal(omorids, 3, 50, day3.concat([693, 705, 694]), [], { [g.line]: 1 }), null);
+});
+
+test("the way home on day 2 ends at home", () => {
+    const { omorids } = load();
+    const g = omorids.STORY.find((r) => r.day === 2 && r.start[0] === 1032);
+    assert.equal(goal(omorids, 2, 13, [1023, 1026, 1027, 1028, 1029, 1031, 1032]).line, g.line);
+    assert.deepEqual([...g.endMaps], [78]);
+});
+
+test("the player's own home is called HOME", () => {
+    const ctx = load({ $dataMapInfos: { 78: { name: "-- PLAYER'S HOME (NIGHT)" } } });
+    assert.equal(ctx.omorids.errandPlace(78), "HOME");
 });
 
 test("a save that finished the church goal under the old row numbers keeps it finished", () => {

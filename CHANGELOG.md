@@ -19,6 +19,14 @@ How releases use this file (tools/release.sh):
 
 On the first day, the TODAY card on ERRANDS now also changes inside HOBBEEZ: after the scene there, and again once you've found what you came for, until you pay for it.
 
+### TODAY at sunset
+
+On each of the three days, the TODAY card now also follows the story into the evening, wherever a friend says where to go next. Nights and the last day stay without a goal.
+
+### Launcher
+
+On the "How does it run?" card, D-pad right now goes to PLAY.
+
 ## [0.7.22] - 2026-12-27
 
 Use game files you already have, and a way to tell others how it runs.

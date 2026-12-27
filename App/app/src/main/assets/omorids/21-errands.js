@@ -105,6 +105,7 @@ omorids.errandLine = (line) => {
 /** "-- BASIL STREET", "ARTIST'S HOUSE (DAY)" → "BASIL STREET", "ARTIST'S HOUSE". */
 omorids.errandPlace = (mapId) => {
     const info = typeof $dataMapInfos !== "undefined" && $dataMapInfos[mapId];
+    if (info && /^[-\s]*PLAYER/.test(info.name || "")) return "HOME";
     return info ? String(info.name || "").replace(/^[-\s]+/, "").replace(/\s*\((DAY|SUNSET|NIGHT)\)\s*$/i, "").trim() : "";
 };
 
@@ -128,8 +129,8 @@ omorids.errandTown = (mapId) => {
 //     (any of these switches on) or endMaps (you've been there since, kept in the save).
 //     notOn: maps where it doesn't count yet (its line comes as you leave them). alts: a later
 //     line (and spot) once that switch is on, first match wins. map 0: no star (the line
-//     doesn't say where). Day 3 runs on its own "Day 3 …" switches until the afternoon; later
-//     days aren't in the table yet, so nothing shows there.
+//     doesn't say where). Day 3 runs on its own "Day 3 …" switches. Nights and the last
+//     day have no rows: nothing shows there.
 omorids.STORY = [
     { day: 1, start: [[13, 18, "A"]], end: [996], line: "09_cutscenes_hobbeez.message_15", map: 58 },
     // Inside HOBBEEZ: its entrance scene (event 36) and taking the gift off the shelf (event 4)
@@ -143,17 +144,24 @@ omorids.STORY = [
     { day: 1, start: [1001], line: "11_cutscenes_stolenalbum_pt1.message_167", map: 61 },
     { day: 1, start: [1002], line: "12_cutscenes_stolenalbum_pt2.message_22", map: 55 },
     { day: 1, start: [1003], line: "12_cutscenes_stolenalbum_pt2.message_96", map: 40, endMaps: [40, 43, 85, 41, 42, 44] },
+    // Sunsets (third scan, 2026-12-27): only steps whose line names the next place.
+    { day: 1, start: [1005], line: "13_cutscenes_dinneratbasils.message_22", map: 50, endMaps: [50] },
     { day: 2, start: [1023], line: "17_cutscenes_pollysworry.message_2", map: 55,
         alts: [{ when: 343, line: "17_cutscenes_pollysworry.message_64", map: 57 }, { when: 342, line: "17_cutscenes_pollysworry.message_63", map: 56 }] },
     { day: 2, start: [342, 343], line: "17_cutscenes_pollysworry.message_62", map: 15 },
     { day: 2, start: [1026], end: [1027], line: "17_cutscenes_pollysworry.message_105", map: 15 },
     { day: 2, start: [1028], end: [1029], line: "17_cutscenes_pollysworry.message_149", map: 0 },
+    { day: 2, start: [1031], end: [1032], line: "18_cutscenes_secretlake.message_111", map: 50 },
+    { day: 2, start: [1032], line: "18_cutscenes_secretlake.message_173", map: 78, endMaps: [78] },
     // Day 3 has no "Day3FA" chain past breakfast: its steps are the "Day 3 …" switches 683-688
     // (second scan, 2026-12-27; map 982 is a debug map and was left out).
     { day: 3, start: [683], line: "26_cutscenes_aubrey.message_19", map: 31 },
     { day: 3, start: [684], line: "26_cutscenes_aubrey.message_55", map: 35 },
     { day: 3, start: [685], line: "26_cutscenes_aubrey.message_143", map: 45 },
     { day: 3, start: [687], end: [688], line: "27_cutscenes_treehouse.message_50", map: 0 },
+    // 693 is set again on arriving in BASIL STREET; 705 / 694 come with the talk there.
+    { day: 3, start: [693], line: "faraway_something_about_basil.message_48", map: 45, endMaps: [50],
+        alts: [{ when: 705, line: "28_cutscenes_helpbasil.message_6", map: 50 }, { when: 694, line: "28_cutscenes_helpbasil.message_6", map: 50 }] },
 ];
 // Goals finished by going somewhere, kept in the save by their line (row numbers move when
 // rows are added). Saves from 0.7.14-0.7.22 kept row numbers under the old key, and only one
