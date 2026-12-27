@@ -1,12 +1,19 @@
 # Omori Dual Space
 
 [![Tests](https://github.com/jvdwijk/Omori-Dual-Space/actions/workflows/tests.yml/badge.svg)](https://github.com/jvdwijk/Omori-Dual-Space/actions/workflows/tests.yml)
+[![Available on Recompa](https://recompa.app/badge-en.svg)](https://recompa.app/port/omorids/)
 
-Play **OMORI** on a dual-screen Android handheld, with a companion on the second screen.
+The OMORI port with a spoiler-safe companion: quests, map and battle info on the second screen.
 Built for, and tested on, the **AYN Thor**.
 
-The game runs natively inside the app on the top screen. The bottom screen adds what the game
-doesn't show you: battles by touch, a map, your quests, party, pocket and more.
+<!-- GIF goes here: a short recording of both screens (put it in docs/screenshots/ and link it). -->
+
+- **Map** with fog of war: only the rooms you've been to.
+- **Quests** in MARI's style, plus Faraway Town **errands** and today's goal.
+- **Battles:** emotion matchups and turn order, commands by touch.
+- **Fast forward** on R2 and a **dialogue backlog** on SELECT.
+- **Save backup** to a folder you pick.
+- Runs inside the app, with your own copy of OMORI (Steam download built in).
 
 | Battle | Exploring |
 |:-:|:-:|
@@ -35,6 +42,7 @@ doesn't show you: battles by touch, a map, your quests, party, pocket and more.
 - **Pocket:** everything you carry. At a shop it turns into **SHOP** and shows how many of
   each item you already own.
 - **Foes:** the FOE FACTS! journal.
+- **Faraway Town:** errands with the game's own lines, today's goal, and a town map.
 - **Backlog** of the dialogue, and a quiet screen during story scenes.
 
 It only ever shows what your save has already seen, so it won't spoil anything.
@@ -66,10 +74,21 @@ On first start:
 2. Let the app download OMORI.
 3. Press PLAY.
 
-**Without Steam sign-in:** copy the game's `www` folder to `Internal storage/OMORI/www` and
-open the app. It gets the game's key from Steam anonymously, with no account needed. To stay
-fully offline, pick `Steam/appcache/appinfo.vdf` from a PC that has OMORI installed under
-**ADVANCED** instead.
+**Without Steam sign-in:** copy OMORI's files from a PC (`steamapps/common/OMORI`) to the
+device, internal storage or SD card. On the setup screen press **CHOOSE FOLDER** and pick the
+`www` folder, or the OMORI folder that holds it. The app reads the files where they are; it
+doesn't move or copy them. It gets the game's key from Steam anonymously, with no account
+needed. To stay fully offline, pick `Steam/appcache/appinfo.vdf` from a PC that has OMORI
+installed under **ADVANCED** instead.
+
+## Does it run well for you?
+
+Tell other players on [Recompa](https://recompa.app/port/omorids/), the catalog of Android
+ports. Install the Recompa app, open OMORI, pick **Omori Dual Space**, then tap **Report how it
+runs** at the bottom of the page. No account needed. The app asks once, after about 90 minutes
+of play, and SAVES & STEAM has a REPORT HOW IT RUNS button.
+
+Something broken? Open an issue on [GitHub](https://github.com/jvdwijk/Omori-Dual-Space/issues).
 
 ## Controls
 
@@ -110,8 +129,9 @@ the repo root. How the code fits together is in [docs/ARCHITECTURE.md](docs/ARCH
 - **"Not enough free space"** The download is about 1.7 GB and needs 2.0 GB on the device.
 - **The download stopped.** It keeps running with a notification while the app is closed.
   If it stops anyway, open the app and press RESUME DOWNLOAD; it carries on where it was.
-- **You already have OMORI's files.** Put the game's `www` folder at
-  `Internal storage/OMORI/www` and the app finds it by itself. "needs index.html +
+- **You already have OMORI's files.** Press CHOOSE FOLDER on the setup screen and pick the
+  `www` folder or the OMORI folder (internal storage or SD card). A `www` folder at
+  `Internal storage/OMORI/www` is found by itself. "No OMORI here" or "needs index.html +
   data/System.KEL" means the folder isn't the right one.
 - **"Steam's key doesn't open this copy of OMORI."** The files are from another version
   of the game. Download it through the app instead.
@@ -163,6 +183,8 @@ the app's data is no use anywhere else. SIGN OUT deletes the token, the key and 
   OMORI's key anonymously. No account details are sent.
 - **Steam's image server:** the achievement icons on the DEEDS screen.
 - **GitHub:** checking whether a newer release exists. Nothing about you is sent.
+- **Recompa:** never contacted by the app. REPORT HOW IT RUNS only opens the Recompa app,
+  or its website when Recompa isn't installed.
 
 **What stays on your device:** your saves, the save backups and your settings. The app never
 uploads them.
