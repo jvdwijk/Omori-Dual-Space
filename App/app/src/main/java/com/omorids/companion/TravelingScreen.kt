@@ -411,8 +411,10 @@ private fun ErrandsPanel(errands: List<Errand>) {
     )
     Box {
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Today's goal first, on its own: where the story says to go next.
+            errands.firstOrNull { it.main }?.let { e -> item(key = "main") { ErrandCard(e) } }
             for ((state, label, color) in groups) {
-                val rows = errands.filter { it.state == state }
+                val rows = errands.filter { it.state == state && !it.main }
                 if (rows.isEmpty()) continue
                 item(key = "g-$state") { QuestGroupLabel(label, color) }
                 items(rows, key = { it.id }) { e -> ErrandCard(e) }
@@ -429,7 +431,11 @@ private fun ErrandCard(e: Errand) {
     GameWindow(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(e.name, color = if (open) skin.text else skin.dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                if (e.main) {
+                    androidx.compose.foundation.Canvas(Modifier.size(14.dp)) { drawPath(starPath(center, size.minDimension / 2), StarGold) }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(e.name, color = if (e.main) StarGold else if (open) skin.text else skin.dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 if (e.place.isNotBlank()) Text(e.place, color = skin.dim, fontSize = 11.sp, maxLines = 1)
             }
             if (e.text.isNotBlank()) {

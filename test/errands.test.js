@@ -86,3 +86,71 @@ test("place names lose the editor's dashes and time of day", () => {
     assert.equal(omorids.errandPlace(45), "BASIL STREET");
     assert.equal(omorids.errandPlace(49), "ARTIST'S HOUSE");
 });
+
+// Main-story goal (21-errands.js, omorids.STORY): never ahead of the story.
+const goal = (omorids, day, mapId, on, selfOn = [], done = {}) => {
+    const step = omorids.storyStep(day, mapId, reader(on), (k) => selfOn.includes(k.join(",")), done);
+    return step ? JSON.parse(JSON.stringify(step)) : null;
+};
+const first = (omorids, day) => omorids.STORY.findIndex((g) => g.day === day);
+
+test("no goal until the game has given one", () => {
+    const { omorids } = load();
+    assert.equal(goal(omorids, 1, 13, []), null);
+    const g = omorids.STORY[first(omorids, 1)];
+    const self = Array.isArray(g.start[0]) ? [g.start[0].join(",")] : [];
+    const on = Array.isArray(g.start[0]) ? [] : g.start;
+    assert.equal(goal(omorids, 1, 13, on, self).i, first(omorids, 1));
+});
+
+test("the next goal replaces the last one, and its end switch clears it", () => {
+    const { omorids } = load();
+    const i = first(omorids, 2);
+    const a = omorids.STORY[i];
+    const b = omorids.STORY[i + 1];
+    assert.equal(goal(omorids, 2, 13, a.start).i, i);
+    assert.equal(goal(omorids, 2, 13, a.start.concat(b.start)).i, i + 1);
+    const withEnd = omorids.STORY.findIndex((g) => g.end && typeof g.start[0] === "number");
+    const g = omorids.STORY[withEnd];
+    assert.equal(goal(omorids, g.day, 13, g.start.concat(g.end)), null);
+});
+
+test("goals only show on their own day", () => {
+    const { omorids } = load();
+    const g = omorids.STORY[first(omorids, 2)];
+    assert.equal(goal(omorids, 1, 13, g.start), null);
+    assert.equal(goal(omorids, 3, 13, g.start), null);
+});
+
+test("a goal whose line comes as you leave a place waits until you've left", () => {
+    const { omorids } = load();
+    const i = omorids.STORY.findIndex((g) => g.notOn);
+    const g = omorids.STORY[i];
+    assert.equal(goal(omorids, g.day, g.notOn[0], g.start), null);
+    assert.equal(goal(omorids, g.day, 13, g.start).i, i);
+});
+
+test("a later line takes over once its switch is on", () => {
+    const { omorids } = load();
+    const i = omorids.STORY.findIndex((g) => g.alts);
+    const g = omorids.STORY[i];
+    assert.equal(goal(omorids, g.day, 13, g.start).line, g.line);
+    assert.equal(goal(omorids, g.day, 13, g.start.concat([g.alts[0].when])).line, g.alts[0].line);
+});
+
+test("a goal finished by going somewhere stays finished", () => {
+    const { omorids } = load();
+    const i = omorids.STORY.findIndex((g) => g.endMaps);
+    const g = omorids.STORY[i];
+    assert.equal(goal(omorids, g.day, 13, g.start, [], { [i]: 1 }), null);
+});
+
+test("every goal's line is a game text key and every starred goal has a TOWN spot", () => {
+    const { omorids } = load();
+    for (const g of omorids.STORY) {
+        for (const line of [g.line].concat((g.alts || []).map((a) => a.line))) assert.match(line, /\.message_\d+$/);
+        for (const map of [g.map].concat((g.alts || []).map((a) => a.map))) {
+            if (map) assert.ok(omorids.townWhere(map), "no TOWN spot for map " + map);
+        }
+    }
+});

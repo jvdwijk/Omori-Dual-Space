@@ -113,9 +113,13 @@ internal fun TownPanel(
     val known = town.places.associateBy { it.id }
     /** Selected house or pin as place id to house index (-1 = a pin outside), for its name tag. */
     var selected by remember(town.here) { mutableStateOf<Pair<Int, Int>?>(null) }
-    // Open errands by spot, only on places already drawn.
-    val pins = s.errands.filter { it.state == "open" && it.townPlace in known }
+    // Open errands by spot, only on places already drawn; today's goal (a star) wherever it is,
+    // first in its spot so its pin and tag lead.
+    val pins = s.errands.filter { it.state == "open" && it.townPlace != 0 && (it.townPlace in known || it.main) }
+        .sortedByDescending { it.main }
         .groupBy { it.townPlace to it.townHouse - 1 }
+    /** Today's goal in a place not visited yet: its outline only, dashed, so the star has a spot. */
+    val hinted = s.errands.firstOrNull { it.main && it.state == "open" }?.townPlace?.takeIf { it != 0 && it !in known }
     val currentTown by rememberUpdatedState(town)
     val currentPins by rememberUpdatedState(pins)
     val back by rememberUpdatedState(onRoom)
@@ -190,6 +194,12 @@ internal fun TownPanel(
                     drawLine(style.ink.copy(alpha = 0.35f), line.first, line.second, 1.2f * density, pathEffect = dash)
                 }
             }
+            hinted?.let { TOWN_SPOTS[it] }?.let { spot ->
+                val r = area(spot.rect)
+                val corner = CornerRadius(if (spot.road) 3.dp.toPx() else 8.dp.toPx())
+                val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                drawRoundRect(style.ink.copy(alpha = 0.45f), r.topLeft, r.size, corner, style = Stroke(width = 1.4f * density, pathEffect = dash))
+            }
             for (p in town.places) {
                 val spot = TOWN_SPOTS[p.id] ?: continue
                 val shops = p.id == 55
@@ -219,9 +229,9 @@ internal fun TownPanel(
                 drawPlayer(f.at(pos), (unit * 0.5f).coerceIn(7.dp.toPx(), 12.dp.toPx()), if (house != null) 2 else s.playerDir, style)
             }
             // Errand pins, over everything but the name tag.
-            for (key in pins.keys) {
+            for ((key, list) in pins) {
                 val at = pinAt(key) ?: continue
-                drawPin(f.at(at), (f.scale * 0.32f).coerceIn(5.dp.toPx(), 9.dp.toPx()), style)
+                drawPin(f.at(at), (f.scale * 0.32f).coerceIn(5.dp.toPx(), 9.dp.toPx()), style, star = list.first().main)
             }
             selected?.let { key ->
                 val (id, i) = key
@@ -276,7 +286,9 @@ private fun alongSpot(spot: TownSpot, fx: Float, fy: Float): Offset {
 }
 
 /** A red map pin, its point at [tip]. */
-private fun DrawScope.drawPin(tip: Offset, r: Float, style: MapStyle) {
+/** An errand pin; [star]: today's goal, gold with a star in its head. */
+private fun DrawScope.drawPin(tip: Offset, r: Float, style: MapStyle, star: Boolean = false) {
+    val fill = if (star) StarGold else QuestOpenRed
     val head = tip - Offset(0f, r * 1.9f)
     val body = Path().apply {
         moveTo(tip.x, tip.y)
@@ -285,11 +297,25 @@ private fun DrawScope.drawPin(tip: Offset, r: Float, style: MapStyle) {
         close()
     }
     // Point first, then the head over its top edge, so no ink line crosses the head.
-    drawPath(body, QuestOpenRed)
+    drawPath(body, fill)
     drawPath(body, style.ink, style = Stroke(width = r * 0.18f))
-    drawCircle(QuestOpenRed, radius = r, center = head)
+    drawCircle(fill, radius = r, center = head)
     drawCircle(style.ink, radius = r, center = head, style = Stroke(width = r * 0.18f))
-    drawCircle(style.paper, radius = r * 0.38f, center = head)
+    if (star) drawPath(starPath(head, r * 0.72f), style.paper) else drawCircle(style.paper, radius = r * 0.38f, center = head)
+}
+
+/** Today's goal: the star on its pin and its ERRANDS card. */
+internal val StarGold = Color(0xFFE2A93B)
+
+/** A five-pointed star around [c], points [r] out. */
+internal fun starPath(c: Offset, r: Float): Path = Path().apply {
+    for (i in 0 until 10) {
+        val a = Math.toRadians(-90.0 + i * 36.0)
+        val d = if (i % 2 == 0) r else r * 0.45f
+        val p = Offset(c.x + d * kotlin.math.cos(a).toFloat(), c.y + d * kotlin.math.sin(a).toFloat())
+        if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+    }
+    close()
 }
 
 /** A house: a box with a roof, filled once entered, dashed while not. Shops have flat roofs. */

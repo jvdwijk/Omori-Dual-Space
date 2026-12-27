@@ -113,10 +113,99 @@ omorids.errandTown = (mapId) => {
     return w ? [w.place, w.house] : null;
 };
 
+// 3l. MAIN STORY. Faraway has no objective text, but the game turns on a "DayN FA - …" switch
+//     as each story step happens (found by scanning every map and common event, 2026-12-27),
+//     and the cutscene that turns it on ends with a friend saying where to go next. So the
+//     ERRANDS tab can show the current goal in that friend's own words, read from the game's
+//     text files at runtime, and a star on the TOWN map where it is (player, 2026-12-27).
+//     Nothing ahead of the player shows: a goal only counts once its cutscene is over, so the
+//     line on screen is one the game has already said.
+//
+//     STORY is in story order. start: switches that are all on once the goal has been given
+//     (a number), or a self switch ([map, event, letter]). The current goal is the last one
+//     started on today's day; it goes when the next one starts, or when it is finished: end
+//     (any of these switches on) or endMaps (you've been there since, kept in the save).
+//     notOn: maps where it doesn't count yet (its line comes as you leave them). alts: a later
+//     line (and spot) once that switch is on, first match wins. map 0: no star (the line
+//     doesn't say where). Day 3 on has no step switches past its morning, so nothing shows.
+omorids.STORY = [
+    { day: 1, start: [[13, 18, "A"]], end: [996], line: "09_cutscenes_hobbeez.message_15", map: 58 },
+    { day: 1, start: [997], notOn: [58, 68], line: "10_cutscenes_fakeknifefight.message_2", map: 63 },
+    { day: 1, start: [998], line: "10_cutscenes_fakeknifefight.message_110", map: 46 },
+    { day: 1, start: [999], line: "11_cutscenes_stolenalbum_pt1.message_19", map: 63 },
+    { day: 1, start: [1000], line: "11_cutscenes_stolenalbum_pt1.message_93", map: 55 },
+    { day: 1, start: [1001], line: "11_cutscenes_stolenalbum_pt1.message_167", map: 61 },
+    { day: 1, start: [1002], line: "12_cutscenes_stolenalbum_pt2.message_22", map: 55 },
+    { day: 1, start: [1003], line: "12_cutscenes_stolenalbum_pt2.message_96", map: 40, endMaps: [40, 43, 85, 41, 42, 44] },
+    { day: 2, start: [1023], line: "17_cutscenes_pollysworry.message_2", map: 55,
+        alts: [{ when: 343, line: "17_cutscenes_pollysworry.message_64", map: 57 }, { when: 342, line: "17_cutscenes_pollysworry.message_63", map: 56 }] },
+    { day: 2, start: [342, 343], line: "17_cutscenes_pollysworry.message_62", map: 15 },
+    { day: 2, start: [1026], end: [1027], line: "17_cutscenes_pollysworry.message_105", map: 15 },
+    { day: 2, start: [1028], end: [1029], line: "17_cutscenes_pollysworry.message_149", map: 0 },
+];
+omorids.STORY_DONE_KEY = "_omoridsStoryDone";
+
+/**
+ * The current goal as {i, line, map}, or null. Pure, for the tests: sw(id) and self([map, ev, ch])
+ * read the game, done[i] = finished by visiting one of its endMaps.
+ */
+omorids.storyStep = (day, mapId, sw, self, done) => {
+    const on = (s) => (Array.isArray(s) ? self(s) : sw(s));
+    let cur = -1;
+    omorids.STORY.forEach((g, i) => {
+        if (g.day === day && g.start.every(on) && !(g.notOn || []).includes(mapId)) cur = i;
+    });
+    if (cur < 0) return null;
+    const g = omorids.STORY[cur];
+    if ((g.end || []).some(sw) || (done && done[cur])) return null;
+    const alt = (g.alts || []).find((a) => sw(a.when));
+    return { i: cur, line: alt ? alt.line : g.line, map: alt ? alt.map : g.map };
+};
+
+omorids.storyHeld = { sys: null, value: null };
+/** The goal row for ERRANDS, or null. Held while an event runs, so it never runs ahead of a cutscene. */
+omorids.storyRow = () => {
+    const held = omorids.storyHeld;
+    if ($gameMap.isEventRunning()) return held.sys === $gameSystem ? held.value : null;
+    const day = (omorids.farawayDay() || {}).day || 0;
+    const done = $gameSystem[omorids.STORY_DONE_KEY] || {};
+    const step = omorids.storyStep(day, $gameMap.mapId(),
+        (id) => $gameSwitches.value(id), (k) => $gameSelfSwitches.value(k), done);
+    const g = step && omorids.STORY[step.i];
+    if (g && g.endMaps && g.endMaps.includes($gameMap.mapId())) {
+        $gameSystem[omorids.STORY_DONE_KEY] = Object.assign({}, done, { [step.i]: 1 });
+        held.sys = $gameSystem;
+        held.value = null;
+        return null;
+    }
+    const sig = step ? step.i + step.line : "";
+    if (held.sys !== $gameSystem || held.sig !== sig) {
+        held.sys = $gameSystem;
+        held.sig = sig;
+        held.value = step ? {
+            id: "main",
+            name: "TODAY",
+            place: step.map ? omorids.errandPlace(step.map) : "",
+            state: "open",
+            text: omorids.errandLine(step.line),
+            town: step.map ? omorids.errandTown(step.map) : null,
+            main: true,
+        } : null;
+    }
+    return held.value;
+};
+
 omorids.errandCache = { sig: null, value: [] };
-/** The errands to show, in Faraway only: open first, then missed, then done. */
+/** The errands to show, in Faraway only: today's goal, then open, missed, done. */
 omorids.errands = () => {
     if ($gameVariables.value(22) !== 2) return [];
+    const main = omorids.storyRow();
+    const rest = omorids.sideErrands();
+    return main ? [main].concat(rest) : rest;
+};
+
+/** The side errands: open first, then missed, then done. */
+omorids.sideErrands = () => {
     const sw = (id) => $gameSwitches.value(id);
     const rows = [];
     for (const e of omorids.ERRANDS) {
