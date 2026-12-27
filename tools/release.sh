@@ -31,6 +31,12 @@ else
   [ -s "$notes" ] || { echo "CHANGELOG.md has no notes under \"## [$v]\": rename \"## Unreleased\" to \"## [$v] - $(date +%F)\" first"; exit 1; }
 fi
 
+# One line at the end of every release's notes (not in CHANGELOG.md): where players report
+# how it runs. Recompa ranks the versions of a game by those reports.
+final="build/notes-final-v$v.md"
+{ cat "$notes"; printf '\n---\n\nDoes it run well for you? Tell other players on [Recompa](https://recompa.app/port/omorids/): pick Omori Dual Space, then "Report how it runs". No account needed.\n'; } > "$final"
+notes="$final"
+
 ./gradlew.bat assembleRelease -q
 apk="build/OmoriDualSpace-v$v.apk"
 cp app/build/outputs/apk/release/app-release.apk "$apk"

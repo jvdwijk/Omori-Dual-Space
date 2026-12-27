@@ -15,6 +15,18 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### Own game files: CHOOSE FOLDER
+
+Got OMORI's files already, for example copied from a PC? On the setup screen, CHOOSE FOLDER lets you pick the `www` folder, or the OMORI folder that holds it, on internal storage or an SD card. The app plays the files where they are: nothing is moved or copied.
+
+### How does it run?
+
+After about 90 minutes of play, the start screen asks once whether you'd tell other players on Recompa how the app runs on your device. OPEN RECOMPA opens its page (or Recompa's download page if you don't have it), NOT NOW asks once more a few hours later. SAVES & STEAM has a REPORT HOW IT RUNS button any time. The app itself never sends anything.
+
+### TODAY on day 3
+
+The TODAY card on ERRANDS now also follows the story on the third day.
+
 ## [0.7.14] - 2026-12-27
 
 Faraway Town gets its own bottom screen.

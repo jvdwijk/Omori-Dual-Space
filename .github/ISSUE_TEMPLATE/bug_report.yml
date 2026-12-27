@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in Omori Dual Space doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please keep story spoilers out of the title, and mark them in the text.
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Shown under DUAL SPACE on the start screen, for example v0.7.18.
+      placeholder: v0.7.18
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: AYN Thor
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: "13"
+    validations:
+      required: true
+  - type: dropdown
+    id: game-source
+    attributes:
+      label: Where your game files came from
+      options:
+        - Downloaded in the app from Steam
+        - My own files (copied from a PC, DroidDeck or elsewhere)
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what you saw instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Load a save in ...
+        2. Open ...
+        3. ...
+    validations:
+      required: false
