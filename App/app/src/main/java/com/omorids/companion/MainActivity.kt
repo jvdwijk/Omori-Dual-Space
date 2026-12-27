@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -654,7 +656,8 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                         if (!searching && !dl.running) {
                             Text("Have the files already?", color = LauncherBody)
                             OmoButton("CHOOSE FOLDER", onClick = { folderNote = null; pickGameFolder.launch(null) })
-                            folderNote?.let { Text(it, color = LauncherBad) }
+                            // Scrolled into view: under the button it sat at the bottom edge, half off screen.
+                            folderNote?.let { ShownNote(it) }
                         }
                     }
                     else -> Step("Game key", false) {
@@ -897,6 +900,15 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
 private enum class Page { READY, SAVES }
 
 /** Debug builds: setup step 2 shown although the game is there (--ez noGame true), until a folder is chosen. */
+/** An error line that scrolls itself into view when it appears. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ShownNote(note: String) {
+    val bring = remember { BringIntoViewRequester() }
+    Text(note, color = LauncherBad, modifier = Modifier.bringIntoViewRequester(bring))
+    LaunchedEffect(note) { kotlinx.coroutines.delay(50); bring.bringIntoView() }
+}
+
 private object SetupDebug {
     var noGame = false
 }
