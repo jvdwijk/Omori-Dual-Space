@@ -15,20 +15,40 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+## [0.7.14] - 2026-12-27
+
+Faraway Town gets its own bottom screen.
+
 ### ERRANDS in Faraway Town
 
-A new ERRANDS tab next to MAP once you start an errand in Faraway Town. Each errand shows one line that changes as you go: the person's own words when they ask and when they thank you, a short hint in between. Errands are grouped as TO DO, MISSED (left until the day was over) and DONE. Nothing shows before you start an errand.
+A new ERRANDS tab next to MAP in Faraway Town. Each errand shows one line that changes as you go: the person's own words when they ask and when they thank you, a short hint in between. Errands are grouped as TO DO, MISSED (left until the day was over) and DONE. Nothing shows before you start an errand.
+
+### TODAY: where the story goes next
+
+At the top of ERRANDS, a gold TODAY card shows your current goal in the story, in your friend's own words from the scene that gave it. It changes once each story scene is over, so it never shows anything the game hasn't told you yet.
+
+### TOWN map
+
+- Pinch out on the room map (or tap TOWN) for a drawn map of Faraway Town: streets, the park, the plaza and the houses along them. Pinch in (or tap ROOM) to go back; the map shrinks and fades between the two.
+- Places you've been are drawn in; the rest of town shows as faint dashed outlines. Houses stay dashed until you've been inside, then get their owner's name when tapped.
+- Open errands get a red pin on the house of the person who asked, and today's goal gets a gold star.
 
 ### Faraway Town on the map
 
-- People in Faraway Town show up on the bottom-screen map as people, not as grey squares. Tap one for their name: the name the game shows when they talk (SMELLY HOBO, OLD LADY), else a cleaned-up label.
-- Pets and cats get a paw mark.
-
-### Days left in Faraway Town
-
-The day card on the bottom screen shows the last days as a row of calendar boxes. Days gone by are crossed out, today is filled in, and the last box is left blank.
+- The bottom-screen map looks like a printed town map in Faraway: off-white paper, grey streets, a green park, warm floors indoors. Walls are hatched only along the paths, and trees and benches are filled in, so the way through reads first.
+- Roads that lead to another part of town get an arrow sign, with the place's name once you've been there.
+- People show up as people, not as grey squares. Tap one for the name the game shows when they talk (SMELLY HOBO, OLD LADY), else a cleaned-up label. Pets and cats get a paw mark.
 - Characters waiting off-stage on the map's edge are no longer drawn.
+
+### Days left and sunset
+
+- The day card shows the last days as a row of calendar boxes. Days gone by are crossed out, today is filled in, and the last box is left blank.
+- At sunset the day card glows orange and the map paper turns warm.
+
+### Fixes
+
 - The QUESTS tab is hidden in worlds without quests, so it no longer opens on an empty list in Faraway.
+- Swiping in from the left or right edge of the bottom screen switches tabs instead of going back.
 
 ## [0.6.73] - 2026-12-23
 
