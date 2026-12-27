@@ -187,8 +187,10 @@ test("the way home on day 2 ends at home", () => {
 });
 
 test("the player's own home is called HOME", () => {
-    const ctx = load({ $dataMapInfos: { 78: { name: "-- PLAYER'S HOME (NIGHT)" } } });
+    const ctx = load({ $dataMapInfos: { 78: { name: "-- PLAYER'S HOME (NIGHT)" }, 14: { name: "-- PLAYER'S HOUSE (DAY)" }, 13: { name: "-- PLAYER STREET" } } });
     assert.equal(ctx.omorids.errandPlace(78), "HOME");
+    assert.equal(ctx.omorids.errandPlace(14), "HOME");
+    assert.equal(ctx.omorids.errandPlace(13), "PLAYER STREET");
 });
 
 test("a save that finished the church goal under the old row numbers keeps it finished", () => {

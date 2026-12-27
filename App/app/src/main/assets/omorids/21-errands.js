@@ -105,7 +105,8 @@ omorids.errandLine = (line) => {
 /** "-- BASIL STREET", "ARTIST'S HOUSE (DAY)" → "BASIL STREET", "ARTIST'S HOUSE". */
 omorids.errandPlace = (mapId) => {
     const info = typeof $dataMapInfos !== "undefined" && $dataMapInfos[mapId];
-    if (info && /^[-\s]*PLAYER/.test(info.name || "")) return "HOME";
+    // The player's own house (day / night maps) is HOME, as on TOWN; PLAYER STREET stays a street.
+    if (info && /^[-\s]*PLAYER'S\s/.test(info.name || "")) return "HOME";
     return info ? String(info.name || "").replace(/^[-\s]+/, "").replace(/\s*\((DAY|SUNSET|NIGHT)\)\s*$/i, "").trim() : "";
 };
 
