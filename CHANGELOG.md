@@ -21,7 +21,7 @@ Got OMORI's files already, for example copied from a PC? On the setup screen, CH
 
 ### How does it run?
 
-After about 90 minutes of play, the start screen asks once whether you'd tell other players on Recompa how the app runs on your device. OPEN RECOMPA opens its page (or Recompa's download page if you don't have it), NOT NOW asks once more a few hours later. SAVES & STEAM has a REPORT HOW IT RUNS button any time. The app itself never sends anything.
+If you have the Recompa app, the start screen asks after about 90 minutes of play whether you'd tell other players there how Omori Dual Space runs on your device. OPEN RECOMPA opens its page; NOT NOW asks once more a day later, and that time DON'T ASK AGAIN ends it. Without Recompa you're never asked, and SAVES & STEAM has a REPORT HOW IT RUNS button for everyone. The app itself never sends anything.
 
 ### TODAY on day 3
 

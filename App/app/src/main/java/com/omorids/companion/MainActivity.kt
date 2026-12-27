@@ -89,8 +89,11 @@ class MainActivity : ComponentActivity() {
         // In-app download step 3: debug-only test over adb (--es dlTest <folder> / --ez dlPause true).
         if (BuildConfig.DEBUG) debugDownload(this, intent)
         if (BuildConfig.DEBUG) intent.getStringExtra("fakeUpdate")?.let { Updater.fake(it) }
-        // Debug builds only (adb: --ez runCard true): the HOW DOES IT RUN? card now, as never answered.
-        if (BuildConfig.DEBUG && intent.getBooleanExtra("runCard", false)) { Prefs(this).runCardState = 0; RunCardDebug.force = true }
+        // Debug builds only (adb: --ez runCard true): the HOW DOES IT RUN? card now.
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("runCard", false)) {
+            // --ei runCardState 1: its second showing (DON'T ASK AGAIN). Shown even without Recompa.
+            Prefs(this).runCardState = intent.getIntExtra("runCardState", 0); RunCardDebug.force = true
+        }
         // Opened from the launcher while the game is suspended: straight back into it.
         if (GameActivity.resumable) {
             launchGame()
@@ -712,7 +715,7 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                             advancedOptions()
                         }
                         LauncherSection("HOW IT RUNS") {
-                            Text("Tell other players how it runs on your device, on Recompa. Pick Omori Dual Space, then \"Report how it runs\". No account needed.", color = LauncherBody)
+                            Text("Tell other players how it runs on your device, on Recompa. Pick Omori Dual Space, then \"Report how it runs\". No account needed. Without the Recompa app this opens its download page.", color = LauncherBody)
                             OmoButton("REPORT HOW IT RUNS", onClick = { prefs.runCardDone(); Recompa.open(context) })
                         }
                     }
@@ -823,12 +826,14 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
             LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
             // Asks for a Recompa report after 90 minutes of play, in the left half instead of the
             // logo: under PLAY it pushed SAVES & STEAM and its own buttons off the screen (0.7.16-17).
-            var runCard by remember { mutableStateOf(prefs.runCardDue || RunCardDebug.force) }
+            var runCard by remember { mutableStateOf((prefs.runCardDue && Recompa.installed(context)) || RunCardDebug.force) }
+            val runCardLast = remember { prefs.runCardLast }
             if (runCard) {
                 Box(Modifier.weight(1f).fillMaxSize().padding(horizontal = 56.dp), contentAlignment = Alignment.Center) {
                     RunCard(
                         onOpen = { prefs.runCardDone(); RunCardDebug.force = false; runCard = false; Recompa.open(context) },
                         onLater = { prefs.runCardLater(); RunCardDebug.force = false; runCard = false },
+                        last = runCardLast,
                     )
                 }
             } else OmoriLogo(Modifier.weight(1f).fillMaxSize(), widthFraction = 0.72f, alive = true) {
@@ -897,7 +902,7 @@ private object RunCardDebug {
 }
 
 @Composable
-private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit) {
+private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit, last: Boolean) {
     GameWindow(Modifier.fillMaxWidth(), padding = 14.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HOW DOES IT RUN?", fontSize = 20.sp, color = Color.White, letterSpacing = 3.sp)
@@ -906,10 +911,10 @@ private fun RunCard(onOpen: () -> Unit, onLater: () -> Unit) {
                 fontSize = 14.sp, lineHeight = 19.sp, color = LauncherBody,
             )
             // lineHeight: the launcher font's own spacing made the card taller than the screen (0.7.16 on the Thor).
-            Text("No Recompa yet? This opens its download page.", fontSize = 13.sp, lineHeight = 17.sp, color = LauncherBody.copy(alpha = 0.7f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OmoButton("OPEN RECOMPA", onClick = onOpen)
-                OmoButton("NOT NOW", onClick = onLater)
+                // The second showing is the last: its button says so (player, 2026-12-27).
+                OmoButton(if (last) "DON'T ASK AGAIN" else "NOT NOW", onClick = onLater)
             }
         }
     }

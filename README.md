@@ -85,8 +85,8 @@ installed under **ADVANCED** instead.
 
 Tell other players on [Recompa](https://recompa.app/port/omorids/), the catalog of Android
 ports. Install the Recompa app, open OMORI, pick **Omori Dual Space**, then tap **Report how it
-runs** at the bottom of the page. No account needed. The app asks once, after about 90 minutes
-of play, and SAVES & STEAM has a REPORT HOW IT RUNS button.
+runs** at the bottom of the page. No account needed. If you have Recompa, the app asks after
+about 90 minutes of play; SAVES & STEAM has a REPORT HOW IT RUNS button for everyone.
 
 Something broken? Open an issue on [GitHub](https://github.com/jvdwijk/Omori-Dual-Space/issues).
 
@@ -183,8 +183,8 @@ the app's data is no use anywhere else. SIGN OUT deletes the token, the key and 
   OMORI's key anonymously. No account details are sent.
 - **Steam's image server:** the achievement icons on the DEEDS screen.
 - **GitHub:** checking whether a newer release exists. Nothing about you is sent.
-- **Recompa:** never contacted by the app. REPORT HOW IT RUNS only opens the Recompa app,
-  or its website when Recompa isn't installed.
+- **Recompa:** never contacted by the app. It only checks on the device whether the Recompa
+  app is installed, and REPORT HOW IT RUNS opens it (or its website when it isn't installed).
 
 **What stays on your device:** your saves, the save backups and your settings. The app never
 uploads them.

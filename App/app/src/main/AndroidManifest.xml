@@ -24,6 +24,14 @@
     <!-- appCategory/isGame: mark the app as a game for launchers (e.g. Cocoon's "Android Games"
          folder, which lists installed games and leaves out other apps). isGame is the
          older flag (FLAG_IS_GAME), still read by some launchers. -->
+    <!-- Recompa.installed: whether an app opens recompa:// links (the HOW DOES IT RUN? card). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="recompa" />
+        </intent>
+    </queries>
+
     <application
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
