@@ -310,6 +310,23 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
             if (r.ok) prefs.lastBackupAt = System.currentTimeMillis()
         }
     }
+    // CHOOSE FOLDER (setup step 2): the player's own copy, read where it is (GameFolders.kt).
+    var folderNote by remember { mutableStateOf<String?>(null) }
+    val pickGameFolder = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val path = runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.getOrNull()?.let(GameFolders::pathOf)
+        if (path == null) {
+            folderNote = "Pick the folder from the device's storage (internal or SD card), not from Recent or Downloads."
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val www = withContext(Dispatchers.IO) { GameFolders.wwwIn(path, GameSetup::isGameDir) }
+            if (www == null) folderNote = "No OMORI here. Pick the www folder, or the OMORI folder that holds it."
+            else { folderNote = null; gameDir = www; prefs.gameDir = www; refresh++ }
+        }
+    }
     var pickFor by remember { mutableStateOf("backup") }
     val pickSaveFolder = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
@@ -625,6 +642,12 @@ private fun SetupScreen(onGrantStorage: () -> Unit, onPlay: () -> Unit, setHint:
                                 if (dl.phase == GameDownload.Phase.Failed) dl.message?.let { Text(it, color = LauncherBad) }
                                 dlError?.let { Text(it, color = LauncherBad) }
                             }
+                        }
+                        // The player's own copy (from a PC, an SD card…): read where it is, never moved.
+                        if (!searching && !dl.running) {
+                            Text("Have the files already?", color = LauncherBody)
+                            OmoButton("CHOOSE FOLDER", onClick = { folderNote = null; pickGameFolder.launch(null) })
+                            folderNote?.let { Text(it, color = LauncherBad) }
                         }
                     }
                     else -> Step("Game key", false) {

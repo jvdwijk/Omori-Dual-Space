@@ -45,8 +45,8 @@ android {
         applicationId = "com.omorids.companion"
         minSdk = 30
         targetSdk = 34
-        versionCode = 258
-        versionName = "0.7.15"
+        versionCode = 259
+        versionName = "0.7.16"
     }
 
     // One key for every build (debug included), so GitHub releases and builds from this PC
@@ -131,4 +131,6 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Folder access for save backups (Android's folder picker).
     implementation("androidx.documentfile:documentfile:1.0.1")
+    // Unit tests on the PC (gradlew testDebugUnitTest): plain-Kotlin helpers such as GameFolders.
+    testImplementation("junit:junit:4.13.2")
 }

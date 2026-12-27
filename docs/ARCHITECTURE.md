@@ -153,7 +153,7 @@ All Kotlin is in `App/app/src/main/java/com/omorids/companion/`.
 | File | Role |
 |---|---|
 | `MainActivity.kt`, `Launcher.kt` | The launcher: PLAY, setup steps and SAVES & STEAM. |
-| `GameSetup.kt`, `Prefs.kt` | Find the game folder and the game key, and keep the app's settings. |
+| `GameSetup.kt`, `GameFolders.kt`, `Prefs.kt` | Find the game folder (or turn a folder the player picked into its path) and the game key, and keep the app's settings. |
 | `GameActivity.kt` | The game on the top screen. Owns the bottom screen while it runs. |
 | `GameWebView.kt`, `NwCompatBridge.kt`, `OmoriDsBridge.kt` | The WebView and its two bridges. |
 | `ThorPad.kt` | Controller state in standard-gamepad order. A short tap is held until the game has polled it, so it can't get lost. |
@@ -206,6 +206,8 @@ The tests cover:
 - **Text:** how dialogue and quest text is cleaned for the bottom screen (names, colours,
   control codes).
 - **Battle:** emotions and their tiers.
+
+Kotlin helpers that need no Android calls have JUnit tests in `App/app/src/test`: run `cd App && ./gradlew testDebugUnitTest`.
 
 What the tests don't run: the patch bodies themselves. A patch wraps the game's own classes, so
 it only runs inside the real game, and the tests only check that it registers. Drawing (the
