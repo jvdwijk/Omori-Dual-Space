@@ -1,6 +1,18 @@
 // Omori Dual Space patches, part 17 of 22: The state push to the app.
 // index.html loads every part in order; they share the global `omorids` (defined in 01-input.js).
 
+/**
+ * On the title screen, and in what it opens (the save list), until a map or battle runs. After
+ * "back to title" the game keeps the old map, party and variables until a save is loaded, so
+ * those say nothing there: the 2nd screen kept showing the map (player, 2026-12-29).
+ */
+omorids.fromTitle = false;
+omorids.atTitle = (scene) => {
+    if (scene === "Scene_OmoriTitleScreen") omorids.fromTitle = true;
+    else if (scene === "Scene_Map" || scene === "Scene_Battle") omorids.fromTitle = false;
+    return omorids.fromTitle;
+};
+
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",
@@ -37,13 +49,14 @@ nwcompat.patches.push({
                 }
                 if (document.hidden) return; // suspended: nothing to show
                 const scene = SceneManager._scene ? SceneManager._scene.constructor.name : null;
-                const inBattle = typeof $gameParty !== "undefined" && $gameParty ? $gameParty.inBattle() : false;
+                const title = omorids.atTitle(scene);
+                const inBattle = !title && typeof $gameParty !== "undefined" && $gameParty ? $gameParty.inBattle() : false;
                 const state = {
                     scene: scene,
-                    mapId: typeof $gameMap !== "undefined" && $gameMap ? $gameMap.mapId() : 0,
-                    world: typeof $gameVariables !== "undefined" && $gameVariables ? $gameVariables.value(22) : 0,
+                    mapId: !title && typeof $gameMap !== "undefined" && $gameMap ? $gameMap.mapId() : 0,
+                    world: !title && typeof $gameVariables !== "undefined" && $gameVariables ? $gameVariables.value(22) : 0,
                     inBattle: inBattle,
-                    message: typeof $gameMessage !== "undefined" && $gameMessage ? $gameMessage.isBusy() : false,
+                    message: !title && typeof $gameMessage !== "undefined" && $gameMessage ? $gameMessage.isBusy() : false,
                     battle: inBattle ? omorids.battleState() : null,
                     backlog: omorids.backlog.slice(-30),
                 };
@@ -61,11 +74,11 @@ nwcompat.patches.push({
                 // common event 37) is on from the cut to black until OMORI is back. The 2nd
                 // screen holds the room he was in and swells its static instead of jumping to
                 // the vision room (player, 2026-12-20).
-                const vision = !inBattle && typeof $gameSwitches !== "undefined" && $gameSwitches && $gameSwitches.value(1129);
+                const vision = !title && !inBattle && typeof $gameSwitches !== "undefined" && $gameSwitches && $gameSwitches.value(1129);
                 if (vision && omorids.visionHold) {
                     Object.assign(state, omorids.visionHold);
                     state.vision = true;
-                } else if (!inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
+                } else if (!title && !inBattle && typeof $gameMap !== "undefined" && $gameMap && $gameMap.mapId() > 0) {
                     omorids.pushMapIfChanged();
                     // Map coordinates relative to what was pushed (the player's room, 3a).
                     const vb = omorids.mapCache.id === $gameMap.mapId() && omorids.mapCache.passable ? omorids.viewBox(omorids.mapCache) : [0, 0];

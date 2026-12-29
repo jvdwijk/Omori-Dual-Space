@@ -29,6 +29,10 @@ On each of the three days, the TODAY card now also follows the story into the ev
 - The streets are now widescreen.
 - On the MAP tab, the ROOM button is now called AREA.
 
+### Back to the title
+
+The bottom screen no longer keeps showing the map after you go back to the title screen.
+
 ### Fast-forward
 
 Holding a button repeats at the same pace at every speed. At X4, a normal press no longer counts as two.
