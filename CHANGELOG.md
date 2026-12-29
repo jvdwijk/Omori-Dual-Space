@@ -15,6 +15,10 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+## [0.7.31] - 2026-12-29
+
+Faraway Town in widescreen, calmer buttons at X4, and a bottom screen that keeps up.
+
 ### TODAY inside HOBBEEZ
 
 On the first day, the TODAY card on ERRANDS now also changes inside HOBBEEZ: after the scene there, and again once you've found what you came for, until you pay for it.
