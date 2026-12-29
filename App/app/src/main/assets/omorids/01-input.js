@@ -153,6 +153,24 @@ omorids.nextFastSpeed = () => {
 };
 omorids.appliedSpeed = 1;
 omorids.reportedSpeed = 1;
+/**
+ * A held button repeats after keyRepeatWait updates (24 = 0.4 s), then every keyRepeatInterval
+ * (6 = 0.1 s). Fast-forward runs more updates per second, so at X4 a normal 0.1 s press already
+ * counted as a repeat: menus skipped rows and answers got picked by accident (player,
+ * 2026-12-29). Both scale with the speed, which keeps them the same in real time.
+ */
+omorids.repeatBase = null;
+omorids.applyRepeat = (speed) => {
+    if (typeof Input === "undefined" || typeof TouchInput === "undefined") return;
+    const b = omorids.repeatBase || (omorids.repeatBase = {
+        iw: Input.keyRepeatWait, ii: Input.keyRepeatInterval,
+        tw: TouchInput.keyRepeatWait, ti: TouchInput.keyRepeatInterval,
+    });
+    Input.keyRepeatWait = Math.round(b.iw * speed);
+    Input.keyRepeatInterval = Math.max(1, Math.round(b.ii * speed));
+    TouchInput.keyRepeatWait = Math.round(b.tw * speed);
+    TouchInput.keyRepeatInterval = Math.max(1, Math.round(b.ti * speed));
+};
 /** `toggle` > 1 means R2 fast-forward is on (from the native side). */
 omorids.applySpeed = (toggle) => {
     let speed = toggle > 1 ? omorids.FAST_SPEEDS[omorids.fastIndex()] : 1;
@@ -162,6 +180,7 @@ omorids.applySpeed = (toggle) => {
         if (typeof $gameSwitches !== "undefined" && $gameSwitches && _TDS_.MapQTE &&
             $gameSwitches.value(_TDS_.MapQTE.params.activeQTESwitchID)) speed = 1;
     } catch (e) {}
+    if (speed !== omorids.appliedSpeed) omorids.applyRepeat(speed);
     omorids.appliedSpeed = speed;
     if (speed !== omorids.reportedSpeed) {
         omorids.reportedSpeed = speed;

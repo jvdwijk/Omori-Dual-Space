@@ -23,6 +23,16 @@ On the first day, the TODAY card on ERRANDS now also changes inside HOBBEEZ: aft
 
 On each of the three days, the TODAY card now also follows the story into the evening, wherever a friend says where to go next. Nights and the last day stay without a goal.
 
+### Faraway Town
+
+- Money shows as $ instead of CLAMS: the counter, the shop, dialogue and the text after a fight.
+- The streets are now widescreen.
+- On the MAP tab, the ROOM button is now called AREA.
+
+### Fast-forward
+
+Holding a button repeats at the same pace at every speed. At X4, a normal press no longer counts as two.
+
 ### Launcher
 
 On the "How does it run?" card, D-pad right now goes to PLAY.

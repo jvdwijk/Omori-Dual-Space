@@ -57,6 +57,26 @@ omorids.ROOM_GAP = 3;
 omorids.ROOM_MARGIN = 2;
 omorids.ROOM_MIN = 20;
 omorids.ROOM_SIDE = 4;
+/**
+ * The rooms are copies of one place, stacked (a Faraway street: day, sunset and night under each
+ * other on one map; player, 2026-12-29: "why is this not widescreen?"). `real` = the rooms'
+ * walkable extents and tile counts. Copies: same columns, same height, about the same number
+ * of tiles, and COPY_GAP+ rows between them, more than the wide view shows past the player
+ * (8.5 rows each way), so another copy never comes into view.
+ */
+omorids.COPY_GAP = 18;
+omorids.stackedCopies = (real) => {
+    if (real.length < 2) return false;
+    const rows = [...real].sort((p, q) => p.box[1] - q.box[1]);
+    const a = rows[0];
+    return rows.every((r, i) => {
+        const near = (k) => Math.abs(r.box[k] - a.box[k]) <= 1;
+        if (!near(0) || !near(2)) return false;
+        if (Math.abs((r.box[3] - r.box[1]) - (a.box[3] - a.box[1])) > 1) return false;
+        if (Math.abs(r.size - a.size) > a.size * 0.1) return false;
+        return i === 0 || r.box[1] - rows[i - 1].box[3] - 1 >= omorids.COPY_GAP;
+    });
+};
 omorids.findRooms = (c) => {
     const w = c.w, h = c.h, R = omorids.ROOM_GAP;
     const lab = new Int16Array(w * h).fill(-1);
@@ -92,9 +112,10 @@ omorids.findRooms = (c) => {
     const size = new Array(boxes.length).fill(0);
     for (let i = 0; i < w * h; i++) if (lab[i] >= 0) size[lab[i]]++;
     const S = omorids.ROOM_SIDE;
-    const real = size.filter((n, r) => n >= omorids.ROOM_MIN &&
-        raw[r][2] - raw[r][0] + 1 >= S && raw[r][3] - raw[r][1] + 1 >= S).length;
-    c.rooms = real > 1 ? lab : null;
+    const real = raw.map((box, r) => ({ box, size: size[r] })).filter((r) => r.size >= omorids.ROOM_MIN &&
+        r.box[2] - r.box[0] + 1 >= S && r.box[3] - r.box[1] + 1 >= S);
+    c.rooms = real.length > 1 ? lab : null;
+    c.copies = omorids.stackedCopies(real);
     c.roomBoxes = boxes;
     // Walkable width of the biggest piece (mapCanBeWide: maps a tile or two short of the wide view).
     let big = -1;

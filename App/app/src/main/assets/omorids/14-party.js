@@ -145,7 +145,7 @@ omorids.shop = () => {
     const data = w._data || [];
     return {
         buy: d.shopType === 0,
-        unit: w.worldCurrencyUnit ? String(w.worldCurrencyUnit()) : "",
+        unit: omorids.dollars() ? "$" : w.worldCurrencyUnit ? String(w.worldCurrencyUnit()) : "",
         sel: w.active ? w.index() : -1,
         // Map before filtering: price(i) and sel are indexes into the window's own _data.
         goods: data.map((g, i) => g && g.item ? {

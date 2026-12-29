@@ -254,9 +254,9 @@ internal fun TownPanel(
                 if (tag.isNotEmpty()) drawNameTag(textMeasurer, baseStyle, tag, f.at(c), style)
             }
         }
-        TownChip("ROOM", style, Modifier.align(Alignment.TopEnd).padding(6.dp)) { onRoom() }
+        TownChip("AREA", style, Modifier.align(Alignment.TopEnd).padding(6.dp)) { onRoom() }
         Text(
-            "pinch in for the room · tap a house",
+            "pinch in for the area · tap a house",
             color = style.ink.copy(alpha = 0.45f), fontSize = 10.sp,
             modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
         )

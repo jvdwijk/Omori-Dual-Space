@@ -349,17 +349,22 @@ private fun StatCell(label: String, value: Int, modifier: Modifier) {
     }
 }
 
-/** The menu's clam counter: black box, white line, number + a drawn clam. */
+/** An amount in the shop's currency: "$5" in Faraway Town, "5 CLAMS" elsewhere. */
+internal fun money(amount: Int, unit: String) = if (unit == "$") "$" + amount else "$amount $unit"
+
+/** The menu's money counter: black box, white line, number + a drawn clam; "$5" in Faraway Town. */
 @Composable
-internal fun ClamsBox(gold: Int) {
+internal fun ClamsBox(gold: Int, dollars: Boolean) {
     Row(
         Modifier.background(MenuBlack).border(1.5.dp, Color.White).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("$gold", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        ClamIcon(Modifier.size(width = 22.dp, height = 16.dp))
-        Text("CLAMS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(if (dollars) money(gold, "$") else "$gold", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (!dollars) {
+            ClamIcon(Modifier.size(width = 22.dp, height = 16.dp))
+            Text("CLAMS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

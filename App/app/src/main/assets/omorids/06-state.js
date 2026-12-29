@@ -161,6 +161,10 @@ omorids.turnOrder = (party, enemies) => {
 // its battle log window at the top of the screen, one line per A press. While the victory
 // runs, the log window is hidden up top (patch "omorids-victory") and the 2nd screen shows the
 // lines in its centre instead (player's ask, 2026-12-03). Escape codes (\. \| \C[n]) removed.
+/** Faraway Town pays in dollars, everywhere else in clams (player, 2026-12-29). */
+omorids.dollars = () => typeof SceneManager !== "undefined" && !!SceneManager.currentWorldIndex && SceneManager.currentWorldIndex() === 2;
+/** "50\G" or "\V[5]\G" → "$50" in Faraway; the game's own \G always says CLAMS. Runs in cleanText. */
+omorids.dollarText = (s) => (omorids.dollars() ? s.replace(/(\d+|\\v\[\d+\])?\s*\\G/gi, (m, n) => (n ? "$" + n : " $")) : s);
 omorids.victoryLines = () => {
     if (!BattleManager._victoryPhase) return null;
     const w = BattleManager._logWindow;

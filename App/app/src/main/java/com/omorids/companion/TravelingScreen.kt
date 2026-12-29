@@ -114,7 +114,7 @@ fun TravelingScreen(
             // Clams moved off the top screen (CLAMS option): shown here while the game would
             // show its counter (menu, shop, \$ in a message). PARTY shows them anyway.
             if (tab == TravelTab.PARTY || tab == TravelTab.ITEMS || s.clamsUp) {
-                ClamsBox(s.gold)
+                ClamsBox(s.gold, dollars = s.world == 2)
             } else if (tab == TravelTab.MAP && !s.whiteSpace && map != null && map.id == s.mapId && map.name.isNotBlank()) {
                 GameWindow(padding = 9.dp) {
                     Text(map.name, color = skin.text, fontSize = 14.sp, maxLines = 1)

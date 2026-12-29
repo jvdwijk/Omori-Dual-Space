@@ -313,7 +313,7 @@ private fun ShopRow(
         )
         Text(have, color = haveColor, fontSize = 14.sp, modifier = Modifier.width(HAVE_W))
         Text(
-            "${g.price} $unit", color = if (poor) Color(0xFF8A8A8A) else if (on) Color.White else TextOff, fontSize = 14.sp,
+            money(g.price, unit), color = if (poor) Color(0xFF8A8A8A) else if (on) Color.White else TextOff, fontSize = 14.sp,
             textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(PRICE_W),
             textDecoration = if (poor) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
         )
@@ -335,16 +335,18 @@ private fun ShopDetail(g: ShopGood, buy: Boolean, gold: Int, unit: String, modif
                 maxLines = 5, overflow = TextOverflow.Ellipsis,
             )
             Box(Modifier.fillMaxWidth().height(1.dp).background(CellLine))
+            // Clams stay a bare number here (the unit is on the line above); "$" is short enough.
+            val left = { n: Int -> if (unit == "$") money(n, unit) else "$n" }
             val rows = if (buy) listOf(
                 "You have" to "${g.have}",
                 "After 1 more" to if (full) "$MAX_ITEMS (max)" else "${g.have + 1}",
-                "Costs" to "${g.price} $unit",
-                "Left after" to if (poor) "not enough" else "${gold - g.price}",
+                "Costs" to money(g.price, unit),
+                "Left after" to if (poor) "not enough" else left(gold - g.price),
             ) else listOf(
                 "You have" to "${g.have}",
                 "After selling 1" to "${(g.have - 1).coerceAtLeast(0)}",
-                "Sells for" to "${g.price} $unit",
-                "Then you have" to "${gold + g.price}",
+                "Sells for" to money(g.price, unit),
+                "Then you have" to left(gold + g.price),
             )
             for ((k, v) in rows) {
                 Row {
@@ -354,7 +356,7 @@ private fun ShopDetail(g: ShopGood, buy: Boolean, gold: Int, unit: String, modif
             }
             when {
                 full -> Text("You can carry $MAX_ITEMS at most.", color = Warn, fontSize = 12.sp)
-                poor -> Text("You need ${g.price - gold} more $unit.", color = Warn, fontSize = 12.sp)
+                poor -> Text(if (unit == "$") "You need ${money(g.price - gold, unit)} more." else "You need ${g.price - gold} more $unit.", color = Warn, fontSize = 12.sp)
             }
         }
     }

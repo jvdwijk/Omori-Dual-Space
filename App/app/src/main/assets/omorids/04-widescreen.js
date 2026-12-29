@@ -7,13 +7,14 @@
 //     - Wide: battles, the night scene (letterboxed: see mapLetterboxed), booting and the splash logos, the title screen (all seven of its looks have a flat or
 //       tiling background; player, 2026-12-05), the save / load screen (its scrolling
 //       background tiles too), and open maps (one room, at least 30×17 tiles: the
-//       wide view shows only more of the same place).
+//       wide view shows only more of the same place), also when the map holds stacked copies of
+//       that place, far enough apart (Faraway streets by day, sunset and night).
 //     - Keep the size they're opened from: the pause menu and its pages (EQUIP, POCKET, SKILLS,
 //       OPTIONS; player, 2026-12-05), the R1 world map and the hangman (L1). Their 640×480
 //       content sits in the middle over the blurred game (player, 2026-12-05: switching size
 //       stretched the picture on open/close; "nice to see the game behind the hangman").
 //     - 4:3 with the SIDEBARS style: every other scene (menus, saves, shops,
-//       minigames, game over), maps with several rooms or smaller than the wide view (houses:
+//       minigames, game over), maps with several different rooms or smaller than the wide view (houses:
 //       the next room showed beside BASIL's).
 //     - Full-screen scene pictures (cutscenes, drawings, item views like the floating mirror; art
 //       made for 640×480) on a wide map: the map stays wide, the picture gets a frame (night
@@ -142,7 +143,11 @@ omorids.scenePictureUp = () => {
 /** The current map can be wide: one room, at least the wide view in size. */
 omorids.mapCanBeWide = () => {
     const c = omorids.loadMap();
-    if (!c || c.rooms) return false;
+    if (!c) return false;
+    // Several rooms stay 4:3 (a neighbour would show), except stacked copies of one wide place:
+    // Faraway's streets hold day, sunset and night, too far apart to see each other
+    // (omorids.stackedCopies).
+    if (c.rooms) return c.copies && c.w >= 30 && c.mainRoomW >= 28;
     if (c.w >= 30 && c.h >= 17) return true;
     // One or two tiles short of the 30-wide view (player, 2026-12-06: map 142, 29×30): the game
     // centres a map narrower than the screen, a 16-32 px black edge each side.

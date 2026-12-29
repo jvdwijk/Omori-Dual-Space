@@ -26,6 +26,7 @@ omorids.cleanText = (t, keepNames = true) => {
     // "them?They" (errand lines, 2026-12-26).
     let s = String(t || "").replace(/<brl?>/gi, " ");
     try {
+        s = omorids.dollarText(s);
         omorids.textWindow = omorids.textWindow || Object.create(Window_Base.prototype);
         s = Window_Base.prototype.convertEscapeCharacters.call(omorids.textWindow, s);
     } catch (e) {}
