@@ -33,6 +33,10 @@ On each of the three days, the TODAY card now also follows the story into the ev
 
 The bottom screen no longer keeps showing the map after you go back to the title screen.
 
+### Battle lists
+
+The MORE buttons on a long SKILLS, SNACKS or TOYS list now match the other windows and sit next to BACK, so they no longer cover the list.
+
 ### Fast-forward
 
 Holding a button repeats at the same pace at every speed. At X4, a normal press no longer counts as two.

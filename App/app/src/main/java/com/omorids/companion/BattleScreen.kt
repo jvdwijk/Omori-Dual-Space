@@ -28,6 +28,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.padding
@@ -173,7 +180,7 @@ fun BattleScreen(
 // off the screen); the game's cursor row is kept in view, so moving with the pad scrolls it too.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: Modifier) {
+private fun ListPicker(l: ListPick, scroll: ScrollState, onTarget: (String, Int) -> Unit, modifier: Modifier) {
     val skin = LocalSkin.current
     val hand = rememberGameImage("img/system/cursor_menu")
     // One requester per row; on every cursor move (not only when the list opens: player,
@@ -186,13 +193,9 @@ private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: M
         withFrameMillis { }
         runCatching { rowViews[r].bringIntoView() }
     }
-    // ▲ / ▼ more on the edges when the list runs past the screen (ScrollHints.kt; player,
-    // 2026-12-22). The battle backdrop is busy, so boxed words, no fade.
-    val scroll = rememberScrollState()
-    Box(modifier.fillMaxWidth()) {
     Column(
         // (verticalScroll clips only top / bottom, plus ~30 dp at the sides: room for the hand)
-        Modifier.fillMaxWidth().verticalScroll(scroll),
+        modifier.fillMaxWidth().verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(GAP),
     ) {
         if (l.items.isEmpty()) {
@@ -241,7 +244,39 @@ private fun ListPicker(l: ListPick, onTarget: (String, Int) -> Unit, modifier: M
             }
         }
     }
-    MoreEdges(scroll)
+}
+
+/**
+ * BACK under a SKILL / SNACK / TOY list, with ▲ MORE and ▼ MORE at its sides when the list runs
+ * past the screen: windows like BACK, clear of the cards (player, 2026-12-29: the black boxes
+ * lay over the cards and the hand). Both stay in place, dimmed at the end of the list.
+ */
+@Composable
+private fun ListButtons(scroll: ScrollState, modifier: Modifier, onBack: () -> Unit) {
+    val overflows = scroll.canScrollBackward || scroll.canScrollForward
+    Row(
+        modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(GAP * 2, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (overflows) MoreButton("▲ MORE", scroll, -1, scroll.canScrollBackward)
+        BackButton(Modifier.fillMaxHeight(), onBack)
+        if (overflows) MoreButton("▼ MORE", scroll, 1, scroll.canScrollForward)
+    }
+}
+
+/** Scrolls 75% of what's visible, like the ▲ / ▼ more of the other lists (ScrollHints.kt). */
+@Composable
+private fun RowScope.MoreButton(label: String, scroll: ScrollState, dir: Int, can: Boolean) {
+    val skin = LocalSkin.current
+    val scope = rememberCoroutineScope()
+    GameWindow(
+        Modifier.weight(1f).fillMaxHeight().alpha(if (can) 1f else 0.45f).clickable(enabled = can) {
+            scope.launch { scroll.animateScrollBy(dir * scroll.viewportSize * 0.75f) }
+        },
+        padding = 10.dp,
+    ) {
+        Text(label, color = skin.text, fontSize = 14.sp, maxLines = 1, modifier = Modifier.align(Alignment.Center))
     }
 }
 
@@ -398,9 +433,10 @@ private fun CommandPage(b: Battle, onCommand: (Int) -> Unit, onTarget: (String, 
         }
         if (listUp) {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                ListPicker(b.list!!, onTarget, width.weight(1f, fill = false))
+                val scroll = rememberScrollState()
+                ListPicker(b.list!!, scroll, onTarget, width.weight(1f, fill = false))
                 Spacer(Modifier.height(12.dp))
-                BackButton { onCommand(-1) }
+                ListButtons(scroll, width) { onCommand(-1) }
                 Spacer(Modifier.height(12.dp))
             }
         } else {
@@ -704,9 +740,9 @@ private fun TargetCard(selected: Boolean, modifier: Modifier, onClick: () -> Uni
 
 /** The game's cancel as a button, in the current window skin. */
 @Composable
-private fun BackButton(onClick: () -> Unit) {
+private fun BackButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val skin = LocalSkin.current
-    GameWindow(Modifier.widthIn(min = 160.dp).clickable(onClick = onClick), padding = 10.dp) {
+    GameWindow(modifier.widthIn(min = 160.dp).clickable(onClick = onClick), padding = 10.dp) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
             Text("BACK", color = skin.text, fontSize = 18.sp)
             Text("  (B)", color = skin.dim, fontSize = 12.sp)
