@@ -18,7 +18,7 @@ omorids.setCompanionBattleVisible = (v) => {
     omorids.companionBattleVisible = v;
     omorids.companionSwitchFrame = Graphics.frameCount;
 };
-omorids.commandsOnSecondScreen = () => omorids.option("omoridsBattleCommands") === 1 && omorids.companionBattleVisible;
+omorids.commandsOnSecondScreen = () => omorids.option("omoridsBattleCommands") === 1 && omorids.companionBattleVisible && omorids.oneScreen !== 2;
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",

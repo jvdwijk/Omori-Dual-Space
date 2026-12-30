@@ -107,8 +107,19 @@ class CompanionPresentation(
         activity.dispatchGenericMotionEvent(event) || super.dispatchGenericMotionEvent(event)
 }
 
+/** The window art that fits where the player is. */
+internal fun companionSkin(s: GameState): Skin =
+    // OMORI alone at night, dark rooms: the black-and-white windows, like the top screen.
+    if (s.spook == "dark") Skin.BLACK else Skin.forWorld(s.world)
+
+/**
+ * [oneScreenTab]: only set in the panel over the game (OneScreen.kt), which comes and goes while
+ * its tab stays. Shows just the travel tabs, the battle pages and the backlog then; what mirrors
+ * the game's picture (effects, transitions) or fills an idle 2nd screen (logo, status, deeds,
+ * dimming) is left out: the game itself is right there.
+ */
 @Composable
-private fun CompanionScreen(
+internal fun CompanionScreen(
     stateFlow: StateFlow<GameState>,
     mapFlow: StateFlow<MapLayout?>,
     onCommand: (Int) -> Unit,
@@ -122,7 +133,9 @@ private fun CompanionScreen(
     animationFlow: StateFlow<BattleAnim?>,
     encounterFlow: StateFlow<Encounter?>,
     hitsFlow: StateFlow<List<BattleAnim>>,
+    oneScreenTab: androidx.compose.runtime.MutableState<TravelTab>? = null,
 ) {
+    val oneScreen = oneScreenTab != null
     val s by stateFlow.collectAsState()
     val animation by animationFlow.collectAsState()
     val encounter by encounterFlow.collectAsState()
@@ -131,7 +144,8 @@ private fun CompanionScreen(
     val map by mapFlow.collectAsState()
     val backlogOpen by backlogFlow.collectAsState()
     // Kept across battles, so you come back to the panel you left.
-    var tab by remember { mutableStateOf(TravelTab.MAP) }
+    val ownTab = remember { mutableStateOf(TravelTab.MAP) }
+    var tab by (oneScreenTab ?: ownTab)
     // Context switch: the screen follows what the player is doing.
     val battle = s.battle
     // Story scenes (omorids/16-story.js): the running dialogue, closed by hand → a cutscene falls back
@@ -146,6 +160,7 @@ private fun CompanionScreen(
     val shopOpen = s.shop != null && s.player != null && s.mapId > 0
     var tabBeforeShop by remember { mutableStateOf<TravelTab?>(null) }
     LaunchedEffect(shopOpen) {
+        if (oneScreen) return@LaunchedEffect
         if (shopOpen) {
             if (tab != TravelTab.ITEMS) tabBeforeShop = tab
             tab = TravelTab.ITEMS
@@ -157,7 +172,7 @@ private fun CompanionScreen(
     val context = when {
         backlogOpen -> Ctx.BACKLOG
         battle != null -> Ctx.BATTLE
-        shopOpen -> Ctx.TRAVEL
+        shopOpen || oneScreen -> Ctx.TRAVEL
         storyShow != 0 -> Ctx.STORY
         s.deed != null -> Ctx.DEEDS
         s.player != null && s.mapId > 0 -> Ctx.TRAVEL
@@ -168,7 +183,8 @@ private fun CompanionScreen(
     var lastBattle by remember { mutableStateOf(battle) }
     if (battle != null) lastBattle = battle
     var lastTravel by remember { mutableStateOf(s) }
-    if (context == Ctx.TRAVEL) lastTravel = s
+    // (One screen: not the title's empty state, while the panel slides away.)
+    if (context == Ctx.TRAVEL && (!oneScreen || s.player != null)) lastTravel = s
     var lastDeed by remember { mutableStateOf(s.deed) }
     if (s.deed != null) lastDeed = s.deed
     // Battle buttons are on this screen only while its BATTLE page is showing (omorids/12-battle-commands.js).
@@ -185,8 +201,7 @@ private fun CompanionScreen(
     val scale = if (GameAssets.font != null) GAME_FONT_SCALE else 1f
     CompositionLocalProvider(
         LocalDensity provides Density(d.density, d.fontScale * scale),
-        // OMORI alone at night, dark rooms: the black-and-white windows, like the top screen.
-        LocalSkin provides if (s.spook == "dark") Skin.BLACK else Skin.forWorld(s.world),
+        LocalSkin provides companionSkin(s),
     ) {
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = font)) {
         // OPTIONS → SYSTEM → DIM WHEN IDLE: no activity for that many minutes → this screen goes
@@ -200,7 +215,7 @@ private fun CompanionScreen(
             while (s.dimIdle > 0) { now = System.currentTimeMillis(); delay(1000) }
         }
         LaunchedEffect(context, s.deedUnlock?.seq) { lastTouch = System.currentTimeMillis() }
-        val dimmed = s.dimIdle > 0 && context != Ctx.BATTLE && context != Ctx.BACKLOG &&
+        val dimmed = !oneScreen && s.dimIdle > 0 && context != Ctx.BATTLE && context != Ctx.BACKLOG &&
             now - maxOf(lastTouch, s.activeAt) > s.dimIdle * 60_000L
         val dimAlpha by animateFloatAsState(if (dimmed) DIM_ALPHA else 0f, tween(if (dimmed) 1500 else 200), label = "dim")
         // Fade the colours out over 1.5 s instead of snapping to grey (player, 2026-12-20).
@@ -253,6 +268,7 @@ private fun CompanionScreen(
                 Ctx.STATUS -> StatusScreen(s)
             }
         }
+        if (oneScreen) return@Box
         // A deed just unlocked: a card over whatever shows (the game sends it for 8 s only).
         val u = s.deedUnlock
         if (u != null) androidx.compose.runtime.key(u.seq) { DeedUnlockCard(u) }
@@ -558,7 +574,7 @@ private fun bulbFlicker(now: Long): Float {
     }
 }
 
-private const val GAME_FONT_SCALE = 1.35f
+internal const val GAME_FONT_SCALE = 1.35f
 
 /** Quiet screen outside maps and battles (start-up, title, save screen): one game window. */
 @Composable

@@ -15,6 +15,18 @@ How releases use this file (tools/release.sh):
 
 ## Unreleased
 
+### Handhelds with one screen
+
+Omori Dual Space now also works on a device without a second screen (tested on the AYN Odin 2 Portal).
+
+- While walking, SELECT or the small arrow at the right edge slides the companion in: MAP, PARTY, POCKET and LOG. It steps aside for messages and menus.
+- In battle, the game sits on the left and the companion on the right, with the same touch commands.
+- On the AYN Thor nothing changes.
+
+### New defaults
+
+WIDESCREEN is now ON and SIDEBARS is WORLD for new installs. Options you already saved stay as they are.
+
 ## [0.7.31] - 2026-12-29
 
 Faraway Town in widescreen, calmer buttons at X4, and a bottom screen that keeps up.

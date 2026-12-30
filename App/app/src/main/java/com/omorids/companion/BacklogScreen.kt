@@ -37,10 +37,6 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun BacklogScreen(lines: List<BacklogLine>, onClose: () -> Unit) {
     val skin = LocalSkin.current
-    val list = rememberLazyListState()
-    // Index 0 = newest, drawn at the top; jump back there when a new line comes in.
-    val newestFirst = lines.asReversed()
-    LaunchedEffect(lines.lastOrNull()?.id) { list.scrollToItem(0) }
     Column(
         Modifier.fillMaxSize().worldBackdrop().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -57,19 +53,25 @@ fun BacklogScreen(lines: List<BacklogLine>, onClose: () -> Unit) {
         }
         // Empty: nothing at all, the first line will come. Newest on top, so lines flow down
         // from the game screen above into this one.
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            state = list,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // A divider between two conversations (below the newer one's oldest line).
-            items(newestFirst.size, key = { newestFirst[it].id }) { i ->
-                val line = newestFirst[i]
-                val older = newestFirst.getOrNull(i + 1)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BacklogEntry(line)
-                    if (older != null && older.conv != line.conv) ConversationDivider()
-                }
+        BacklogList(lines, Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+/** The lines themselves; also the LOG tab of the panel on one screen (OneScreen.kt). */
+@Composable
+internal fun BacklogList(lines: List<BacklogLine>, modifier: Modifier = Modifier) {
+    val list = rememberLazyListState()
+    // Index 0 = newest, drawn at the top; jump back there when a new line comes in.
+    val newestFirst = lines.asReversed()
+    LaunchedEffect(lines.lastOrNull()?.id) { list.scrollToItem(0) }
+    LazyColumn(modifier, state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // A divider between two conversations (below the newer one's oldest line).
+        items(newestFirst.size, key = { newestFirst[it].id }) { i ->
+            val line = newestFirst[i]
+            val older = newestFirst.getOrNull(i + 1)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BacklogEntry(line)
+                if (older != null && older.conv != line.conv) ConversationDivider()
             }
         }
     }

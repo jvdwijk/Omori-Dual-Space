@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class TravelTab(val label: String) { MAP("MAP"), ERRANDS("ERRANDS"), QUESTS("QUESTS"), PARTY("PARTY"), ITEMS("POCKET"), FOES("FOES") }
+enum class TravelTab(val label: String) { MAP("MAP"), ERRANDS("ERRANDS"), QUESTS("QUESTS"), PARTY("PARTY"), ITEMS("POCKET"), FOES("FOES"), LOG("LOG") }
 
 private val Card = Color(0xFF1B1B1F)
 private val Dim = Color(0xFF8A8A8E)
@@ -79,6 +79,7 @@ fun TravelingScreen(
     // QUESTS only exists once the game would show quests (player has seen MARI's quest log),
     // or when the "UNLOGGED QUESTS" option is SHOW, and only in a world that has some: Faraway
     // has none, and MARI's empty Headspace list there looked broken (player, 2026-12-25).
+    val narrow = LocalNarrow.current
     val tabs = TravelTab.entries.filter {
         when (it) {
             TravelTab.QUESTS -> s.questLog && s.quests.isNotEmpty()
@@ -86,6 +87,8 @@ fun TravelingScreen(
             TravelTab.ERRANDS -> s.errands.isNotEmpty()
             // FOE FACTS! only once the player owns the journal (item 128).
             TravelTab.FOES -> s.foes != null
+            // The dialogue backlog, on one screen only; on a 2nd screen SELECT opens it.
+            TravelTab.LOG -> narrow
             else -> true
         }
     }
@@ -106,11 +109,8 @@ fun TravelingScreen(
     val skin = LocalSkin.current
     Box(Modifier.fillMaxSize().worldBackdrop()) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Tabs in one game window, the game's hand cursor on the selected one.
-            // POCKET (TravelTab.ITEMS) turns into SHOP while a shop screen is open (ItemsPanel).
-            GameTabBar(tabs, tab, { if (it == TravelTab.ITEMS && s.shop != null) "SHOP" else it.label }, onTab)
-            Spacer(Modifier.weight(1f))
+        // Beside the tabs, or in the narrow panel below them.
+        val corner: @Composable () -> Unit = {
             // Clams moved off the top screen (CLAMS option): shown here while the game would
             // show its counter (menu, shop, \$ in a message). PARTY shows them anyway.
             if (tab == TravelTab.PARTY || tab == TravelTab.ITEMS || s.clamsUp) {
@@ -121,6 +121,14 @@ fun TravelingScreen(
                 }
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Tabs in one game window, the game's hand cursor on the selected one.
+            // POCKET (TravelTab.ITEMS) turns into SHOP while a shop screen is open (ItemsPanel).
+            GameTabBar(tabs, tab, { if (it == TravelTab.ITEMS && s.shop != null) "SHOP" else it.label }, onTab)
+            Spacer(Modifier.weight(1f))
+            if (!narrow) corner()
+        }
+        if (narrow) corner()
         // MAP uses drags itself (pan/zoom); the other tabs swipe anywhere.
         Box(Modifier.weight(1f).fillMaxWidth().then(if (tab == TravelTab.MAP) Modifier else swipeModifier)) {
             AnimatedContent(
@@ -141,6 +149,7 @@ fun TravelingScreen(
                     TravelTab.ERRANDS -> ErrandsPanel(s.errands)
                     TravelTab.PARTY -> PartyPanel(s.party, s.snacks, s.canUseItems, s.lastUse, onUseSnack, s.gear, s.equipPreview, onGear)
                     TravelTab.ITEMS -> ItemsPanel(s, onUseSnack)
+                    TravelTab.LOG -> BacklogList(s.backlog, Modifier.fillMaxSize())
                     TravelTab.FOES -> s.foes?.let { FoesPanel(it, s.canTalk) { onQuestLine(SCREEN_PREFIX + "foes") } }
                 }
             }

@@ -29,6 +29,13 @@
 omorids.WIDE_W = 960;
 omorids.WIDE_H = 540;
 omorids.wideWanted = () => omorids.option("omoridsWidescreen") === 1;
+/** Devices with one screen (OneScreen.kt): 0 = there is a 2nd screen, 1 = the companion sits beside
+ *  the battle picture, 2 = one screen too narrow for that. The app sets it when it comes on screen. */
+omorids.oneScreen = 0;
+omorids.setOneScreen = (mode) => { omorids.oneScreen = mode; };
+try { omorids.oneScreen = omoridsNative.oneScreen(); } catch (e) {} // before the first scene
+/** A battle that shares the screen with the companion: 4:3, so there is room beside it. */
+omorids.battleBeside = () => omorids.oneScreen === 1 && typeof SceneManager !== "undefined" && SceneManager._scene instanceof Scene_Battle;
 omorids.isWide = () => typeof Graphics !== "undefined" && Graphics._width > 640;
 /** Offset of the 640×480 game area inside the current resolution. */
 omorids.wideOffset = () => ({ x: (Graphics._width - 640) / 2, y: (Graphics._height - 480) / 2 });
@@ -312,7 +319,7 @@ nwcompat.patches.push({
                 }
                 // Maps decide once their data is loaded (createDisplayObjects below).
                 if (!(next instanceof Scene_Map) && !omorids.keepsSize(next)) {
-                    const wide = omorids.wideWanted() && (next instanceof Scene_Battle || next instanceof Scene_Boot ||
+                    const wide = omorids.wideWanted() && ((next instanceof Scene_Battle && omorids.oneScreen !== 1) || next instanceof Scene_Boot ||
                         // GALV_AnimatedSplashScreens (OMOCAT logo etc.): white fill at Graphics' size,
                         // images centred. Its class isn't global, so matched by name.
                         (next.constructor && next.constructor.name === "Scene_SplashScreens") ||

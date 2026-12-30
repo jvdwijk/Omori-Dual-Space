@@ -187,7 +187,8 @@ nwcompat.patches.push({
             update.apply(this, arguments);
             // Input (waitForInput) doesn't depend on the window being visible. Only undo what
             // this patch hid, so the game's own hiding is left alone.
-            if (BattleManager._victoryPhase) {
+            // One screen without room beside the battle: nothing else shows the text, so it stays.
+            if (BattleManager._victoryPhase && omorids.oneScreen !== 2) {
                 if (this.visible) { this._omoridsHid = true; this.visible = false; }
             } else if (this._omoridsHid) {
                 this._omoridsHid = false;

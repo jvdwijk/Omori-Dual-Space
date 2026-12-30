@@ -145,7 +145,7 @@ nwcompat.patches.push({
 //      2ND SCREEN they stay invisible up top, and while one would be open the companion
 //      shows the clams instead (state.clamsUp).
 omorids.goldWindows = [];
-omorids.clamsOnSecondScreen = () => omorids.option("omoridsClams") === 1;
+omorids.clamsOnSecondScreen = () => omorids.option("omoridsClams") === 1 && !omorids.oneScreen;
 nwcompat.patches.push({
     stage: "onload",
     target: "omori",

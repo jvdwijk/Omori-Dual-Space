@@ -73,9 +73,23 @@ fun GameWindow(
     )
 }
 
+/**
+ * Screen pixels per game pixel for the frame, close to [dp]. At some sizes of the 24 px corner
+ * a screen pixel's centre falls exactly between two of the skin's pixels, and the GPU picks
+ * either one: the line gets a dashed edge. Odd sizes that aren't a multiple of 3 never do that
+ * (except in the plain middle), so other sizes move to the next one that is.
+ */
+internal fun skinUnit(dp: Float): Float {
+    val corner = (24 * dp).roundToInt()
+    if (corner < 24) return dp
+    var c = corner
+    while (c % 2 == 0 || c % 3 == 0) c++
+    return if (c == corner) dp else c / 24f
+}
+
 /** MV draws the background inset by the window margin (4 px), then the frame on top. */
 private fun DrawScope.drawSkin(img: ImageBitmap) {
-    val u = 1.dp.toPx() // one game pixel
+    val u = skinUnit(1.dp.toPx())
     val w = size.width
     val h = size.height
     val inset = 4 * u
@@ -129,12 +143,14 @@ private fun DrawScope.drawFallback(skin: Skin) {
 /**
  * Tab bar in a game window, like the game's menu categories (OPTIONS: GENERAL / AUDIO / …):
  * the game's hand cursor (img/system/cursor_menu, 29×15) points at the selected tab. Every
- * tab keeps a hand-sized slot, so labels don't shift when the selection moves.
+ * tab keeps a hand-sized slot, so labels don't shift when the selection moves; in the narrow
+ * panel (OneScreen.kt) there is only room for the selected tab's.
  */
 @Composable
 fun <T> GameTabBar(tabs: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     val skin = LocalSkin.current
     val hand = rememberGameImage("img/system/cursor_menu")
+    val narrow = LocalNarrow.current
     GameWindow(padding = 7.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             for (t in tabs) {
@@ -143,13 +159,15 @@ fun <T> GameTabBar(tabs: List<T>, selected: T, label: (T) -> String, onSelect: (
                     Modifier.clickable { onSelect(t) }.padding(horizontal = 4.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(width = 21.dp, height = 11.dp)) {
-                        if (on && hand != null) {
-                            Image(hand, null, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize())
+                    if (on || !narrow) {
+                        Box(Modifier.size(width = 21.dp, height = 11.dp)) {
+                            if (on && hand != null) {
+                                Image(hand, null, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize())
+                            }
                         }
+                        Spacer(Modifier.width(3.dp))
                     }
-                    Spacer(Modifier.width(3.dp))
-                    Text(label(t), color = if (on) skin.text else skin.dim, fontSize = 13.sp)
+                    Text(label(t), color = if (on) skin.text else skin.dim, fontSize = 13.sp, maxLines = 1)
                 }
             }
         }

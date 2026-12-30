@@ -15,6 +15,9 @@ nwcompat.patches.push({
         const whole = (s, dpr) => {
             const d = s * dpr;
             if (d < 1) return s;
+            // Beside the companion (one screen) a whole number too, unless that leaves the picture
+            // much smaller than the screen is high. OneScreen.kt works out the same width.
+            if (omorids.battleBeside() && Math.floor(d) * 480 >= 0.8 * innerHeight * dpr) return Math.floor(d + 0.01) / dpr;
             if (sharp()) return Math.floor(d + 0.01) / dpr;
             if (Math.abs(d - Math.round(d)) < 0.01) return Math.round(d) / dpr;
             return s;
@@ -39,7 +42,7 @@ nwcompat.patches.push({
         // A change applies at once (no restart): re-scale when the setting or the page size changes.
         let last = "";
         setInterval(() => {
-            const key = sharp() + "|" + innerWidth + "|" + innerHeight + "|" + window.devicePixelRatio;
+            const key = sharp() + "|" + omorids.battleBeside() + "|" + innerWidth + "|" + innerHeight + "|" + window.devicePixelRatio;
             if (key === last) return;
             last = key;
             try { setBand(); Graphics._updateAllElements(); } catch (e) {}

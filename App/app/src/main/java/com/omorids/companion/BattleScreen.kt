@@ -143,8 +143,9 @@ fun BattleScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             GameTabBar(tabs, tab, { it.label }) { selected = it }
             Spacer(Modifier.weight(1f))
-            // Only once the game shows its own bar (not on early saves / some worlds).
-            b.energyBar?.let { EnergyBar(it, b.energy, Modifier.padding(start = 8.dp).widthIn(max = 220.dp)) }
+            // Only once the game shows its own bar (not on early saves / some worlds). Beside the
+            // battle on one screen there is no room for it, and the game's own is right there.
+            if (!LocalNarrow.current) b.energyBar?.let { EnergyBar(it, b.energy, Modifier.padding(start = 8.dp).widthIn(max = 220.dp)) }
         }
         AnimatedContent(
             targetState = tab,
@@ -597,20 +598,30 @@ private fun arrowOf(dir: String) = when (dir) {
 @Composable
 private fun TurnOrderStrip(b: Battle, modifier: Modifier) {
     val skin = LocalSkin.current
+    // Narrow panel (OneScreen.kt): the title goes above, and the faces share the width.
+    val narrow = LocalNarrow.current
     GameWindow(modifier.fillMaxWidth(), padding = ROW_PAD * 2) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.padding(end = 6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (narrow) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("TURN ORDER", color = skin.text, fontSize = 12.sp)
             Text("fastest first", color = skin.dim, fontSize = 10.sp)
         }
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (narrow) Arrangement.spacedBy(5.dp) else Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!narrow) {
+            Column(Modifier.padding(end = 6.dp)) {
+                Text("TURN ORDER", color = skin.text, fontSize = 12.sp)
+                Text("fastest first", color = skin.dim, fontSize = 10.sp)
+            }
+        }
         for (slot in b.order) {
             val acting = slot.kind == "actor" && slot.id == b.actingActorId
-            val tile = Modifier
-                .size(50.dp)
+            val tile = (if (narrow) Modifier.weight(1f, fill = false).widthIn(max = 50.dp).aspectRatio(1f) else Modifier.size(50.dp))
                 .border(if (acting) 3.dp else 1.dp, if (acting) skin.line else skin.dim.copy(alpha = 0.5f))
             if (slot.kind == "actor") {
                 val p = b.party.firstOrNull { it.actorId == slot.id } ?: continue
@@ -620,6 +631,7 @@ private fun TurnOrderStrip(b: Battle, modifier: Modifier) {
                 Box(tile.background(Color(0xFF1B1B1F)).padding(2.dp)) { EnemySprite(e.art, Modifier.fillMaxSize()) }
             }
         }
+    }
     }
     }
 }
@@ -935,15 +947,24 @@ private fun Matchups(b: Battle) {
         val big = b.enemies.size <= 2
         for (e in b.enemies) {
             GameWindow(Modifier.fillMaxWidth(), padding = if (big) ROW_PAD * 2 else ROW_PAD) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(GAP * 2),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                val info: @Composable () -> Unit = {
                     EnemyInfo(e, Modifier.width(if (big) ENEMY_COL + 80.dp else ENEMY_COL), if (big) 88.dp else 52.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FoeEmotion(e, b.emotionChart)
-                        Edges(b, e, Modifier.fillMaxWidth())
+                }
+                val numbers: @Composable () -> Unit = {
+                    FoeEmotion(e, b.emotionChart)
+                    Edges(b, e, Modifier.fillMaxWidth())
+                }
+                if (LocalNarrow.current) {
+                    // No room beside the foe: the numbers go under it.
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) { info(); numbers() }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(GAP * 2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        info()
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { numbers() }
                     }
                 }
             }

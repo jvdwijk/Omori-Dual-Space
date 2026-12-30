@@ -12,13 +12,15 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * The game, full screen on the display this activity was launched on (the Thor's top
- * screen), plus the companion as a Presentation on the other display.
+ * screen), plus the companion as a Presentation on the other display. With one screen the
+ * companion is a panel over / beside the game instead (OneScreen.kt).
  */
 class GameActivity : ComponentActivity() {
     private val pad = ThorPad()
@@ -29,6 +31,13 @@ class GameActivity : ComponentActivity() {
     private var gameDir: String? = null
     /** Dialogue backlog open on the 2nd screen (Select toggles it, its close button shuts it). */
     private val backlogOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** One screen only: where the panel goes, its state and its view, on top of the game. */
+    private var oneScreen: OneScreenLayout? = null
+    private val panel = PanelState()
+    private var panelView: ComposeView? = null
+    private lateinit var root: FrameLayout
+    private lateinit var badge: TextView
 
     companion object {
         @Volatile private var current: GameActivity? = null
@@ -41,7 +50,7 @@ class GameActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = this
-        pad.onSelect = { backlogOpen.value = !backlogOpen.value }
+        pad.onSelect = ::onSelect
         // L2: camera zoom, next level (omorids-zoom: 1× → 1.5× → 2×).
         pad.onL2 = { webView?.evaluateJavascript("window.omorids && omorids.cycleZoom && omorids.cycleZoom()", null) }
         val prefs = Prefs(this)
@@ -54,7 +63,7 @@ class GameActivity : ComponentActivity() {
         this.gameDir = gameDir
 
         // "2×" badge, top-right corner: sits in the sidebar next to the 4:3 game image.
-        val badge = TextView(this).apply {
+        badge = TextView(this).apply {
             text = "2×"
             textSize = 22f
             setTextColor(android.graphics.Color.WHITE)
@@ -90,18 +99,22 @@ class GameActivity : ComponentActivity() {
             sidebarInfo = ::sidebarInfo,
             achievements = { lang -> AchievementList.json(gameDir, lang) },
         )
+        // Before the page starts: it asks once while loading.
+        if (companionDisplay() == null) oneScreen = oneScreenLayout()
+        omorids.oneScreenMode = oneScreen?.mode ?: 0
         SteamAccount.init(this)
         GameAssets.init(gameDir)
         val nwcompat = NwCompatBridge(gameDir, filesDir.path, key, BuildConfig.VERSION_NAME)
         val view = GameWebView(this, gameDir, nwcompat, omorids)
         webView = view
-        setContentView(FrameLayout(this).apply {
+        root = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(badge, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END,
             ).apply { setMargins(0, 32, 40, 0) })
-        })
+        }
+        setContentView(root)
         hideSystemBars()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -168,12 +181,41 @@ class GameActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** The display for the companion, null on a device with one screen. */
+    private fun companionDisplay(): android.view.Display? {
+        val myDisplay = display?.displayId
+        return getSystemService(DisplayManager::class.java)
+            .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            .firstOrNull { it.displayId != myDisplay }
+    }
+
+    private fun oneScreenLayout(): OneScreenLayout {
+        val b = windowManager.currentWindowMetrics.bounds
+        return OneScreenLayout.of(maxOf(b.width(), b.height()), minOf(b.width(), b.height()))
+    }
+
+    /** Select: the backlog on the 2nd screen. One screen: the panel, or beside a battle the backlog in it. */
+    private fun onSelect() {
+        val one = oneScreen
+        val s = omorids.state.value
+        when {
+            one == null || (one.beside && s.battle != null) -> backlogOpen.value = !backlogOpen.value
+            s.battle != null || onMap(s) -> panel.toggle()
+        }
+    }
+
     private fun showCompanion() {
         if (companion != null) return
-        val dm = getSystemService(DisplayManager::class.java)
-        val myDisplay = display?.displayId
-        val target = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-            .firstOrNull { it.displayId != myDisplay } ?: return
+        val target = companionDisplay()
+        val one = if (target == null) oneScreen ?: oneScreenLayout() else null
+        if (one != oneScreen) {
+            // A 2nd screen came or went while the game was away.
+            oneScreen = one
+            backlogOpen.value = false
+            omorids.oneScreenMode = one?.mode ?: 0
+            webView?.evaluateJavascript("window.omorids && omorids.setOneScreen && omorids.setOneScreen(${omorids.oneScreenMode})", null)
+        }
+        if (one == null) removePanel() else if (panelView != null) return
         // Taps on the companion's battle buttons go into the page (main thread, like the game).
         // -1 = BACK (the game's cancel, same as B), -2 = A on the victory text.
         val onCommand: (Int) -> Unit = { i ->
@@ -217,7 +259,43 @@ class GameActivity : ComponentActivity() {
             }
             webView?.evaluateJavascript("window.omorids && $js", null)
         }
+        if (target == null) {
+            if (one != null) addPanel(one) {
+                CompanionScreen(omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget, omorids.animation, omorids.encounter, omorids.hits, panel.tab)
+            }
+            return
+        }
         companion = CompanionPresentation(this, target, omorids.state, omorids.map, onCommand, onQuestLine, backlogOpen, onUseSnack, onGear, onBattleVisible, omorids.picture, onTarget, omorids.animation, omorids.encounter, omorids.hits).also { it.show() }
+    }
+
+    private fun addPanel(one: OneScreenLayout, content: @androidx.compose.runtime.Composable () -> Unit) {
+        val view = ComposeView(this)
+        view.setContent {
+            OneScreenCompanion(
+                one, omorids.state, panel,
+                onShift = { game, side ->
+                    webView?.translationX = -game
+                    badge.translationX = -side
+                },
+                onBattleEnd = { backlogOpen.value = false },
+                content = content,
+            )
+        }
+        // Swipes at the panel's edge are ours, not Android's Back (as in CompanionPresentation).
+        view.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
+            val edge = (48 * v.resources.displayMetrics.density).toInt()
+            v.systemGestureExclusionRects = listOf(android.graphics.Rect(r - l - edge, 0, r - l, b - t))
+        }
+        panelView = view
+        // Under the speed badge, which stays in the panel's corner during a battle.
+        root.addView(view, root.indexOfChild(badge), ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun removePanel() {
+        root.removeView(panelView ?: return)
+        panelView = null
+        webView?.translationX = 0f
+        badge.translationX = 0f
     }
 
     /**

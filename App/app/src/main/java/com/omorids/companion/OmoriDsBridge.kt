@@ -451,6 +451,12 @@ class OmoriDsBridge(
     @JavascriptInterface
     fun padState(): String = pad.state()
 
+    /** 0 = the companion has its own screen, else OneScreenLayout.mode. Set by GameActivity. */
+    @Volatile var oneScreenMode = 0
+
+    @JavascriptInterface
+    fun oneScreen(): Int = oneScreenMode
+
     /** This app's version, shown under the game's version on the title screen. */
     @JavascriptInterface
     fun appVersion(): String = BuildConfig.VERSION_NAME

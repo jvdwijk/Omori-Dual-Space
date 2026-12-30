@@ -15,7 +15,7 @@ omorids.OPTIONS = [
         labels: ["OFF", "ON"],
         help: "Battles, open areas and their menus go wide.",
         spacing: 100,
-        def: 0,
+        def: 1, // ON since 0.7.32 (player, 2026-12-30)
     },
     // FILL (player, 2026-12-23: "is there not a way to make these rooms widescreen again while
     // keeping them sharp?"): a 4:3 room big enough is drawn at exactly 3 screen pixels per game
@@ -36,7 +36,7 @@ omorids.OPTIONS = [
         labels: ["BLUR", "WORLD", "BLACK"],
         help: "Beside the game: a blur of it, a pattern per world, or black.",
         spacing: 130,
-        def: 0, // BLUR: what it was before this option existed
+        def: 1, // WORLD since 0.7.32 (player, 2026-12-30), BLUR before
     },
     {
         key: "omoridsPixels",
@@ -296,7 +296,8 @@ nwcompat.patches.push({
 
         // SYSTEM: our on/off entries under the game's commands. LEFT / RIGHT / OK change them.
         const Sy = Window_OmoMenuOptionsSystem.prototype;
-        const SYS = () => omorids.OPTIONS.filter((o) => o.tab === "system" && !o.hidden);
+        // DIM WHEN IDLE is about the 2nd screen: not on a device with one screen.
+        const SYS = () => omorids.OPTIONS.filter((o) => o.tab === "system" && !o.hidden && !(omorids.oneScreen && o.key === "omoridsDimIdle"));
         const sysList = Sy.makeCommandList;
         Sy.makeCommandList = function () {
             sysList.apply(this, arguments);
